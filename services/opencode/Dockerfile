@@ -51,6 +51,15 @@ RUN curl --fail --silent --show-error --location \
     && install -m 0755 /tmp/kubectl /usr/local/bin/kubectl \
     && rm /tmp/kubectl /tmp/kubectl.sha256
 
+# Keep offline Flux rendering identical to the workstation and CI version.
+ARG FLATE_VERSION=0.8.0
+ARG FLATE_SHA256=76940fb6ff060e09a40e1a835fc9c5cd24e18fdd29e4e79382852821e0ac01c2
+RUN curl --fail --silent --show-error --location \
+      "https://github.com/home-operations/flate/releases/download/v${FLATE_VERSION}/flate_${FLATE_VERSION}_linux_amd64.tar.gz" -o /tmp/flate.tar.gz \
+    && printf '%s  /tmp/flate.tar.gz\n' "${FLATE_SHA256}" | sha256sum -c - \
+    && tar -xzf /tmp/flate.tar.gz -C /usr/local/bin flate \
+    && rm /tmp/flate.tar.gz
+
 RUN npm install --global --omit=dev @getpaseo/cli@0.17.3 \
     && npm cache clean --force
 

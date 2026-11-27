@@ -2,7 +2,7 @@
 set -eu
 [ "$(id -u)" = 1000 ]
 for tool in git jj bash rg curl jq yq yamlfmt yamllint shellcheck shfmt \
-    kubectl helm kustomize flux gh sops age mise python3 pip3 uv node npm \
+    kubectl helm kustomize flux flate gh sops age mise python3 pip3 uv node npm \
     ssh rsync tar unzip zstd just gcc g++ make patch diff find ps dig openssl; do
     command -v "$tool" >/dev/null
 done
@@ -16,6 +16,7 @@ mise --version
 kubectl version --client -o json | jq -e '.clientVersion.gitVersion == "v1.34.2"'
 helm version --short
 flux --version
+flate --version | grep -Fx 'flate version 0.8.0'
 jj --version
 yq --version
 python3 -c 'import yaml; assert yaml.safe_load("ok: true")["ok"]'

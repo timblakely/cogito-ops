@@ -1,10 +1,13 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-name: "Flux Local"
+name: "Flate"
 
 on:
   pull_request:
     branches: ["main"]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
@@ -12,43 +15,42 @@ concurrency:
 
 jobs:
   pre-job:
-    name: Flux Local Pre-Job
+    name: Flate Pre-Job
     runs-on: ubuntu-latest
     outputs:
       any_changed: ${{ steps.changed-files.outputs.any_changed }}
     steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-
       - name: Get Changed Files
         id: changed-files
         uses: tj-actions/changed-files@24d32ffd492484c1d75e0c0b894501ddb9d30d62 # v47.0.0
         with:
-          files: kubernetes/**
+          files: |
+            kubernetes/**
+            scripts/*flate*
+            .github/actions/setup-flate/**
+            .github/workflows/flux-local.yaml
+            .mise.toml
+            services/opencode/Dockerfile
           files_ignore: kubernetes/**/*.md
 
   test:
-    name: Flux Local Test
+    name: Flate Test
     needs: pre-job
     runs-on: ubuntu-latest
     if: ${{ needs.pre-job.outputs.any_changed == 'true' }}
-    env:
-      # These unchanged releases require private Flux substitutions to render.
-      # Diff validation still covers them whenever either release is modified.
-      PYTEST_ADDOPTS: >-
-        --deselect=kubernetes/flux::pocket-id::home-infra/pocket-id-operator
-        --deselect=kubernetes/flux::cloudflare-ddns::network/cloudflare-ddns
     steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-
-      - name: Run flux-local test
-        uses: docker://ghcr.io/allenporter/flux-local@sha256:c0be852e30f299ce6a220cc992b0c21a2a0b0684cc17713b9d718e18d9c8beff # v8.4.0
-        with:
-          args: test --enable-helm --all-namespaces --path /github/workspace/kubernetes/flux -v
+      - uses: ./.github/actions/setup-flate
+      - name: Check validation helpers
+        run: python3 -m unittest discover -s scripts -p 'test_flate*.py' -v
+      - name: Render the full Flux tree
+        run: scripts/flate.sh test
 
   diff:
-    name: Flux Local Diff
+    name: Flate Diff
     needs: pre-job
     runs-on: ubuntu-latest
     permissions:
@@ -56,8 +58,7 @@ jobs:
       pull-requests: write
     strategy:
       matrix:
-        resources: ["helmrelease", "kustomization"]
-      max-parallel: 4
+        resources: ["hr", "ks"]
       fail-fast: false
     if: ${{ needs.pre-job.outputs.any_changed == 'true' }}
     steps:
@@ -65,65 +66,69 @@ jobs:
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           path: pull
-
       - name: Checkout Default Branch
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           ref: "${{ github.event.repository.default_branch }}"
           path: default
-
-      - name: Run flux-local diff
-        uses: docker://ghcr.io/allenporter/flux-local@sha256:c0be852e30f299ce6a220cc992b0c21a2a0b0684cc17713b9d718e18d9c8beff # v8.4.0
-        with:
-          args: >-
-            diff ${{ matrix.resources }}
-            --unified 6
-            --path /github/workspace/pull/kubernetes/flux
-            --path-orig /github/workspace/default/kubernetes/flux
-            --strip-attrs "helm.sh/chart,checksum/config,app.kubernetes.io/version,chart"
-            --limit-bytes 10000
-            --all-namespaces
-            --sources "flux-system"
-            --output-file diff.patch
-
-      - name: Generate Diff
-        id: diff
+      - uses: ./pull/.github/actions/setup-flate
+      - name: Render diff
+        env:
+          RESOURCE_KIND: ${{ matrix.resources }}
         run: |
-          cat diff.patch;
-          {
-              echo 'diff<<EOF'
-              cat diff.patch
-              echo EOF
-          } >> "$GITHUB_OUTPUT";
-          {
-              echo "### Diff"
-              echo '```diff'
-              cat diff.patch
-              echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
+          if pull/scripts/flate.sh diff "$RESOURCE_KIND" \
+            --path "$GITHUB_WORKSPACE/pull/kubernetes/flux" \
+            --path-orig "$GITHUB_WORKSPACE/default/kubernetes/flux" \
+            --strip-attr helm.sh/chart --strip-attr checksum/config \
+            --strip-attr app.kubernetes.io/version --strip-attr chart \
+            -o diff > diff.patch 2> diff.log; then
+            cat diff.log >&2
+          else
+            cat diff.log >&2
+            exit 1
+          fi
+      - name: Retain complete diff and diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: flate-${{ matrix.resources }}-diff
+          path: |
+            diff.patch
+            diff.log
+          if-no-files-found: ignore
+      - name: Format review comment
+        id: diff
+        env:
+          RESOURCE_KIND: ${{ matrix.resources }}
+        run: python3 pull/scripts/flate-review.py diff.patch --title "Flate $RESOURCE_KIND diff" --limit-bytes 10000
       - name: Add Comment
-        if: ${{ steps.diff.outputs.diff != '' }}
+        if: ${{ steps.diff.outputs.has_diff == 'true' }}
         continue-on-error: true
         uses: mshick/add-pr-comment@b8f338c590a895d50bcbfa6c5859251edc8952fc # v2.8.2
         with:
           message-id: "${{ github.event.pull_request.number }}/kubernetes/${{ matrix.resources }}"
-          message-failure: Diff was not successful
-          message: |
-            ```diff
-            ${{ steps.diff.outputs.diff }}
-            ```
+          message: ${{ steps.diff.outputs.comment }}
 
+  # Preserve both identifiers for existing check consumers during migration.
   flux-local-status:
     name: Flux Local Success
-    needs: ["test", "diff"]
+    needs: ["pre-job", "test", "diff"]
     runs-on: ubuntu-latest
     if: ${{ always() }}
     steps:
-      - name: Any jobs failed?
-        if: ${{ contains(needs.*.result, 'failure') }}
-        run: exit 1
-
-      - name: All jobs passed or skipped?
-        if: ${{ !(contains(needs.*.result, 'failure')) }}
-        run: echo "All jobs passed or skipped" && echo "${{ toJSON(needs.*.result) }}"
+      - name: Check validation results
+        env:
+          PRE_JOB: ${{ needs.pre-job.result }}
+          CHANGED: ${{ needs.pre-job.outputs.any_changed }}
+          TEST: ${{ needs.test.result }}
+          DIFF: ${{ needs.diff.result }}
+        run: |
+          test "$PRE_JOB" = success
+          if [ "$CHANGED" = true ]; then
+            test "$TEST" = success
+            test "$DIFF" = success
+          else
+            test "$CHANGED" = false
+            test "$TEST" = skipped
+            test "$DIFF" = skipped
+          fi

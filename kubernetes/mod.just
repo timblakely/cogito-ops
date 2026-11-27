@@ -103,4 +103,4 @@ llm-mode:
 
 [private]
 render-local-ks ns ks:
-    flux-local build ks --namespace "{{ ns }}" --path "{{ kubernetes_dir }}/flux/cluster" "{{ ks }}"
+    "{{ kubernetes_dir }}/../scripts/flate.sh" build ks "{{ ks }}" --namespace "{{ ns }}" --skip-kinds ''

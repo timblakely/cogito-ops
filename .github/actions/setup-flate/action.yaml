@@ -1,0 +1,22 @@
+name: Setup Flate
+description: Install the repository-pinned offline Flux renderer
+runs:
+  using: composite
+  steps:
+    - name: Install Flate 0.8.0
+      shell: bash
+      env:
+        FLATE_VERSION: 0.8.0
+        FLATE_SHA256: 76940fb6ff060e09a40e1a835fc9c5cd24e18fdd29e4e79382852821e0ac01c2
+      run: |
+        set -euo pipefail
+        archive="$RUNNER_TEMP/flate.tar.gz"
+        curl --fail --silent --show-error --location \
+          "https://github.com/home-operations/flate/releases/download/v${FLATE_VERSION}/flate_${FLATE_VERSION}_linux_amd64.tar.gz" \
+          -o "$archive"
+        printf '%s  %s\n' "$FLATE_SHA256" "$archive" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/flate-bin"
+        tar -xzf "$archive" -C "$RUNNER_TEMP/flate-bin" flate
+        echo "$RUNNER_TEMP/flate-bin" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/flate-bin/flate" --version
+        python3 -m pip install PyYAML==6.0.3

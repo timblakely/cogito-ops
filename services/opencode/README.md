@@ -165,9 +165,17 @@ read-only root filesystem and writable HOME/tmp/workspace, then run
 `registry-template/PULL_PASSWORD`; the builder credential is never mounted into
 OpenCode. The shared HelmRelease image anchor covers init, OpenCode and Paseo.
 Validate its change with `flux build kustomization opencode -n llm --path
-./kubernetes/apps/llm/opencode/app`, server dry-run, Helm render and targeted
-flux-local tests before publishing through jj. Check for active Paseo turns
-before rolling the pod.
+./kubernetes/apps/llm/opencode/app`, server dry-run, Helm render and the full
+`scripts/flate.sh test` gate (Flate's native namespace selection is not
+supported by the shared wrapper; `scripts/flate.sh build ks opencode -n llm`
+gives a focused owner-filtered render) before publishing through jj. Check for
+active Paseo turns before rolling the pod.
+
+The image includes checksum-pinned Flate 0.8.0 for offline Flux rendering,
+matching `.mise.toml` and the CI validation gate. Use `scripts/flate.sh` from the
+checkout to include the repository's non-secret rendering inputs and strict
+substitution checks. See `kubernetes/validation/README.md`. Local rendering does
+not need 1Password or Kubernetes Secret-read permissions.
 
 
 ## GitHub repository authentication

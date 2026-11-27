@@ -659,11 +659,16 @@ To stop the LLM lane safely, use `spec.suspend: true` (the operator co-owns
    `--load-restrictor=LoadRestrictionsNone` if you must render the wrapper.
 2. `kubectl apply --dry-run=server` on the rendered docs — exercises the CRD
    schema and persists nothing.
-3. CI runs `flux-local test --enable-helm` (`.github/workflows/flux-local.yaml`,
-   image digest-pinned) on any `kubernetes/flux` change. Note the known podman
-   quirk: the dreamcast kustomization tests fail on a *pristine* baseline copy
-   under podman ("Invalid stdin cannot be passed to build command") — diff
-   failures against baseline before blaming your change.
+3. CI runs `scripts/flate.sh test` (`.github/workflows/flux-local.yaml`,
+   pinned Flate release) for Kubernetes and validation-tooling changes. The
+   full test is required: Flate's native namespace/name selection
+   (`test -n <NS>`, `test ks <NAME>`) is not supported by the shared wrapper
+   because it misses component-generated owners and cross-namespace
+   dependencies. For a focused render use
+   `scripts/flate.sh build ks fenrir -n dreamcast` and
+   `scripts/flate.sh build ks session-config -n dreamcast` (owner-filtered
+   full renders) with the same non-secret inputs. See
+   `kubernetes/validation/README.md`.
 4. `kubectl -n dreamcast get kustomization fenrir session-config` must report
    the pushed revision; then `kubectl -n dreamcast get pods,svc,pvc`.
 5. Docs-only changes need no cluster reconcile.

@@ -40,11 +40,19 @@ validation. Avoid titles such as "updates", "fix stuff", or retry numbers.
 Preserve descriptions on existing user-authored changes unless asked to edit
 them. Update the task description as its final implementation changes.
 
-Validate before publishing. For Kubernetes/Flux changes, use flux-local with
-the test options and pinned image in `.github/workflows/flux-local.yaml`, plus
-targeted rendering or application checks as appropriate. Report unavailable
-checks honestly. Do not publish conflicts, empty descriptions, secrets, or
-unrelated user changes.
+Validate before publishing. For Kubernetes/Flux changes, run `scripts/flate.sh test`
+with the pinned Flate version in `.mise.toml` and the same offline inputs used by
+`.github/workflows/flux-local.yaml`. The full test is required; Flate's native
+named/namespace selection (`test -n <NS>`, `test ks <NAME>`) and changed-only
+diff are not supported by the shared wrapper and must not be presented as
+validation. For a name-scoped view use
+`scripts/flate.sh build ks <NAME> -n <NS>` (owner-filtered full render); for a
+baseline comparison use `scripts/flate.sh diff ks|hr --path-orig
+<baseline>/kubernetes/flux` with a git-colocated baseline checkout. See
+`kubernetes/validation/README.md` for rendering and diff commands, input
+coverage, and limitations. Add targeted rendering or application checks as
+appropriate. Report unavailable checks honestly. Do not publish conflicts, empty
+descriptions, secrets, or unrelated user changes.
 
 ## Push and verify
 

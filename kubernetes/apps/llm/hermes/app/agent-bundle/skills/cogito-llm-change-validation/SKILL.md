@@ -63,19 +63,20 @@ Gates for changes under `kubernetes/apps/llm/**` or `dreamcast/session-config`:
    Never truncate that apply's output through a filter; capture it to a file,
    count the admitted lines against the objects you intended, and read `rc` from
    the apply itself.
-4. CI parity flux-local (`.github/workflows/flux-local.yaml`, image
-   ghcr.io/allenporter/flux-local v8.4.0) via podman requires ALL of:
-   - workspace copy under /var/tmp (SELinux: `:z` on $HOME fails; scratch dirs
-     with mode 700 break container traversal), `chmod -R a+rwX`, keep age.key
-   - `-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory
-     -e GIT_CONFIG_VALUE_0=/github/workspace` (root-in-container git distrust)
-   - deselections go through `PYTEST_ADDOPTS="--deselect=kubernetes/flux::NAME::ns/NAME"`
-     — there is no --skip-tests flag
-   - the llm/dreamcast kustomization tests fail even on a PRISTINE baseline
-     copy under podman ("Invalid stdin cannot be passed to build command") —
-     environmental; diff failures against a baseline copy (jj file show -r
-     <main-rev> -- path restores originals; `--` needed or path is parsed as
-     a rev) before blaming the change.
+4. CI parity uses pinned Flate through `scripts/flate.sh test` from the repo
+   root (`.github/workflows/flux-local.yaml`). The full test is required:
+   Flate 0.8.0's native `test -n <NS>` / `test ks <NAME>` miss component-generated
+   owners and cross-namespace dependencies in this tree, so they are not valid
+   checks. For a focused render use the owner-filtered full render, e.g.
+   `scripts/flate.sh build ks <NAME> -n <NS>`; for a baseline comparison use
+   `scripts/flate.sh diff ks --path-orig <baseline>/kubernetes/flux` with a
+   git-colocated baseline checkout (a plain jj workspace has no `.git` and fails
+   Flate's repo-path resolution). The wrapper supplies non-secret offline inputs
+   and checks substitutions; no Docker, age key, 1Password, or live Secret reads
+   are needed. Inspect missing-input, omitted-value, and suppressed-diff
+   diagnostics rather than treating a partial render as full validation. These
+   fixture-based renders are not production-secret output for a live apply.
+   See `kubernetes/validation/README.md` for input coverage and limitations.
 
 # Bumping an LLM lane's engine image digest
 
