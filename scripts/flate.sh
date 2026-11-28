@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared offline rendering entrypoint for developers, CI, and Foreman.
+# Shared offline rendering entrypoint for developers and CI.
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"

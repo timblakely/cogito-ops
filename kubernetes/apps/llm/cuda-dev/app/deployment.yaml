@@ -8,8 +8,7 @@
 # have no reason to wait for a GPU window. Former GPU-bearing variants under
 # ../../llmkube/modes/ are retired experiment records and must not be applied.
 # Keep replicas at zero outside an explicit development session: its 8Gi memory
-# request otherwise prevents the Foreman worker and 4Gi planning-scout Jobs from
-# scheduling alongside the serving lanes on iggy.
+# request otherwise squeezes the serving lanes on iggy.
 #
 # Two consequences of "no GPU" are load-bearing and easy to get wrong:
 #   - runtimeClassName is deliberately ABSENT here. The nvidia runtime honours

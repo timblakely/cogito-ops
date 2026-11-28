@@ -258,7 +258,7 @@ After a push: `kubectl -n llm get ks comfyui comfyui-resources`, then
 There is deliberately **no wiring file** for this app. The `llm` Flux
 Kustomization points at `./kubernetes/apps/llm`, which has no
 `kustomization.yaml`, so every subdirectory containing one is built as a base —
-that is how `camofox`, `cuda-dev` and `foreman` got there, and it is why adding
+that is how every app under `llm/` got there, and it is why adding
 a directory is the entire registration step. The literal `NS` left in the
 rendered `spec.path` is not a bug: `kubernetes/components/namespace`, a
 component on the parent, rewrites index 3 of `spec.path` to the Namespace name

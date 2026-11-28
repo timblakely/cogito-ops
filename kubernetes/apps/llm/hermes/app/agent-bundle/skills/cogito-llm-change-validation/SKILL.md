@@ -336,15 +336,16 @@ Gates for changes under `kubernetes/apps/llm/**` or `dreamcast/session-config`:
   `llm-model-archive` claim (owned by `model-archive.yaml`, mounted by seven other
   pods), so removing the lane GCs nothing — and that claim is NOT lane-owned, so a
   Kustomization removal here cannot delete weights.
-- **The `image` alias has a live consumer with a boot-time dependency**:
-  `services/gateway/coordinator/image.py` posts owner-attached Matrix screenshots as
-  `model: "image"` (max_tokens 4096, 900 s), and `service.py` reads
-  `LITELLM_IMAGE_API_KEY` with `os.environ[...]` — so deleting the alias/secret makes
-  the `home-infra/gateway` deployment crash-loop, not degrade. Removing it for real is
-  a coordinated change across `coordinator/{service,image,matrix}.py`, the
-  matrix-coordinator `externalsecret`, and the 1Password `LITELLM_IMAGE_API_KEY`
-  field. Low spend-log traffic does NOT mean unused: check for `os.environ[...]`
-  readers before concluding a key is dead.
+- **The `image` alias and its key were retired with their last consumer**: the
+  cogito-gateway (deleted 2026-11-28) was the only reader — `coordinator/image.py`
+  posted owner-attached Matrix screenshots as `model: "image"` and `service.py`
+  read `LITELLM_IMAGE_API_KEY` with `os.environ[...]`, so deleting the alias or
+  secret before the deployment would have crash-looped it, not degraded it. The
+  alias is now gone from `app/models/`; the matrix-coordinator ExternalSecret
+  went with the gateway, leaving the `LITELLM_IMAGE_API_KEY` field in the
+  1Password `litellm` item orphaned (archive it there). Low spend-log traffic
+  does NOT mean unused: check for `os.environ[...]` readers before concluding a
+  key is dead.
 - `vision-cpu` was cogito's slowest vision path — **retired 2026-10-23 by `49624bf`
   ("retire the CPU vision lane and the vestigial vision alias"); the numbers below are kept as
   the record, and the `pvc://` single-file pattern it pioneered is still reused by

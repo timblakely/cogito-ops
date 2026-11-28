@@ -45,7 +45,7 @@ the list does not re-sort alphabetically as rooms are renamed.
 | 20 | `Implementation` | `#implementation` | all messages | Luna's execution updates and Tim's instructions |
 | 30 | `Alerts` | `#alerts` | all messages, high priority | Only things that are broken |
 | 40 | `GitHub` | `#github` | muted | The Hookshot repository firehose |
-| 50 | `Runs` | `#agent-runs` | muted | Foreman Workload and scout transcripts |
+| 50 | `Runs` | `#agent-runs` | muted | Retired Foreman transcript room, kept muted |
 
 Muting is only safe because `Alerts` stays audible; without it a failure would
 land in a muted room and go unseen. Nothing else is wired to `Alerts` yet —

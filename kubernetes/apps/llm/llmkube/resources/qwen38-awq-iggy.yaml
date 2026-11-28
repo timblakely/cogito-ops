@@ -126,8 +126,8 @@ spec:
     # Burstable, not Guaranteed, because llmkube sets no CPU limit - the
     # memory tier is what the OOM order keys on). It also means the ceiling
     # is honestly reserved: this lane plus muse-glimmer-30b (12 Gi) ask 44 Gi
-    # of iggy's 60.1 GiB allocatable, leaving room for the DB replicas, the
-    # foreman agent and the DaemonSets that share the node. Page cache is
+    # of iggy's 60.1 GiB allocatable, leaving room for the DB replicas and
+    # the DaemonSets that share the node. Page cache is
     # reclaimable, so a full cache throttles prefetch rather than OOM-killing
     # the container.
     #

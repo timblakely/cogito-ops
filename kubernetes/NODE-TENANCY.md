@@ -52,14 +52,11 @@ storage. Never edit a local PV's node affinity to pretend the data moved.
 
 The LLMKube manager remains ML support on Iggy because it mounts the shared
 node-local hot model cache. Preserve that cache and the inference/model PVCs.
-Foreman's execution supervisor instead uses a portable Ceph RBD cache and runs
-on Kristeva. Its previous chart-owned Iggy cache is deliberately still present
-for rollback; the Helm post-render patch redirects only the consumer volume.
 
 LiteLLM's proxy token volume is CephFS and ntfy's application volume is Ceph RBD;
 move their Pods, not their data. ntfy's volume includes its authentication DB.
 
-Matrix, Hookshot, the Matrix coordinator, and ntfy backup movers use ephemeral
+Matrix, Hookshot, and ntfy backup movers use ephemeral
 Kopia caches plus ordinary-node affinity. Their source data, repository identity,
 retention and snapshots are unchanged. Previously bound Amnesia cache PVCs are
 preserved, unused, for rollback; they are not application data to delete during
