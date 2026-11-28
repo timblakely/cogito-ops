@@ -659,7 +659,7 @@ To stop the LLM lane safely, use `spec.suspend: true` (the operator co-owns
    `--load-restrictor=LoadRestrictionsNone` if you must render the wrapper.
 2. `kubectl apply --dry-run=server` on the rendered docs — exercises the CRD
    schema and persists nothing.
-3. CI runs `scripts/flate.sh test` (`.github/workflows/flux-local.yaml`,
+3. CI runs `scripts/flate.sh test` (`.github/workflows/flate.yaml`,
    pinned Flate release) for Kubernetes and validation-tooling changes. The
    full test is required: Flate's native namespace/name selection
    (`test -n <NS>`, `test ks <NAME>`) is not supported by the shared wrapper

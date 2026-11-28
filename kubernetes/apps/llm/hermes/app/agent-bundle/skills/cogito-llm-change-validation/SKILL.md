@@ -64,7 +64,7 @@ Gates for changes under `kubernetes/apps/llm/**` or `dreamcast/session-config`:
    count the admitted lines against the objects you intended, and read `rc` from
    the apply itself.
 4. CI parity uses pinned Flate through `scripts/flate.sh test` from the repo
-   root (`.github/workflows/flux-local.yaml`). The full test is required:
+   root (`.github/workflows/flate.yaml`). The full test is required:
    Flate 0.8.0's native `test -n <NS>` / `test ks <NAME>` miss component-generated
    owners and cross-namespace dependencies in this tree, so they are not valid
    checks. For a focused render use the owner-filtered full render, e.g.

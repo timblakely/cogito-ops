@@ -25,9 +25,9 @@ class StatusGateTests(unittest.TestCase):
             self.assertEqual(re.search(r"^ARG FLATE_SHA256=(.+)$", content, re.M)[1], checksum)
 
     def test_status_gate_requires_all_selected_checks(self):
-        workflow = yaml.safe_load((ROOT / ".github/workflows/flux-local.yaml").read_text())
-        job = workflow["jobs"]["flux-local-status"]
-        self.assertEqual(job["name"], "Flux Local Success")
+        workflow = yaml.safe_load((ROOT / ".github/workflows/flate.yaml").read_text())
+        job = workflow["jobs"]["flate-status"]
+        self.assertEqual(job["name"], "Flate Success")
         self.assertIn("pre-job", job["needs"])
         script = job["steps"][0]["run"]
         cases = [

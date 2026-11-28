@@ -42,7 +42,7 @@ them. Update the task description as its final implementation changes.
 
 Validate before publishing. For Kubernetes/Flux changes, run `scripts/flate.sh test`
 with the pinned Flate version in `.mise.toml` and the same offline inputs used by
-`.github/workflows/flux-local.yaml`. The full test is required; Flate's native
+`.github/workflows/flate.yaml`. The full test is required; Flate's native
 named/namespace selection (`test -n <NS>`, `test ks <NAME>`) and changed-only
 diff are not supported by the shared wrapper and must not be presented as
 validation. For a name-scoped view use

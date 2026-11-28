@@ -30,7 +30,7 @@ jobs:
             kubernetes/**
             scripts/*flate*
             .github/actions/setup-flate/**
-            .github/workflows/flux-local.yaml
+            .github/workflows/flate.yaml
             .mise.toml
             services/opencode/Dockerfile
           files_ignore: kubernetes/**/*.md
@@ -109,9 +109,9 @@ jobs:
           message-id: "${{ github.event.pull_request.number }}/kubernetes/${{ matrix.resources }}"
           message: ${{ steps.diff.outputs.comment }}
 
-  # Preserve both identifiers for existing check consumers during migration.
-  flux-local-status:
-    name: Flux Local Success
+  # Summary gate aggregating the selected checks; rulesets should require it.
+  flate-status:
+    name: Flate Success
     needs: ["pre-job", "test", "diff"]
     runs-on: ubuntu-latest
     if: ${{ always() }}
