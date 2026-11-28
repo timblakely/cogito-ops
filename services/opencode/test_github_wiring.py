@@ -14,13 +14,10 @@ class GithubWiringTests(unittest.TestCase):
         self.assertTrue(path.exists(), "OpenCode needs its own token generator")
         docs = list(yaml.safe_load_all(path.read_text()))
         generator = next(d for d in docs if d["kind"] == "GithubAccessToken")
-        foreman = next(d for d in yaml.safe_load_all(
-            (APP.parents[1] / "foreman/app/github-app.yaml").read_text())
-                       if d["kind"] == "GithubAccessToken")
         self.assertEqual(generator["metadata"]["name"], "opencode")
         spec = generator["spec"]
-        self.assertEqual(spec["appID"], foreman["spec"]["appID"])
-        self.assertEqual(spec["installID"], foreman["spec"]["installID"])
+        self.assertEqual(spec["appID"], "4906005")
+        self.assertEqual(spec["installID"], "160792836")
         self.assertEqual(spec["repositories"], ["cogito-ops"])
         self.assertEqual(spec["permissions"], {"contents": "write"})
         self.assertEqual(spec["auth"]["privateKey"]["secretRef"],
