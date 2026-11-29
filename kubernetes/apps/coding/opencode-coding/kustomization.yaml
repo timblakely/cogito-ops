@@ -1,0 +1,36 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: APP-app-vars
+    literals:
+      - APP=opencode-coding
+      - SUBDOMAIN=opencode-coding
+components:
+  - ../../../components/ks/app/subdomain
+  # Both claims hold state that cannot be re-derived: the coding agent's HOME
+  # (model config, session history, the Paseo tool-bridge plugin) and the
+  # workspace its sessions edit. Multi-claim variant, so no phantom
+  # ${APP}-named claim is generated alongside the two real ones. Same backup
+  # backend as the admin agent, but a distinct kopiur identity (see app/kopiur.yaml).
+  - ../../../components/kustomize/volsync-multi
+patches:
+  # Cross-namespace ordering. The admin agent reads litellm-key-opencode as an
+  # in-namespace Secret; the coding agent instead pulls its own keys from the
+  # 1Password copy the litellm Kustomization's PushSecrets file, because
+  # Secrets cannot be shared across namespaces and the coding boundary must
+  # not gain any access to llm-namespace objects. That vault hop only resolves
+  # once the LiteLLMVirtualKeys have been issued AND their PushSecrets synced,
+  # which is exactly what the litellm Kustomization gates with wait: true.
+  # Without this dependsOn, a first deploy starts the coding pod against
+  # Secrets that cannot exist yet.
+  - patch: |-
+      - op: add
+        path: /spec/dependsOn/-
+        value:
+          name: litellm
+          namespace: llm
+    target:
+      group: kustomize.toolkit.fluxcd.io
+      kind: Kustomization

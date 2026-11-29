@@ -1,0 +1,241 @@
+---
+# Paseo daemon config for the CODING track. Shape follows the admin agent's
+# kubernetes/apps/llm/opencode/app/paseo-config.yaml; the differences are all
+# boundary decisions:
+#
+#   - ONE provider (`opencode`). The admin `opencode-worker` derived provider
+#     exists to hand subagents to the anonymous ToolHive fleet gateway with a
+#     reduced tool surface; the coding track has no gateway access at all, so
+#     there is no worker profile, no gateway URL, and no `agents.*` MCP route
+#     anywhere in this file.
+#   - `models` REPLACES the advertised catalogue (`additionalModels` is the
+#     additive one). Listing only the cogito aliases drops OpenCode's bundled
+#     free-tier ids (`opencode/tidepool-alpha-free`, ...), which exist nowhere
+#     in this repo — keep this list equal to the union of the two provider
+#     blocks in opencode-config.yaml, ids as `<provider>/<alias>`.
+#     services/opencode/test_coding_isolation.py asserts the projection and the
+#     no-drift mirror against the admin catalogue.
+#   - thinkingOptions mirror each model's real sendable efforts (explicit
+#     `variants` for inkling, capabilities.reasoning.effort for the rest). Do
+#     not invent Off/none entries; `none` where listed is a real minimum-effort
+#     level, not a hard off.
+#   - Every provider the daemon bundles is enumerated DISABLED: an unnamed
+#     provider comes up Enabled with its bundled catalogue (measured on the
+#     admin host: claude/codex/copilot/antigravity/pi/muse all reported Enabled
+#     while listed nowhere).
+#   - `daemon.mcp` and `daemon.relay` are spelled out, not defaulted: the
+#     config layers only agree by accident otherwise, and relay-off plus zero
+#     registered hosts is what keeps this catalogue on this pod.
+#
+# Keep the JSON strict -- no comments inside it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: paseo-config
+data:
+  config.json: |
+    {
+      "$schema": "https://paseo.sh/schemas/paseo.config.v1.json",
+      "version": 1,
+      "pluginsEnabled": true,
+      "plugins": {
+        "genui": {
+          "source": "directory",
+          "path": "/opt/paseo-genui/node_modules/paseo-plugin-genui",
+          "enabled": true
+        }
+      },
+      "daemon": {
+        "mcp": {
+          "enabled": true,
+          "injectIntoAgents": true
+        },
+        "relay": {
+          "enabled": false
+        },
+        "agentProfiles": [
+          {
+            "id": "coding",
+            "name": "Coding",
+            "provider": "opencode",
+            "model": "cogito/flashnext-deleuze",
+            "notes": "Coding-track host: OpenCode only, with GenUI render_ui. No cluster access, no browser automation, no fleet gateway; shell work happens against /workspace on this pod's own claims. Launches land in this pod and nowhere else."
+          }
+        ]
+      },
+      "agents": {
+        "providers": {
+          "opencode": {
+            "enabled": true,
+            "env": {
+              "PASEO_OPENCODE_SERVER_URL": "http://127.0.0.1:4096"
+            },
+            "models": [
+              {
+                "id": "cogito/flashnext-deleuze",
+                "label": "flashnext-deleuze",
+                "isDefault": true,
+                "thinkingOptions": [
+                  { "id": "minimal", "label": "Minimal" },
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "xhigh", "label": "Extra High" }
+                ]
+              },
+              {
+                "id": "cogito/glimmer-deleuze",
+                "label": "glimmer-deleuze",
+                "isDefault": false,
+                "thinkingOptions": []
+              },
+              {
+                "id": "cogito/heretic-deleuze",
+                "label": "heretic-deleuze",
+                "isDefault": false,
+                "thinkingOptions": []
+              },
+              {
+                "id": "cogito/inkling-deleuze",
+                "label": "inkling-deleuze",
+                "isDefault": false,
+                "thinkingOptions": [
+                  { "id": "none", "label": "None (minimum effort)" },
+                  { "id": "minimal", "label": "Minimal" },
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Maximum" }
+                ]
+              },
+              {
+                "id": "cogito/gemma-4-12b",
+                "label": "gemma-4-12b",
+                "isDefault": false,
+                "thinkingOptions": []
+              },
+              {
+                "id": "cogito-sub/gpt-6-astra",
+                "label": "gpt-6-astra",
+                "isDefault": false,
+                "thinkingOptions": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Maximum" }
+                ]
+              },
+              {
+                "id": "cogito-sub/gpt-6.1-sol",
+                "label": "gpt-6.1-sol",
+                "isDefault": false,
+                "thinkingOptions": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Maximum" }
+                ]
+              },
+              {
+                "id": "cogito-sub/gpt-6.1-terra",
+                "label": "gpt-6.1-terra",
+                "isDefault": false,
+                "thinkingOptions": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Maximum" }
+                ]
+              },
+              {
+                "id": "cogito-sub/gpt-6-luna",
+                "label": "gpt-6-luna",
+                "isDefault": false,
+                "thinkingOptions": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Maximum" }
+                ]
+              },
+              {
+                "id": "cogito-sub/gpt-6-sol",
+                "label": "gpt-6-sol",
+                "isDefault": false,
+                "thinkingOptions": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Maximum" }
+                ]
+              },
+              {
+                "id": "cogito-sub/gpt-5.6-sol",
+                "label": "gpt-5.6-sol",
+                "isDefault": false,
+                "thinkingOptions": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Maximum" }
+                ]
+              },
+              {
+                "id": "cogito-sub/gpt-5.6-terra",
+                "label": "gpt-5.6-terra",
+                "isDefault": false,
+                "thinkingOptions": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Maximum" }
+                ]
+              },
+              {
+                "id": "cogito-sub/gpt-5.6-luna",
+                "label": "gpt-5.6-luna",
+                "isDefault": false,
+                "thinkingOptions": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Maximum" }
+                ]
+              }
+            ]
+          },
+          "hermes": {
+            "enabled": false
+          },
+          "claude": {
+            "enabled": false
+          },
+          "codex": {
+            "enabled": false
+          },
+          "copilot": {
+            "enabled": false
+          },
+          "antigravity": {
+            "enabled": false
+          },
+          "pi": {
+            "enabled": false
+          },
+          "omp": {
+            "enabled": false
+          },
+          "muse": {
+            "enabled": false
+          }
+        }
+      }
+    }

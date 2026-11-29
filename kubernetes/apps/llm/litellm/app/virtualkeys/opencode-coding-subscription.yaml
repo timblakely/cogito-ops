@@ -1,0 +1,62 @@
+---
+# ChatGPT-subscription credential for the CODING agent.
+#
+# Same split rationale as the admin pair (virtualkeys/opencode-subscription.yaml):
+# every subscription alias is a `mode: responses` deployment, so it must arrive
+# through a dedicated Responses-transport key with a scope DISJOINT from the
+# chat key's — shared scopes surface one alias on both transports and silently
+# drop reasoning items. And same departure knowingly taken: LiteLLM reports
+# subscription spend as zero dollars, so maxBudget here is NOT a real control;
+# the ceiling is maxParallelRequests plus the ChatGPT plan. This new key is
+# brand-new, so it provisions declaratively with no /key/update step.
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMVirtualKey
+metadata:
+  name: opencode-coding-subscription
+spec:
+  proxyRef: litellm
+  # Globally unique alias; a collision 400s /key/generate and wedges the KS.
+  keyAlias: role-opencode-coding-subscription
+  secretName: litellm-key-opencode-coding-subscription
+  secretKey: api-key
+  maxBudget: "50"
+  budgetDuration: 30d
+  # Half the admin subscription key's 4: coding fans out subagents on the same
+  # ChatGPT plan and queues behind administration, not in front of it.
+  maxParallelRequests: 2
+  models:
+    # Byte-for-byte the admin `role-opencode-subscription` scope: exactly the
+    # eight REGISTERED public aliases (the live catalogue's gpt-6.2-* entries
+    # are unregistered in models/ and would 400 — registering them is a
+    # models/ + model-caps + both keys' edit, guarded by the catalogue
+    # validator). Kept in lockstep with this track's cogito-sub picker by
+    # services/opencode/test_coding_isolation.py.
+    - gpt-6-astra
+    - gpt-6.1-sol
+    - gpt-6.1-terra
+    - gpt-6-luna
+    - gpt-6-sol
+    - gpt-5.6-sol
+    - gpt-5.6-terra
+    - gpt-5.6-luna
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: litellm-key-opencode-coding-subscription
+spec:
+  refreshInterval: 1h
+  secretStoreRefs:
+    - kind: ClusterSecretStore
+      name: onepassword
+  selector:
+    secret:
+      name: litellm-key-opencode-coding-subscription
+  updatePolicy: Replace
+  deletionPolicy: None
+  data:
+    - match:
+        secretKey: api-key
+        remoteRef:
+          remoteKey: litellm
+          property: LITELLM_OPENCODE_CODING_SUBSCRIPTION_API_KEY

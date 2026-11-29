@@ -1,0 +1,274 @@
+---
+# OpenCode's system configuration for the CODING track. /etc/opencode is
+# OpenCode's managed, machine-wide config directory and outranks user and
+# project config: what is set here is what the agent runs, and a checkout in
+# /workspace cannot override it.
+#
+# The model catalogue MIRRORS the admin agent's
+# kubernetes/apps/llm/opencode/app/opencode-config.yaml on purpose — same
+# served aliases, same limits, same capabilities — but on DISJOINT
+# credentials (litellm-key-opencode-coding / -subscription). services/
+# opencode/test_coding_isolation.py fails if the two catalogues drift apart,
+# so a model change is an explicit two-file edit, never a surprise.
+#
+# The same traps apply as documented at the admin file, in short: this value
+# is STRICT JSON with no `#` comments (a `#` between keys fails silently);
+# OpenCode v2 does not discover models for custom providers, so the `models`
+# maps ARE the picker; the matching LiteLLMVirtualKey scope must carry exactly
+# these aliases (scope too narrow = key_model_access_denied, too wide = picker
+# lies); and the two provider blocks must keep DISJOINT key scopes because the
+# subscription aliases are `mode: responses` deployments and one alias surfacing
+# on both transports silently drops reasoning items.
+#
+# WHAT IS DELIBERATELY ABSENT versus the admin config, and why:
+#   - `mcp.servers` is empty. The admin agent's flux bridge (projected SA token
+#     + kubeconfig), camofox browser adapter (shared logged-in browser identity)
+#     and the anonymous ToolHive `agents` fleet gateway are admin capabilities.
+#     The coding agent gets none of them: no cluster read path, no shared
+#     browser session, and no route to a gateway that answers with no
+#     credential. The empty object is written out so a future edit must add a
+#     server deliberately.
+#   - no KUBECONFIG/cluster env and no kubectl rule at all: with
+#     automountServiceAccountToken: false and the egress policy excluding the
+#     API endpoints, kubectl is structurally inert here, and an explicit deny
+#     rule would only add shell-scanner friction for legitimate commands that
+#     merely mention kubectl (building or testing this very repo, for
+#     instance). `git push` keeps its deny: unlike kubectl it WOULD have a
+#     reachable target (the read-only token at github.com), so the rule is a
+#     real second layer against wasted publish attempts — and it does not
+#     catch `jj git push`, which stays the repo's publish path for tracks
+#     WITH write authority; coding has none and hands publication off.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opencode-config
+data:
+  opencode.json: |
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "username": "cogito-coding",
+      "update": "disable",
+      "plugin": ["/home/opencode/.config/opencode/plugins/paseo-opencode-bridge"],
+      "model": "cogito/flashnext-deleuze",
+      "providers": {
+        "cogito": {
+          "name": "Cogito LiteLLM",
+          "env": ["COGITO_LITELLM_API_KEY"],
+          "package": "@opencode/ai/providers/openai-compatible",
+          "settings": {
+            "baseURL": "http://litellm.llm.svc.cluster.local:4000/v1",
+            "headerTimeout": 3600000,
+            "chunkTimeout": false
+          },
+          "models": {
+            "flashnext-deleuze": {
+              "modelID": "flashnext-deleuze",
+              "name": "FlashNext @deleuze (qwen3.8-flash-next)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": {
+                  "supported": true,
+                  "toggle": true,
+                  "effort": ["minimal", "low", "medium", "xhigh"]
+                }
+              },
+              "limit": { "context": 262144, "output": 8192 }
+            },
+            "glimmer-deleuze": {
+              "modelID": "glimmer-deleuze",
+              "name": "Muse Glimmer @deleuze",
+              "capabilities": {
+                "tools": true,
+                "input": ["text"],
+                "output": ["text"],
+                "reasoning": { "supported": true }
+              },
+              "limit": { "context": 131072, "output": 16384 }
+            },
+            "heretic-deleuze": {
+              "modelID": "heretic-deleuze",
+              "name": "Gemma 4 heretic @deleuze (vision)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": { "supported": true }
+              },
+              "limit": { "context": 65536, "output": 16384 }
+            },
+            "inkling-deleuze": {
+              "modelID": "inkling-deleuze",
+              "name": "Inkling 2 Mini @deleuze",
+              "capabilities": {
+                "tools": true,
+                "input": ["text"],
+                "output": ["text"],
+                "reasoning": { "supported": true }
+              },
+              "variants": [
+                { "id": "none", "settings": { "reasoningEffort": "none" } },
+                { "id": "minimal", "settings": { "reasoningEffort": "minimal" } },
+                { "id": "low", "settings": { "reasoningEffort": "low" } },
+                { "id": "medium", "settings": { "reasoningEffort": "medium" } },
+                { "id": "high", "settings": { "reasoningEffort": "high" } },
+                { "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } },
+                { "id": "max", "settings": { "reasoningEffort": "max" } }
+              ],
+              "limit": { "context": 262144, "output": 16384 }
+            },
+            "gemma-4-12b": {
+              "modelID": "google/gemma-4-12b-it",
+              "name": "Gemma 4 12B @amnesia (vision, preemptible)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": { "supported": true, "toggle": true }
+              },
+              "limit": { "context": 65536, "output": 8192 }
+            }
+          }
+        },
+        "cogito-sub": {
+          "name": "Cogito LiteLLM (ChatGPT subscription)",
+          "env": ["COGITO_LITELLM_SUBSCRIPTION_API_KEY"],
+          "package": "@opencode/ai/providers/openai-compatible/responses",
+          "settings": {
+            "baseURL": "http://litellm.llm.svc.cluster.local:4000/v1",
+            "headerTimeout": 3600000,
+            "chunkTimeout": false
+          },
+          "models": {
+            "gpt-6.1-sol": {
+              "modelID": "gpt-6.1-sol",
+              "name": "GPT-6.1 Sol (subscription)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": {
+                  "supported": true,
+                  "effort": ["low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "limit": { "context": 922000, "output": 128000 }
+            },
+            "gpt-6.1-terra": {
+              "modelID": "gpt-6.1-terra",
+              "name": "GPT-6.1 Terra (subscription)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": {
+                  "supported": true,
+                  "toggle": true,
+                  "effort": ["low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "limit": { "context": 922000, "output": 128000 }
+            },
+            "gpt-6-astra": {
+              "modelID": "gpt-6-astra",
+              "name": "GPT-6 Astra (subscription)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": {
+                  "supported": true,
+                  "effort": ["low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "limit": { "context": 922000, "output": 128000 }
+            },
+            "gpt-6-luna": {
+              "modelID": "gpt-6-luna",
+              "name": "GPT-6 Luna (subscription)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": {
+                  "supported": true,
+                  "toggle": true,
+                  "effort": ["low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "limit": { "context": 922000, "output": 128000 }
+            },
+            "gpt-6-sol": {
+              "modelID": "gpt-6-sol",
+              "name": "GPT-6 Sol (subscription)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": {
+                  "supported": true,
+                  "toggle": true,
+                  "effort": ["low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "limit": { "context": 922000, "output": 128000 }
+            },
+            "gpt-5.6-luna": {
+              "modelID": "gpt-5.6-luna",
+              "name": "GPT-5.6 Luna (subscription)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": {
+                  "supported": true,
+                  "toggle": true,
+                  "effort": ["low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "limit": { "context": 922000, "output": 128000 }
+            },
+            "gpt-5.6-sol": {
+              "modelID": "gpt-5.6-sol",
+              "name": "GPT-5.6 Sol (subscription)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": {
+                  "supported": true,
+                  "toggle": true,
+                  "effort": ["low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "limit": { "context": 922000, "output": 128000 }
+            },
+            "gpt-5.6-terra": {
+              "modelID": "gpt-5.6-terra",
+              "name": "GPT-5.6 Terra (subscription)",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": {
+                  "supported": true,
+                  "toggle": true,
+                  "effort": ["low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "limit": { "context": 922000, "output": 128000 }
+            }
+          }
+        }
+      },
+      "mcp": {
+        "servers": {}
+      },
+      "permissions": [
+        { "action": "shell", "resource": "*", "effect": "allow" },
+        { "action": "shell", "resource": "git push *", "effect": "deny" },
+        { "action": "read", "resource": "*.env", "effect": "deny" },
+        { "action": "read", "resource": "*.pem", "effect": "deny" }
+      ]
+    }

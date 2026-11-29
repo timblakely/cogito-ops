@@ -1,0 +1,11 @@
+# Managed system gitconfig for the CODING OpenCode agent: enables per-URL
+# repository paths so the scoped credential helper can pin HTTPS credentials
+# to one repository, resets earlier helpers in this file, and adds the scoped
+# helper. Secrets live in the projected files the helper reads; no credentials
+# belong in this file. The projected token is contents:read only, so `git
+# push` from this checkout fails at GitHub even before the agent's permission
+# rules are consulted.
+[credential]
+	useHttpPath = true
+	helper =
+	helper = !python3 /etc/opencode/github/github-credential-helper.py

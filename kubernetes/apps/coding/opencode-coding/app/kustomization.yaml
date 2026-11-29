@@ -1,0 +1,27 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./externalsecret.yaml
+  - ./paseo-externalsecret.yaml
+  - ./litellm-keys-externalsecret.yaml
+  - ./registry-pull-externalsecret.yaml
+  - ./github-app.yaml
+  - ./gateway-auth.yaml
+  - ./paseo-gateway.yaml
+  - ./networkpolicy.yaml
+  - ./helmrelease.yaml
+  - ./kopiur.yaml
+  - ./opencode-config.yaml
+  - ./paseo-config.yaml
+  - ./pvc.yaml
+configMapGenerator:
+  - name: opencode-coding-github
+    files:
+      - github.gitconfig
+      - github-credential-helper.py
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

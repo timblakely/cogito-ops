@@ -1,0 +1,289 @@
+---
+# Coding-track OpenCode+Paseo pair. Same pinned image as the admin agent (the
+# image already bakes /opt/paseo-bridge, /opt/paseo-compat/configure-paseo.py
+# and /opt/paseo-genui — the plugin seed below is a pure local copy, no npm, no
+# downloads), but zero admin capability: no ServiceAccount, no RBAC, no kube-
+# config, no projected SA token, no Camofox credentials, no fleet-gateway MCP.
+# GitHub reaches it only as the ESO-minted READ-ONLY installation token file
+# (contents:read; the App private key Secret exists solely for the generator
+# and is never mounted here).
+#
+# Everything stateful or credential-shaped is a SEPARATE object from the admin
+# agent's: own claims, own server passwords, own LiteLLM keys, own kopiur
+# identity, own OIDC client. See README.md for the full boundary table.
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/refs/tags/app-template-4.6.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: opencode-coding
+spec:
+  interval: 1h
+  maxHistory: 1
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  install:
+    timeout: 5m
+    remediation:
+      retries: 3
+  upgrade:
+    timeout: 5m
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    controllers:
+      opencode-coding:
+        # NO serviceAccount block: the pod runs on the namespace `default` SA,
+        # and pod.automountServiceAccountToken below keeps even that identity
+        # off the filesystem. There is deliberately no Role anywhere in this
+        # namespace for a token to escalate through.
+        annotations:
+          # Same reasoning as the admin agent: LiteLLM keys re-issue and server
+          # passwords regenerate without the Deployment template changing, and
+          # secretKeyRef is resolved once at container start.
+          reloader.stakater.com/auto: "true"
+        pod:
+          # Shares the big host with the admin agent: model serving is remote,
+          # and this is where the room to clone/build/test lives. The two pods
+          # share only a node, never a claim, Secret, or network path.
+          nodeSelector:
+            kubernetes.io/hostname: kristeva
+          hostUsers: false
+          # The load-bearing line for "coding shell unattended, but not an
+          # cluster principal": no token is projected, so no process in this
+          # pod — including the unattended shell — holds any API identity.
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: opencode-coding-registry-pull
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile: { type: RuntimeDefault }
+        initContainers:
+          configure-paseo:
+            image: &image
+              repository: registry.timblakely.com/timblakely/opencode-cogito
+              tag: homeops-bf2073f4772092a3@sha256:0903c069d2331c72828ed6491005f102b6630fe48615a54c7a192479898ff7d0
+            command: [/bin/sh, -ec]
+            args:
+              - |
+                mkdir -p /home/opencode/.paseo/opencode-home
+                mkdir -p /home/opencode/.config/opencode/plugins/paseo-opencode-bridge
+                cp -R /opt/paseo-bridge/. /home/opencode/.config/opencode/plugins/paseo-opencode-bridge/
+                python3 /opt/paseo-compat/configure-paseo.py /etc/paseo/config.json /home/opencode/.paseo/config.json
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+        containers:
+          main:
+            image: *image
+            args:
+              - serve
+              # Serve on all interfaces so the internal gateway can route it;
+              # the ingress NetworkPolicy admits only envoy-internal proxies.
+              - --hostname
+              - 0.0.0.0
+              - --port
+              - "4096"
+            env:
+              # OpenCode always protects the server with HTTP basic auth; v2
+              # reads OPENCODE_PASSWORD and honours the v1 name, so both come
+              # from this app's own generated Secret.
+              OPENCODE_PASSWORD:
+                secretKeyRef:
+                  name: opencode-coding-server
+                  key: server-password
+              OPENCODE_SERVER_PASSWORD:
+                secretKeyRef:
+                  name: opencode-coding-server
+                  key: server-password
+              # Username is fixed to `opencode` by the server; spelled out so
+              # the credential shape is obvious next to the password.
+              OPENCODE_SERVER_USERNAME: opencode
+              # The coding agent's OWN LiteLLM keys (scopes mirror the admin
+              # agent's, credentials are disjoint — see the virtualkey files
+              # and litellm-keys-externalsecret.yaml for the routing note).
+              COGITO_LITELLM_API_KEY:
+                secretKeyRef:
+                  name: litellm-key-opencode-coding
+                  key: api-key
+              COGITO_LITELLM_SUBSCRIPTION_API_KEY:
+                secretKeyRef:
+                  name: litellm-key-opencode-coding-subscription
+                  key: api-key
+            probes:
+              # /api/info answers 401 without credentials, so an HTTP probe
+              # proves nothing without embedding the password. TCP is the honest
+              # gate: the listener only exists once the server is up.
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket: { port: &port 4096 }
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 1
+                  failureThreshold: 3
+              readiness: *probes
+            resources:
+              requests:
+                cpu: 500m
+                memory: 1Gi
+              limits:
+                # Lower ceiling than the admin agent's 16Gi: the coding track
+                # starts modest on the same 123 GiB host and raises only with
+                # demonstrated need. No CPU limit.
+                memory: 8Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              # Writable surfaces are the two claims plus /tmp; the binary and
+              # its provider packages live under $HOME on the home claim,
+              # seeded from the image (no runtime downloads).
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+          paseo:
+            image: *image
+            # Bypass the CLI's env -S shebang: Alpine ships BusyBox env.
+            command: [node, /usr/local/lib/node_modules/@getpaseo/cli/bin/paseo, daemon, run]
+            env:
+              PASEO_HOME: /home/opencode/.paseo
+              PASEO_LISTEN: 0.0.0.0:6767
+              # Vite-style Host allowlist (the daemon's hostnames.js): localhost,
+              # *.localhost and IP literals are always in; this adds exactly the
+              # coding UI's hostname. The admin app additionally whitelisted an
+              # in-cluster svc name for the ToolHive fleet gateway to dial it —
+              # the coding daemon has NO in-cluster driver by design, so no
+              # second entry exists here.
+              PASEO_HOSTNAMES: paseo-coding.${DOMAIN_NAME}
+              # No relay, no extra hosts: everything this catalog can start
+              # lands in this pod. (Same control as the admin daemon; the
+              # coding split means it also cannot inherit admin host state.)
+              PASEO_RELAY_ENABLED: "false"
+              PASEO_PASSWORD:
+                secretKeyRef:
+                  name: paseo-coding-server
+                  key: server-password
+              PASEO_OPENCODE_SERVER_PASSWORD:
+                secretKeyRef:
+                  name: opencode-coding-server
+                  key: server-password
+            probes:
+              liveness: &paseo-probes
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket: { port: 6767 }
+                  initialDelaySeconds: 15
+                  periodSeconds: 10
+                  timeoutSeconds: 1
+                  failureThreshold: 6
+              readiness: *paseo-probes
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 2Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+    service:
+      paseo:
+        controller: opencode-coding
+        ports:
+          http:
+            port: 6767
+      main:
+        controller: opencode-coding
+        ports:
+          http:
+            port: *port
+    route:
+      main:
+        hostnames: ["${APP_URL}"]
+        parentRefs:
+          - name: envoy-internal
+            namespace: envoy-system
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: main
+                port: *port
+    persistence:
+      github-config:
+        type: configMap
+        name: opencode-coding-github
+        advancedMounts:
+          opencode-coding:
+            main:
+              - path: /etc/opencode/github
+                readOnly: true
+              - path: /etc/gitconfig
+                subPath: github.gitconfig
+                readOnly: true
+      github-token:
+        type: secret
+        name: opencode-coding-github-token
+        defaultMode: 0440
+        advancedMounts:
+          opencode-coding:
+            main:
+              # Directory projection preserves kubelet's atomic rotation, and
+              # this Secret opts out of Reloader (see github-app.yaml) so a
+              # 30-minute token refresh never restarts the agent. NOTE: this
+              # is the ONLY GitHub object the pod sees — the App private key
+              # Secret (opencode-coding-github-app-auth) stays ESO-side.
+              - path: /var/run/secrets/github
+                readOnly: true
+      paseo-config:
+        type: configMap
+        name: paseo-config
+        advancedMounts:
+          opencode-coding:
+            configure-paseo:
+              - {path: /etc/paseo/config.json, subPath: config.json, readOnly: true}
+      config:
+        type: configMap
+        name: opencode-config
+        advancedMounts:
+          opencode-coding:
+            main:
+              # /etc/opencode is the managed system config directory, which
+              # outranks user and project config — the project checkout in
+              # /workspace cannot talk the agent out of these settings.
+              - {path: /etc/opencode/opencode.json, subPath: opencode.json, readOnly: true}
+      home:
+        existingClaim: opencode-coding-home
+        advancedMounts:
+          opencode-coding:
+            main:
+              - path: /home/opencode
+            paseo:
+              - path: /home/opencode
+            configure-paseo:
+              - path: /home/opencode
+      workspace:
+        existingClaim: opencode-coding-workspace
+        advancedMounts:
+          opencode-coding:
+            main:
+              - path: /workspace
+            paseo:
+              - path: /workspace
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          opencode-coding:
+            main:
+              - {path: /tmp, subPath: tmp}
+            paseo:
+              - {path: /tmp, subPath: paseo}
+            configure-paseo:
+              - {path: /tmp, subPath: init}

@@ -1,0 +1,174 @@
+---
+# Egress boundary for the coding agent pod.
+#
+# A NetworkPolicy only restricts pods it selects, and only this pod carries the
+# label pair below (app-template sets both), so the admin agent in llm and every
+# other workload are untouched. The coding agent exists to clone, build, and
+# test unattended, so it MUST reach public dependency hosts and GitHub over
+# HTTPS — a blanket deny would defeat the autonomy this track is for. The
+# boundary is therefore expressed as subtraction: the internet, minus every
+# private, cluster, and management path.
+#
+# Three rule groups (NetworkPolicy ORs them):
+#
+#   1. DNS — CoreDNS only (kube-system, k8s-app=kube-dns, 53). Labels verified
+#      against live pods; upstream resolution leaves from the CoreDNS pod, not
+#      this one.
+#   2. The LiteLLM gateway — llm-namespace `app.kubernetes.io/name: litellm`
+#      pods on 4000 ONLY (labels verified live). This is the careful part of
+#      "no broad allow to llm": the podSelector excludes the admin agent's
+#      4096/6767, the anonymous ToolHive fleet gateway (4483), the flux-ops
+#      proxy (8080), camofox, open-webui, llmkube lanes — everything else that
+#      namespace hosts.
+#   3. Public web — TCP 80/443 to 0.0.0.0/0 EXCEPT (in priority-free summary,
+#      the exclusion list below):
+#        ${CLUSTER_CIDR}   10.42.0.0/16  pod IPs       (talos podSubnets)
+#        10.43.0.0/16                    Service ClusterIPs (talos
+#                          serviceSubnets; also closes the pre-DNAT hole — see
+#                          the enforcement note)
+#        ${LAN_CIDR}       192.168.0.0/16  nodes + every on-LAN management
+#                          endpoint: kube-api LB 192.168.69.120:6443, both
+#                          gateway LBs (192.168.69.x), server/IoT/VPN/trusted
+#                          nets, UniFi, Synology backup target
+#        169.254.0.0/16                link-local + TB_RING 169.254.255.0/24
+#                                      + cloud-metadata-style addresses
+#        100.64.0.0/10                 CGNAT/tailnet: the Tailscale management
+#                                      plane (SSH into nodes etc. rides these
+#                                      addresses; keys live in tailscale/)
+#      Node addresses were read from the live cluster (read-only, 2026-11-29):
+#      all seven nodes publish ONLY a 192.168.42.x InternalIP (⊂ ${LAN_CIDR})
+#      and NO ExternalIP — no node has a public endpoint to route around the
+#      LAN exclusion. If a node ever gains a public interface, add its /32 to
+#      the except list here; services/opencode/test_coding_isolation.py pins
+#      every other concrete address in cluster-settings.yaml against this list.
+#      TCP 22 is deliberately NOT opened: the coding agent has no SSH
+#      credential (GitHub auth is the App token over HTTPS); enabling SSH clone
+#      later means a key AND a port, both explicit edits.
+#
+# What still refuses, by construction: the Kubernetes API (Service ClusterIP
+# 10.43.0.1:443 is in the excluded Service CIDR; the kube-api LoadBalancer
+# 192.168.69.120:6443 is inside ${LAN_CIDR}; node IPs likewise), every
+# hostNetwork/nodePort surface (node IPs are LAN-only and excluded), the admin
+# agent + fleet gateways (llm pods outside the litellm selector), and the
+# 1Password Connect endpoint / observability stack (LAN/pod IPs). Combined with
+# automountServiceAccountToken: false this is credential AND route absence.
+#
+# Enforcement notes (why native NetworkPolicy ipBlock is sufficient on this
+# Cilium cluster, so no CiliumNetworkPolicy was invented here):
+#   - Cilium enforces ipBlock rules on the post-DNAT destination, so a dial of
+#     a ClusterIP is checked against the real backend pod's IP. The litellm
+#     allow still works through Service DNS via its podSelector rule; the
+#     10.43.0.0/16 except closes the alternative pre-DNAT evaluation shape so
+#     no Service IP (kube API included) can ride the internet rule either way.
+#   - Rules OR, so the two podSelector allows are unaffected by the except
+#     list (their pods live inside excluded CIDRs by design).
+#   - Kubelet tcpSocket probes arrive from node addresses; they are INGRESS
+#     from LAN, and the ingress policy below does not use ipBlock at all.
+#     The proven precedent for node-sourced probes surviving these shapes is
+#     kubernetes/apps/llm/toolhive/flux-ops/networkpolicy.yaml; confirm probes
+#     on first deploy before blaming policy (CreateContainerConfigError from a
+#     not-yet-landed key Secret is the likelier first-sync stall, see
+#     litellm-keys-externalsecret.yaml).
+#   - Should a future Cilium version demonstrate ipBlock drift for this shape,
+#     the drop-in equivalent is a CiliumNetworkPolicy toCIDRSet (same 0/0 +
+#     except semantics, plus identity-aware toEndpoints). That would be a
+#     demonstrated-cause change, not a speculative one.
+#
+# Response traffic needs no rules (stateful); loopback between the two
+# containers is outside NetworkPolicy reach entirely.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: opencode-coding-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: opencode-coding
+      app.kubernetes.io/instance: opencode-coding
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: llm
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: litellm
+      ports:
+        - protocol: TCP
+          port: 4000
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              # Web access is public-only, including private ranges not yet
+              # represented in the current cluster inventory.
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 127.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+              - ${CLUSTER_CIDR}
+              # Service ClusterIPs — talos/machineconfig/base.yaml.j2
+              # serviceSubnets; no variable exists for this in
+              # cluster-settings, and the test derives it from that file.
+              - 10.43.0.0/16
+              - ${LAN_CIDR}
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 443
+---
+# Ingress boundary for the coding agent pod: the envoy-internal data plane and
+# nothing else. Both labels were verified against live pods (the external
+# gateway's proxies are distinguished by owning-gateway-name=envoy-external and
+# are excluded; the HTTPRoutes below only reference envoy-internal anyway).
+#
+# Everything else default-denies: other pods cannot scrape or drive 4096/6767
+# directly — including anything else in llm, so a compromised in-cluster pod
+# cannot use the coding daemon as a second pair of hands. Remote Paseo/browser
+# clients always arrive through the gateway, which is also the only path that
+# carries the OIDC/password auth. Internet egress being open does NOT create
+# inbound paths: NetworkPolicy ingress still gates every connection, and the
+# pod has no hostPort/nodePort/LoadBalancer surface.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: opencode-coding-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: opencode-coding
+      app.kubernetes.io/instance: opencode-coding
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+      ports:
+        - protocol: TCP
+          port: 4096
+        - protocol: TCP
+          port: 6767
