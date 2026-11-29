@@ -20,14 +20,14 @@ export NTFY_URL=https://ntfy.example.net
 export NTFY_TOPIC=tim-agent-events
 export NTFY_USER=agent
 export NTFY_PASSWORD=REDACTED
-export AGENT_HARNESS=hermes
+export AGENT_HARNESS=opencode
 ```
 
 Publish an event:
 
 ```shell
 AGENT_WORKFLOW_ID=research-42 \
-AGENT_RESUME_URL=https://hermes.example.net \
+AGENT_RESUME_URL=https://opencode.example.net \
 ./scripts/agent-notify.sh needs_input 'Choose between the two migration paths.'
 ```
 

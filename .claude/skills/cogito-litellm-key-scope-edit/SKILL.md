@@ -36,7 +36,7 @@ The litellm-operator reconciles an edited `LiteLLMVirtualKey` but does NOT updat
 4. Verify live: chat completion with the key itself (master key succeeding means nothing about key scope); `/key/info` with the key token shows the new models.
    Multi-key scope checks (`/v1/models` per key) must run inside ONE script that fetches each secret with `subprocess` and prints only model ids and counts. `kubectl get secret ... | base64 -d` into shell variables — worse, in a `for` loop over keys — puts decoded credentials in the command line, trips the secret-handling approval gate, and the blocked turn is lost with no consent path.
    When retiring aliases wholesale, sweep `/key/list` and revoke keys whose scope is entirely dead names, but NEVER touch a key with any surviving scoped model; assert the new scope list is non-empty before POSTing /key/update (a wrong-nesting extraction posts `models: []` and silently blanks the scope), and never truncate an API response body before json-parsing it.
-5. If the consumer is the Hermes deployment: its provider catalogue/aliases are owned by the init container (hermes/app/provider-bootstrap.yaml) — edit that ConfigMap's configure.py too, and `kubectl rollout restart deploy/hermes` to re-run it.
+5. If the consumer is the in-cluster OpenCode/Paseo deployment: its picker comes from the provider `models` maps in `kubernetes/apps/llm/opencode/app/opencode-config.yaml` (and `paseo-config.yaml`), not from `/v1/models`, so a scope change needs that map edited in the same change. A workstation Hermes client, if still installed, keeps its own catalogue in `~/.hermes/config.yaml`.
 
 ## Splitting one key across two transports (same alias listed twice)
 Two provider blocks pointed at the same LiteLLM base URL is how one alias becomes
@@ -53,8 +53,8 @@ silently served on the wrong transport, which is how reasoning items get dropped
 2. Mirror the existing `PushSecret` for the new secret so the generated key lands
    in the 1Password item as a distinct property; don't announce the credential
    until that PushSecret reports `Ready=True / Synced`.
-3. Client side (Hermes): give each provider block its own `key_env` (one env var
-   per key in `~/.hermes/.env`, written programmatically from an `op-headless`
+3. Client side (workstation agent): give each provider block its own `key_env` (one env var
+   per key in `~/.hermes/.env` for a Hermes client, written programmatically from an `op-headless`
    fetch — never copied from terminal output, which masks secrets) and distinct
    `display_name`s so the transports are distinguishable. The picker renders one
    row per provider block, so a model visible to both blocks always duplicates.
@@ -85,7 +85,8 @@ Two caches lie to you while this lands, in this order:
   `/caps/v1/models` and count.
 
 ## Notes
-- Hermes key secret: litellm-key-hermes; provider bootstrap also strips/registers model_aliases.
+- Consumer key secrets: `litellm-key-hermes` (shared with the workstation client) and
+  `litellm-key-opencode` / `litellm-key-opencode-subscription` for the in-cluster agent.
 - LiteLLM env var inside pod is PROXY_MASTER_KEY (not LITELLM_MASTER_KEY).
 - A secret-scrubbing file-writing tool rewrites the literal `"Bearer "` inside written script content into `"***"`, so the request goes out as header value `***<key>` and the gateway answers `Malformed API Key` — indistinguishable from a revoked key. Build that header from pieces (`"Be" + "ar" + "er " + key`) and check the on-disk bytes (`grep Authorization f | od -c`) before believing a 401 from a generated script.
 - kubectl via `mise exec kubectl@1.37.1`; KUBECONFIG=~/git/cogito-gitonly/kubeconfig — that is

@@ -46,7 +46,7 @@ Verified 2026-11-16. Historical preparation is recorded in [MAYA-M-TRIAL.md](MAY
 
 ## LiteLLM and Paseo
 
-The explicit Hermes virtual-key scope includes `Maya-M`; the already-issued
+The explicit `hermes` virtual-key scope includes `Maya-M`; the already-issued
 key's database scope was updated and read back through LiteLLM's admin API.
 All pre-existing aliases and scopes were preserved. Other Iggy model lanes
 remain suspended; do not resume one while Maya holds both GPUs.
@@ -63,7 +63,7 @@ reasoning-budget/quality difference between levels is claimed.
 
 ## Verification
 
-Using the actual Hermes virtual key through LiteLLM, not the admin key:
+Using the actual `hermes` virtual key through LiteLLM, not the admin key:
 
 - Nonstreaming chat returned `MAYA_OK` with thinking disabled.
 - SSE completed with `[DONE]`, visible content, separate reasoning and usage.

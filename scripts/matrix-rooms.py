@@ -27,6 +27,9 @@ OWNER = f"@tim:{SERVER}"
 GATEWAY = f"@gateway:{SERVER}"
 PLANNER = f"@planner:{SERVER}"
 COORDINATOR = f"@coordinator:{SERVER}"
+# Retired with the cluster Hermes gateway: the account is kept deactivated, and
+# it stays in the absent list below so re-running this script still strips any
+# historical membership and power level from the agent rooms.
 HERMES = f"@hermes:{SERVER}"
 HOOKSHOT = f"@hookshot:{SERVER}"
 AGENT_GITOPS = f"@agent-gitops:{SERVER}"

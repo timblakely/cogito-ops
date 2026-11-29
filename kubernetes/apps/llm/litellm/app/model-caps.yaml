@@ -6,7 +6,7 @@
 # BerriAI/litellm#21855), while the backends disagree wildly about per-request
 # reasoning controls (llama.cpp accepts and IGNORES reasoning_effort and any
 # per-request budget; vLLM here is binary thinking with a working "none").
-# Capability consumers (Hermes' litellm-caps provider plugin) therefore get an
+# Capability consumers (the workstation agent's provider plugin) therefore get an
 # honest OpenRouter-schema document from this server instead. OpenAI metadata is
 # refreshed read-only from the subscription catalogue; local caps stay curated:
 #
@@ -17,7 +17,7 @@
 # next to the proxy rather than an actual sidecar container.
 #
 # Local-model entries are derived from live probes of each backing runtime (see
-# the notes beside each entry; reproducers in the Hermes scratch scripts).
+# the notes beside each entry; reproducers in the plans/llm probe artifacts).
 # OpenAI tiers come from the live Codex catalogue, with a sanitized GitOps
 # snapshot as the cold-start fallback. Verified Off overrides stay separate from
 # the product picker (which omits Off). Unknown local capabilities stay unknown.
@@ -113,7 +113,8 @@ data:
   # /admin/fleet, and `image: false` (the fleet pins mm-max-patches: 0 after the
   # gfx1201 ViT segfault). null means no named level exists, so the ladder is empty
   # and thinking is mandatory - omit reasoning fields, same honest wire as the
-  # other always-on reasoners. Do NOT give it a Hermes reasoning_override: there is
+  # other always-on reasoners. Do NOT give it a reasoning_override from any client:
+  # there is
   # no level to select, and a request that names one is the kind of thing a
   # template then ignores silently.
   #

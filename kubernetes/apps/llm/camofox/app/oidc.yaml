@@ -9,8 +9,8 @@
 # resolve browser.${DOMAIN_NAME} could drive a logged-in browser session.
 #
 # Enforcement therefore has to happen at the gateway, in front of the app.
-# Every other OIDC app in this repo authenticates natively - immich, hermes and
-# friends take a client ID/secret and run the flow themselves - which is why
+# Every other OIDC app in this repo authenticates natively - immich and friends
+# take a client ID/secret and run the flow themselves - which is why
 # this is the first SecurityPolicy in the cluster.
 #
 # Note this deliberately does NOT use components/envoy-gateway-oidc: that
@@ -42,8 +42,8 @@ spec:
   allowedUserGroups:
     - name: camofox-browser
       namespace: ${NS}
-  # A confidential client: Envoy Gateway performs the code exchange, so unlike
-  # hermes (public + PKCE) a client secret is required. The key names are
+  # A confidential client: Envoy Gateway performs the code exchange, so a client
+  # secret is required (a public + PKCE client would need none). The key names are
   # overridden because Envoy Gateway looks for exactly "client-id" and
   # "client-secret", while the operator defaults to client_id/client_secret.
   secret:

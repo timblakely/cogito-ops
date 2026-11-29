@@ -21,7 +21,8 @@ spec:
   budgetDuration: 30d
   # Match the local Radiance fleet's eight active-sequence slots so a coordinator
   # and its subagents can use the backend capacity. This per-key ceiling does not
-  # reserve those slots: Hermes and other clients share the same runtime.
+  # reserve those slots: the workstation `hermes` key and other clients share the
+  # same runtime.
   maxParallelRequests: 8
   models:
     # Chat-capable local aliases, mirroring the workstation Hermes `hermes` key
@@ -46,7 +47,7 @@ spec:
     - flashnext-deleuze
     # glimmer- and heretic-deleuze are entries on the same exclusive radiance
     # fleet group as the agent lane; picking one displaces it until the entry ttl
-    # frees both R9700s, exactly as it does for Hermes.
+    # frees both R9700s, exactly as it does for the workstation `hermes` key.
     - glimmer-deleuze
     - heretic-deleuze
     # inkling-deleuze is the fifth entry on that same process and in the same

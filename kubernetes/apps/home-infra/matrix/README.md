@@ -8,7 +8,7 @@ Changing that name later is a migration, not a normal hostname edit.
 Human login uses Synapse's native OIDC support and the generated Pocket ID
 client. Only members of the `matrix` Pocket ID group may authenticate; it starts
 with `tim`. Open registration is disabled. Password login remains available for
-explicitly provisioned service accounts such as the non-admin Hermes bot. The
+explicitly provisioned service accounts such as the non-admin `@hermes` bot. The
 service is only exposed through the internal Envoy gateway, which also prevents
 public federation even though Synapse implements the Matrix protocol.
 
@@ -83,8 +83,9 @@ store; a shared maubot database would give three accounts one crypto identity.
 Only `@gateway` receives, so an inbound event is handled exactly once.
 
 `@gateway` needs power level 100 in every room it administers — pinning is a
-state event, and the default `state_default` is 50. `@hermes` keeps its own
-account for direct sessions and does not belong in these rooms.
+state event, and the default `state_default` is 50. `@hermes` is kept as a
+deactivated account: the cluster gateway that used it is retired, so it holds no
+session and does not belong in these rooms.
 
 Removing a room from `app/room-ids.yaml` does not remove it from Synapse.
 Obsolete rooms must be detached from their spaces and purged deliberately

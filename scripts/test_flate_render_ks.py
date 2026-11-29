@@ -129,7 +129,7 @@ metadata:
   namespace: llm
   labels:
     helm.sh/chart: app-template-4.6.0
-    helm.toolkit.fluxcd.io/name: hermes
+    helm.toolkit.fluxcd.io/name: opencode
     helm.toolkit.fluxcd.io/namespace: llm
 ---
 apiVersion: v1
@@ -160,13 +160,13 @@ class RenderHrTests(unittest.TestCase):
             )
 
     def test_filters_to_named_owner(self):
-        result = self.run_build("hermes", "llm")
+        result = self.run_build("opencode", "llm")
         self.assertEqual(result.returncode, 0)
         docs = list(yaml.safe_load_all(result.stdout))
         self.assertEqual([doc["metadata"]["name"] for doc in docs], ["mine-deployment"])
 
     def test_json_output_is_valid(self):
-        result = self.run_build("hermes", "llm", "-o", "json")
+        result = self.run_build("opencode", "llm", "-o", "json")
         self.assertEqual(result.returncode, 0)
         docs = json.loads(result.stdout)
         self.assertEqual([doc["metadata"]["name"] for doc in docs], ["mine-deployment"])
@@ -177,7 +177,7 @@ class RenderHrTests(unittest.TestCase):
         self.assertIn("No rendered objects owned by HelmRelease llm/bogus", result.stderr)
 
     def test_other_namespace_is_not_selected(self):
-        result = self.run_build("hermes", "network")
+        result = self.run_build("opencode", "network")
         self.assertEqual(result.returncode, 1)
         self.assertNotIn("mine-deployment", result.stdout)
 
@@ -194,7 +194,7 @@ metadata:
   namespace: llm
   labels:
     helm.sh/chart: app-template-4.6.0
-    helm.toolkit.fluxcd.io/name: hermes
+    helm.toolkit.fluxcd.io/name: opencode
     helm.toolkit.fluxcd.io/namespace: llm
 ---
 apiVersion: v1
@@ -252,7 +252,7 @@ class RenderHrUnscopedTests(unittest.TestCase):
         self.assertEqual([doc["metadata"]["name"] for doc in docs], ["network-configmap"])
 
     def test_named_hr_requires_namespace(self):
-        result = self.run_build(HR_STUB, "hermes")
+        result = self.run_build(HR_STUB, "opencode")
         self.assertEqual(result.returncode, 2)
         self.assertIn("--namespace is required for a named HelmRelease", result.stderr)
 

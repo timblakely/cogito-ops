@@ -1,7 +1,7 @@
 # toolhive
 
 [ToolHive](https://github.com/stacklok/toolhive) deployment for trying managed
-MCP servers before wiring anything into LiteLLM/Hermes. It has grown one real
+MCP servers before wiring anything into LiteLLM/OpenCode. It has grown one real
 consumer: the agent host in `../opencode`, which reaches tools through the
 search gateway below instead of carrying every backend schema.
 

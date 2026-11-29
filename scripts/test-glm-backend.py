@@ -3,7 +3,7 @@
 
 The GLM-5.3-Flash lane was added in 3cc06b9f (2026-11-27) and retired on
 2026-11-28 before live acceptance: its registration, serving profile, staged
-artifact, staging/preflight Jobs, LiteLLM route, and OpenCode/Paseo/Hermes
+artifact, staging/preflight Jobs, LiteLLM route, and OpenCode/Paseo
 entries are all gone. These tests pin the negative state (no registration
 anywhere) AND the preserved state beside it (Inkling's eight-seat reserve,
 the five-entry exclusive group, the 80 Gi cgroup, the 800 Gi retained claim),
@@ -111,9 +111,6 @@ class GlmRetirementGuards(unittest.TestCase):
         # trial, its archive docs and plans/artifacts are out of scope. The
         # retirement note in the fleet file may mention the retired lane by
         # name; nothing registration-shaped may remain.
-        # Configure.py legitimately names the retired record as the removal
-        # sentinel used by the deletion logic, so it is asserted by shape
-        # (no live registration) rather than by token.
         for path in [
             RESOURCES / "radiance-deleuze.yaml",
             LITELLM / "models" / "kustomization.yaml",
@@ -122,23 +119,12 @@ class GlmRetirementGuards(unittest.TestCase):
             ROOT / "kubernetes/apps/llm/opencode/app/opencode-config.yaml",
             ROOT / "kubernetes/apps/llm/opencode/app/paseo-config.yaml",
             ROOT / "services/opencode/README.md",
-            ROOT / "kubernetes/apps/llm/hermes/README.md",
         ]:
             lowered = path.read_text().lower()
             for token in ("glm-deleuze", "glm-5.3-flash", "glm53", "glm_5.3",
                           "stage-glm", "glm-preflight", "glm-deleuze.yaml",
                           '"glm": {', '"glm":{'):
                 self.assertNotIn(token, lowered, f"{path}: {token!r}")
-        configure = (ROOT / "kubernetes/apps/llm/hermes/app/configure.py").read_text()
-        self.assertIn("managed_glm = {", configure)
-        self.assertNotIn('"glm": {', configure)
-        self.assertNotIn('"glm":{', configure)
-        # The generated provider bootstrap is the same payload: no live
-        # registration, ever.
-        bootstrap = (ROOT / "kubernetes/apps/llm/hermes/app/provider-bootstrap.yaml").read_text()
-        self.assertIn("managed_glm = {", bootstrap)
-        self.assertNotIn('"glm": {', bootstrap)
-        self.assertNotIn('"glm":{', bootstrap)
 
 
 if __name__ == "__main__":

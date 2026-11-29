@@ -353,8 +353,8 @@ Two things about this are deliberate and worth not "fixing" later:
   exactly `client-id` and `client-secret`; the pocket-id operator defaults to
   `client_id`/`client_secret`. Rather than adapting between them,
   `spec.secret.keys` on the client overrides the operator's names. This is a
-  confidential client (EG performs the code exchange), unlike hermes which is
-  public + PKCE.
+  confidential client (EG performs the code exchange), unlike the retired hermes
+  client which was public + PKCE.
 
 This was the first `SecurityPolicy` in the cluster (`llm/radiance-oidc` became
 the second on 2026-10-21) - every other OIDC app here

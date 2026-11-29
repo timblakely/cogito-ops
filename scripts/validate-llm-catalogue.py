@@ -51,7 +51,6 @@ RENDER_PATHS = [
 # feed the env-reference check
 RAW_PATHS = [
     "kubernetes/apps/llm/open-webui/app",
-    "kubernetes/apps/llm/hermes/app",
 ]
 
 # env keys whose values are model names (comma-separated allowed)

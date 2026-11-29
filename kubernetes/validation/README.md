@@ -6,7 +6,7 @@ Use Flate 0.8.0 through the shared wrapper from the repository root:
 mise install aqua:home-operations/flate
 scripts/flate.sh test
 scripts/flate.sh build ks opencode -n llm
-scripts/flate.sh build hr hermes -n llm
+scripts/flate.sh build hr opencode -n llm
 scripts/flate.sh diff ks --path-orig /path/to/baseline/kubernetes/flux
 scripts/flate.sh diff hr --path-orig /path/to/baseline/kubernetes/flux
 ```
@@ -26,7 +26,7 @@ For a name-scoped view, use the owner-filtered full render instead:
 
 ```sh
 scripts/flate.sh build ks opencode -n llm
-scripts/flate.sh build hr hermes -n llm
+scripts/flate.sh build hr opencode -n llm
 ```
 
 The wrapper intercepts `build ks <NAME> -n <NS>` / `build hr <NAME> -n <NS>` —

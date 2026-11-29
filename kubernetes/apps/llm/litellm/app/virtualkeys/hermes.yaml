@@ -1,7 +1,8 @@
 ---
-# The Hermes direct-session gateway's provider credential. Hermes consumes the
-# generated Secret directly; its init container declaratively reconciles the
-# matching provider entries into the otherwise mutable config on its PVC.
+# The `hermes` credential, kept after the in-cluster Hermes gateway was retired
+# in November 2026. Workstation Paseo and the laptop Hermes client consume the
+# generated Secret from 1Password; each keeps its provider entries in its own
+# client config.
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
 metadata:
@@ -11,11 +12,12 @@ spec:
   keyAlias: Hermes
   secretName: litellm-key-hermes
   secretKey: api-key
-  # Workstation Paseo and cluster Hermes share this key, and both consume it over
-  # a chat-completions provider that lists models from this key's scope. It
-  # therefore carries the LOCAL aliases only: the ChatGPT subscription aliases
-  # live on `hermes-subscription` so the Responses provider owns them and they do
-  # not show up twice in the picker (see hermes-subscription.yaml).
+  # Workstation Paseo and the laptop Hermes client share this key, and both
+  # consume it over a chat-completions provider that lists models from this
+  # key's scope. It therefore carries the LOCAL aliases only: the ChatGPT
+  # subscription aliases live on `hermes-subscription` so the Responses provider
+  # owns them and they do not show up twice in the picker (see
+  # hermes-subscription.yaml).
   # Keep the list explicit so newly added models require a scope update.
   maxBudget: "50"
   budgetDuration: 30d

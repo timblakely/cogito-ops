@@ -107,7 +107,7 @@ test('unknown, cyclic and non-OpenCode providers keep upstream storage behavior'
   for (const [provider, providers] of [
     ['unknown', {}],
     ['cycle', { cycle: { extends: 'other' }, other: { extends: 'cycle' } }],
-    ['opencode-lookalike', { 'opencode-lookalike': { extends: 'hermes' } }],
+    ['opencode-lookalike', { 'opencode-lookalike': { extends: 'legacy' } }],
   ]) {
     const { result, request } = await open(provider, 'agent-a', true, providers);
     assert.equal(result.env.BB_THREAD_STORAGE, '/home/opencode/.paseo/genui-storage/agent-a');
@@ -116,7 +116,7 @@ test('unknown, cyclic and non-OpenCode providers keep upstream storage behavior'
 });
 
 test('other providers retain storage environment and existing instructions', async () => {
-  const { result, request } = await open('hermes');
+  const { result, request } = await open('legacy');
   assert.equal(result.env.BB_THREAD_STORAGE, '/home/opencode/.paseo/genui-storage/agent-a');
   assert.equal(result.env.PASEO_THREAD_STORAGE, result.env.BB_THREAD_STORAGE);
   assert.equal(result.tools[0], tool);

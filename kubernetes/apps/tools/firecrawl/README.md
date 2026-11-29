@@ -28,11 +28,12 @@ curl -sS https://firecrawl.<internal-domain>/v2/scrape \
 ```
 
 SearXNG is configured in Firecrawl through `SEARXNG_ENDPOINT`; Firecrawl is the
-fetch/extract layer that Hermes lacks when it uses SearXNG alone. Hermes
-supports self-hosted Firecrawl directly:
+fetch/extract layer that turns a SearXNG result list into readable markdown. A
+workstation agent that supports a self-hosted Firecrawl backend points at it
+directly — the retired cluster Hermes gateway did it with these two files:
 
 ```yaml
-# ~/.hermes/config.yaml
+# ~/.hermes/config.yaml  (workstation Hermes client, kept as the worked example)
 web:
   backend: firecrawl
 ```

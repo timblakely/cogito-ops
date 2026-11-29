@@ -1,6 +1,6 @@
 # Knowledge corpus
 
-`knowledge` is the shared RAG service for Hermes and Open WebUI. It no longer
+`knowledge` is the shared RAG service for workstation agents and Open WebUI. It no longer
 keeps the GPU LLM deployment untouched: the standalone CPU
 `knowledge-embeddings` vLLM lane was retired in October 2026 pending a RAG
 redesign, so `EMBEDDING_URL` must be repointed (for example at the `llm`
@@ -23,9 +23,12 @@ Create an item named `knowledge` containing the OpenCloud WebDAV URL, username,
 and password/token. The service also requires Pocket ID to issue tokens with a
 `knowledge-readers` or `knowledge-admins` group claim.
 
-## Hermes
+## Workstation agent wiring
 
-Configure Hermes to use the self-hosted web stack for live research:
+Configure a workstation agent to use the self-hosted web stack for live research.
+The examples below are the workstation Hermes client's config files, kept as the
+worked example; the in-cluster OpenCode deployment reaches the same stack through
+its own MCP tooling.
 
 ```yaml
 # ~/.hermes/config.yaml
@@ -58,10 +61,11 @@ mcp_servers:
 Complete the initial browser login, then verify the connection:
 
 ```sh
+# workstation Hermes client; any agent with an MCP client does the same dance
 hermes mcp login knowledge
 hermes mcp test knowledge
 ```
 
-Hermes can now use `knowledge_search` for the persistent corpus, while
+The agent can then use `knowledge_search` for the persistent corpus, while
 `web_search` and `web_extract` continue to use SearXNG and Firecrawl for live
 web research.

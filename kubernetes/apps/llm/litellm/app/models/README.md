@@ -23,7 +23,7 @@ limits, and [virtualkeys/](../virtualkeys/) for declared key scopes. A YAML
 file omitted from `kustomization.yaml` is not a served alias. For the actual
 state, use `kubectl -n llm get litellmmodels` and
 `kubectl -n llm get litellmvirtualkeys`; an existing key's scope in LiteLLM's
-database can lag its edited resource (see the [Hermes README](../../../hermes/README.md)).
+database can lag its edited resource (see the `cogito-litellm-key-scope-edit` skill).
 
 **Local routes.** Local entries point directly at their serving backend's
 Service (there is no router in between; with one always-on backend there is
@@ -63,7 +63,7 @@ Subscription models ride the dedicated `hermes-subscription` virtual key and are
 deliberately absent from the shared `hermes` key: LiteLLM
 filters `/v1/models` by key scope, so leaving them on `hermes` made a
 chat-completions client discover them *and* its Responses provider list them again.
-Paseo's Hermes agent uses a separate Responses provider for these models because
+Paseo/OpenCode serve these models through the separate `cogito-sub` Responses block because
 Astra and Sol require the Responses API for tool calls. The per-model effort
 lists are published by `model-caps.yaml`; do not create one LiteLLM alias per
 effort. Subscription usage is reported as zero-dollar spend by LiteLLM, so a

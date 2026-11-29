@@ -9,14 +9,15 @@ Gates for changes under `kubernetes/apps/llm/**` or `dreamcast/session-config`:
 
 1. `scripts/validate-llm-catalogue.py --self-test` — run with the repo venv:
    `/home/tim/git/cogito/.venv/bin/python scripts/validate-llm-catalogue.py --self-test`
-   (system/hermes python lack pyyaml; venv has it after one `pip install pyyaml`).
+   (system python lacks pyyaml; the venv has it after one `pip install pyyaml`).
    Checks key scopes → modelNames, context mirror (maxInputTokens == backend
    contextSize/maxModelLen, or annotate `cogito.dev/context-budget: deliberate`).
    Removing a model from a Kustomization REQUIRES removing it from every
    LiteLLMVirtualKey `models:` scope in the same change.
    Retiring an alias/key TIER: grep the whole repo for each name — consumers
-   live in foreman config (agent role lists, execution pools, fleet nodes),
-   hermes provider-bootstrap + configure.py, and the validator's own
+   live in the LiteLLMVirtualKey `models:` scopes, the OpenCode and Paseo provider
+   maps (`opencode/app/opencode-config.yaml`, `paseo-config.yaml`), open-webui's env,
+   `model-caps.yaml`, and the validator's own
    required-role-key maps; update all in the same change. Deletion patches
    over several files silently clip adjacent files not on the removal list —
    review every hunk against the list before committing. Secrets that become
