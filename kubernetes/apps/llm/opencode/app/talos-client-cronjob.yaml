@@ -1,0 +1,194 @@
+---
+# Unattended Talos admin-client renewal (admin track, CronJob-first).
+#
+# CA source is declarative standard ESO, no CLI/REST vault calls: the
+# documented BASE64 fields MACHINE_CA_CRT and MACHINE_CA_KEY of vault
+# kubernetes item talos (same fields talos/mod.just gen-config consumes)
+# are projected verbatim by the existing ClusterSecretStore `onepassword`
+# into Secret opencode-talos-signing-ca keys ca.crt.b64 / ca.key.b64. That
+# Secret is mounted ONLY into the signer job — never the admin main
+# container. The runner base64-decodes to 0600 scratch, mints a ~7d admin
+# client with talos/mod.just's proven talosctl gen key/csr/crt commands
+# (whose default subject carries the required os:admin role — verified:
+# subject=O=os:admin), emits the minimal talosconfig JSON (context +
+# contexts.<context> with bare-IP endpoints/nodes and base64 ca/crt/key,
+# validated against talosctl v1.14.4 `config info`), and server-side
+# applies it to Secret opencode-talos-admin key `config`, which the
+# coordinator mounts at ~/.talos. Initial population after deployment:
+#   kubectl -n llm create job talos-client-init --from=cronjob/talos-client
+# (coordinator one-liner; CronJob-first, no standing Job object).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: opencode-talos-signing-ca
+  namespace: llm
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: opencode-talos-signing-ca
+  refreshInterval: 1h
+  data:
+    - secretKey: ca.crt.b64
+      remoteRef:
+        key: talos
+        property: MACHINE_CA_CRT
+    - secretKey: ca.key.b64
+      remoteRef:
+        key: talos
+        property: MACHINE_CA_KEY
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opencode-talos-signer
+  namespace: llm
+automountServiceAccountToken: true
+---
+# Output writer: one named Secret. SSA named-object apply needs get+patch
+# (existing object) and create (a missing named object is authorized as
+# Verb create with Name set — semantics documented for the same pattern in
+# ../../toolhive/flux-ops/rbac.yaml). resourceNames constrains every check
+# to exactly opencode-talos-admin; no list/watch, no other Secret.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: talos-client-writer
+  namespace: llm
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [opencode-talos-admin]
+    verbs: [get, patch, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: talos-client-writer
+  namespace: llm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: talos-client-writer
+subjects:
+  - kind: ServiceAccount
+    name: opencode-talos-signer
+    namespace: llm
+---
+# The runner lists node InternalIPs to build DNS-free endpoints/nodes.
+# Read-only, cluster-scoped by necessity; nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: talos-client-nodes-reader
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: talos-client-nodes-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: talos-client-nodes-reader
+subjects:
+  - kind: ServiceAccount
+    name: opencode-talos-signer
+    namespace: llm
+---
+# Daily renewal of a 168h cert: the Secret is rewritten long before
+# expiry, so one missed run still leaves >6 days of validity.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: talos-client
+  namespace: llm
+spec:
+  schedule: "17 3 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 600
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: talos-client-signer
+        spec:
+          restartPolicy: Never
+          serviceAccountName: opencode-talos-signer
+          automountServiceAccountToken: true
+          imagePullSecrets:
+            - name: opencode-registry-pull
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: signer
+              # Verified admin-track image (build + registry readback +
+              # fresh-pull uid1000/RO-root smoke passed); ships talosctl
+              # v1.14.4 pinned in services/opencode/Dockerfile alongside
+              # bash, python3, openssl, kubectl.
+              image: registry.timblakely.com/timblakely/opencode-cogito:homeops-bf2073f4772092a3@sha256:0903c069d2331c72828ed6491005f102b6630fe48615a54c7a192479898ff7d0
+              command: ["/bin/bash", "/script/talos-client-sign.sh"]
+              env:
+                - name: HOME
+                  value: /work
+                - name: WORK_DIR
+                  value: /work
+                - name: TALOS_CA_DIR
+                  value: /etc/talos-ca
+                - name: TALOS_OUTPUT_SECRET
+                  value: opencode-talos-admin
+                - name: TALOS_OUTPUT_NAMESPACE
+                  value: llm
+                - name: TALOS_CLUSTER_CONTEXT
+                  value: cogito
+                - name: TALOS_CERT_HOURS
+                  value: "168"
+              volumeMounts:
+                # ESO-projected signing CA, signer-only. Optional so the
+                # CronJob can land before the ExternalSecret syncs; the
+                # runner then fails fast with a clean evidence line.
+                - name: signing-ca
+                  mountPath: /etc/talos-ca
+                  readOnly: true
+                - name: script
+                  mountPath: /script
+                  readOnly: true
+                - name: work
+                  mountPath: /work
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 192Mi }
+          volumes:
+            - name: signing-ca
+              secret:
+                secretName: opencode-talos-signing-ca
+                optional: true
+                defaultMode: 0440
+                items:
+                  - key: ca.crt.b64
+                    path: ca.crt.b64
+                  - key: ca.key.b64
+                    path: ca.key.b64
+            - name: script
+              configMap:
+                name: opencode-talos-sign-script
+            - name: work
+              emptyDir:
+                sizeLimit: 32Mi

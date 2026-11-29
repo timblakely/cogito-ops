@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./cluster-access.yaml
   - ./kubeconfig.yaml
+  - ./talos-client-cronjob.yaml
   - ./externalsecret.yaml
   - ./github-app.yaml
   - ./gateway-auth.yaml
@@ -28,6 +29,13 @@ configMapGenerator:
   - name: opencode-flux-mcp-bridge
     files:
       - flux-mcp-bridge.mjs
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: opencode-talos-sign-script
+    files:
+      - talos-client-sign.sh
     options:
       disableNameSuffixHash: true
       annotations:
