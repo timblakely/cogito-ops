@@ -68,3 +68,17 @@ Chezmoi secret templates must use the same headless helper (or inline its
 source before the helper exists on a fresh restore). The LiteLLM API key must
 be fetched from `op://kubernetes/litellm/LITELLM_HERMES_API_KEY` on apply and
 must never be stored in the chezmoi repository, even encrypted.
+
+# Code documentation
+
+Do not add explanatory comments to source code. Prefer self-documenting code
+(names, small functions, types). When an explanation is genuinely needed
+(architecture, a tricky algorithm, a workaround, setup steps), write it in a
+Markdown document instead: the nearest component `README.md`, a file under
+`docs/`, or the relevant `kubernetes/apps/<app>/README.md`. Keep it updated in
+the same change as the code it documents.
+
+Accepted exceptions are directives, not prose: license headers, generated-file
+banners, lint/tool directives (`eslint-disable`, `# type: ignore`, `# nolint`),
+and comments inside code blocks in Markdown documents. Do not strip or migrate
+pre-existing comments unless the change is explicitly about that.
