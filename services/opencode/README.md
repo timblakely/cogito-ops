@@ -319,9 +319,13 @@ service-account wrapper that fails closed instead of falling back to
 interactive authentication. `recovery/recovery-checkpoint.sh` records a
 read-only, journal-backed inventory of what this pod can currently do
 without the laptop; `--gate` fails closed. Binaries are capability, not
-authority: no Talos or 1Password credential is mounted until the operator
-provisions one. See `recovery/README.md` for the token-source contract and
-the exact provisioning list.
+authority: this host now declares its own 1Password service account
+(`ExternalSecret/opencode-1password`, sourced from
+`op://kubernetes/opencode/COGITO-OPENCODE-ADMIN`) and its Talos client is signed
+daily by the bounded signer job, but a manifest is not observed access — the
+checkpoint records only what this pod can actually do right now. See
+`recovery/README.md` for the token-source contract, the rotation behavior, and
+what still needs live verification.
 
 ## Models
 

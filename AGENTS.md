@@ -28,14 +28,22 @@ credentials into it. Laptop recovery is initiated independently by the operator.
 
 # 1Password authentication for every agent session
 
-All automated 1Password operations MUST use the existing service account.
-Use `op-headless` instead of invoking `op` directly. On the workstation the
+All automated 1Password operations MUST use the environment's assigned service
+account through `op-headless`, never a different identity or plain `op`.
+On the workstation the
 helper is `~/.local/bin/op-headless`; the administration image provides its own
 headless helper on PATH. The container helper accepts provisioned service-account
 credentials without requiring a desktop keyring: `OP_SERVICE_ACCOUNT_TOKEN`,
 `OP_SERVICE_ACCOUNT_TOKEN_FILE`, or the projected
 `/var/run/secrets/opencode-1password/token` (overridable with
-`OP_HEADLESS_TOKEN_FILE`). It fails closed when none is available; installing
+`OP_HEADLESS_TOKEN_FILE`). That projected file is the administration host's own
+service account, `op://kubernetes/opencode/COGITO-OPENCODE-ADMIN`, delivered by
+`kubernetes/apps/llm/opencode/app/onepassword-identity-externalsecret.yaml` and
+refreshed hourly; the vault value and the service account's own access remain
+the operator's provisioning, and an unauthenticated helper still means the
+credential is not available here. It is an administration credential: the
+coding host has no vault identity, no such mount, and must never gain either.
+It fails closed when none is available; installing
 the helper does not provision a credential. On the workstation, load
 `OP_SERVICE_ACCOUNT_TOKEN` from Secret Service using
 `service=1password-service-account` and `account=codex`. Omit the keyring `host`

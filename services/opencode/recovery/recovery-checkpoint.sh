@@ -66,9 +66,10 @@ if command -v op-headless >/dev/null 2>&1; then
     elif [ "$rc" = 3 ]; then
         add FAIL op-credentials "no service-account token source; headless 1Password is unavailable"
         {
-            printf '  PROVISION: project the operator-held ops_ token as a file at\n'
-            printf '    /var/run/secrets/opencode-1password/token (or set OP_SERVICE_ACCOUNT_TOKEN_FILE)\n'
-            printf '    in the opencode HelmRelease; the laptop keyring entry already exists.\n'
+            printf '  PROVISION: sync ExternalSecret/llm/opencode-1password (the dedicated admin\n'
+            printf '    service account, op://kubernetes/opencode/COGITO-OPENCODE-ADMIN) so the\n'
+            printf '    mounted Secret provides /var/run/secrets/opencode-1password/token\n'
+            printf '    (or set OP_SERVICE_ACCOUNT_TOKEN_FILE); the laptop keyring entry exists.\n'
         } >> "$provision"
     else
         add FAIL op-credentials "op-headless present but the op binary or call failed (see op-headless stderr)"

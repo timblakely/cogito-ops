@@ -207,6 +207,10 @@ class RecoveryCheckpointTests(Harness):
         self.assertEqual(proc.returncode, 0)  # record mode is honest, not gating
         self.assertIn("RECOVERY_CHECKPOINT blocked", proc.stdout)
         self.assertIn("/var/run/secrets/opencode-1password/token", proc.stdout)
+        # The remediation must name the declarative admin source, not tell
+        # anyone to hand-project a token file or log in interactively.
+        self.assertIn("ExternalSecret/llm/opencode-1password", proc.stdout)
+        self.assertNotIn("op signin", proc.stdout + proc.stderr)
         entries = self._entries()
         self.assertEqual(entries[-1]["overall"], "blocked")
         self.assertEqual(self._section(entries, "op-credentials")["status"], "FAIL")

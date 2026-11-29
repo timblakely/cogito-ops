@@ -331,7 +331,9 @@ class PodCapability(unittest.TestCase):
         for pattern in (r"\bopencode-server\b", r"\bpaseo-server\b",
                         r"\blitellm-key-opencode(?!-coding)",
                         r"camofox-secrets", r"opencode-github-token\b",
-                        r"opencode-github-app-auth\b"):
+                        r"opencode-github-app-auth\b",
+                        # The admin host's own 1Password service-account file.
+                        r"opencode-1password\b"):
             self.assertIsNone(re.search(pattern, text), pattern)
 
     def test_no_admin_mounts_and_own_claims(self):

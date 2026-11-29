@@ -23,7 +23,7 @@ Service-account token sources, first non-empty wins:
 
 1. `OP_SERVICE_ACCOUNT_TOKEN` — exported environment variable
 2. `OP_SERVICE_ACCOUNT_TOKEN_FILE` — explicit file path
-3. `OP_HEADLESS_TOKEN_FILE`, default `/var/run/secrets/opencode-1password/token` — projected secret file. The admin HelmRelease optionally mounts `Secret/llm/opencode-1password`; its `token` key must hold the existing service-account token. The mount is reread per invocation and does not require a restart for token rotation. There is no vault source for this token yet (`onepassword-secret` is 1Password Connect auth, NOT a service-account token; do not repurpose it), and this repo deliberately does not guess one.
+3. `OP_HEADLESS_TOKEN_FILE`, default `/var/run/secrets/opencode-1password/token` — projected secret file. The admin HelmRelease optionally mounts `Secret/llm/opencode-1password`; its `token` key holds the **dedicated administration service account**, and `kubernetes/apps/llm/opencode/app/onepassword-identity-externalsecret.yaml` is its only source (`op://kubernetes/opencode/COGITO-OPENCODE-ADMIN` through the existing `onepassword` ClusterSecretStore, refreshed hourly). The mount is reread per invocation and needs no restart for token rotation; the target Secret carries `reloader.stakater.com/ignore: "true"` so a refresh does not roll the running daemons. The coding deployment has no such mount and no vault identity. `onepassword-secret` in cluster-infra is 1Password Connect auth for External Secrets itself — not a service-account token, and never a substitute.
 4. Laptop Secret Service keyring: `secret-tool lookup service=1password-service-account account=codex` (host attribute omitted per AGENTS.md). Requires `DBUS_SESSION_BUS_ADDRESS`, so containers never enter this branch.
 
 `op` binary resolution, first existing: `OP_HEADLESS_OP_BIN`,
@@ -67,12 +67,24 @@ laptop bootstrap.
 
 ## Credential provisioning
 
-Direct 1Password CLI access still needs the **existing** service-account token.
-The admin HelmRelease optionally mounts `Secret/llm/opencode-1password`;
-its `token` key projects read-only at
-`/var/run/secrets/opencode-1password/token`. Alternatively, provide the
-documented environment or file source. No account, token value, or unknown
-vault item path is invented here, and Connect authentication is not a substitute.
+The admin host has its own 1Password service account, declared in
+`kubernetes/apps/llm/opencode/app/onepassword-identity-externalsecret.yaml`:
+External Secrets reads `op://kubernetes/opencode/COGITO-OPENCODE-ADMIN` through
+the existing `onepassword` ClusterSecretStore and writes
+`Secret/llm/opencode-1password` key `token`, which the admin deployment already
+projects read-only at `/var/run/secrets/opencode-1password/token`. No token
+value, and no other vault field, is in this repository.
+
+Source delivery and account access are separate checks: the ExternalSecret must
+report `Synced`, the `token` file must exist, and `op-headless whoami` must
+authenticate. Verify vault access too. Before initial delivery the optional mount
+is empty; an invalid or revoked token must also fail authentication without a
+fallback. The credential stays admin-only: `coding` declares no ExternalSecret
+for it, no mount, and no vault identity of its own.
+
+Alternatively, provide the documented environment or file source. No account,
+token value, or unknown vault item path is invented here, and Connect
+authentication is not a substitute.
 
 Talos uses the separate declarative signer in
 `kubernetes/apps/llm/opencode/app/talos-client-cronjob.yaml`. External Secrets
@@ -94,9 +106,15 @@ From the repository root, with PyYAML 6.0.3 available:
 
 ```sh
 python3 -m unittest services.opencode.test_recovery_tooling -v
+python3 -m unittest services.opencode.test_onepassword_admin -v
 python3 -m unittest discover -s services/opencode -p 'test_*.py' -v
 shellcheck -S warning services/opencode/recovery/*.sh services/opencode/smoke.sh
 ```
+
+`test_onepassword_admin.py` pins the identity wiring statically: the exact vault
+reference and ClusterSecretStore, the `token` key the mount projects, the
+Reloader opt-out, the unchanged optional admin mount, and the absence of any
+part of this identity from `coding`. It needs no cluster and no credentials.
 
 `test_image.py` pins the recipe checksums (talosctl 1.14.4 = cluster
 version via the release `sha256sum.txt`; talhelper 3.0.38 = `.mise.toml`;
