@@ -4,17 +4,19 @@
 > Workflows owns run execution") describes nothing that exists: no Argo release
 > or manifest is in the cluster. The coordinator/scout/reviewer tiers were
 > deleted on 2026-10-21 (`ab8324d`, `52d949f`) and `services/matrix-coordinator/`
-> was renamed to `services/gateway/`, so its old RUNBOOK path is dead — use
-> `services/gateway/RUNBOOK.md`. Kept because it is the only narrative of how the
-> Matrix → plan → Foreman design was decided.
+> was renamed to `services/gateway/`, so its old RUNBOOK path is dead; the
+> gateway itself was then deleted on 2026-11-28, so read
+> `kubernetes/apps/llm/opencode/AUTONOMY.md` for what runs now. Kept because it
+> is the only narrative of how the Matrix → plan → Foreman design was decided.
 
 
 Status: historical implementation record; interaction model superseded by v4
 
 Owner: Tim
 
-Historical Android client for this plan: Commet. Current setup: Sable; see
-[Android push setup](../../kubernetes/apps/home-infra/matrix/README.md#android-push-setup-and-acceptance).
+Historical Android client for this plan: Commet, then Sable. That push setup
+lived in `kubernetes/apps/home-infra/matrix/README.md`; Matrix was retired on
+2026-11-29 and the path is deleted.
 
 Infrastructure source of truth: this repository
 

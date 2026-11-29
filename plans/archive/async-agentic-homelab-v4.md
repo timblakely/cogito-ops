@@ -10,7 +10,9 @@
 > inverted by today's cluster (6 nodes, iggy 32 GiB, `amnesia` *is* the 5070 Ti
 > node, Muse live). Acceptance evidence:
 > [`../../kubernetes/acceptance/async-agentic-v4.md`](../../kubernetes/acceptance/async-agentic-v4.md).
-> Deployed reality: `services/gateway/RUNBOOK.md`.
+> Deployed reality: `services/gateway/RUNBOOK.md` — that gateway was deleted on
+> 2026-11-28, so read `kubernetes/apps/llm/opencode/AUTONOMY.md` for what runs
+> now.
 
 
 **Status:** core implementation deployed; a two-deliverable acceptance run completed on 2026-09-14. Hermes direct sessions (§9) are implemented pending the owner-device DM check. Phone image ingestion is deployed and passed an in-cluster Muse vision probe; the owner-device encrypted-media check remains. Prefix-free project-room intake is deployed and accepted. No required implementation work remains; optional appservice personas and owner-device checks are deferred. Supersedes v3 (2026-09-13), v2 (same day), and v1 (2026-09-12).
@@ -18,9 +20,10 @@
 
 **Client update (2026-09-22):** Sable is the Android Matrix client for new setup
 and remaining owner-device checks. Earlier Commet references below describe
-the original inventory, design, or completed runs. Follow the current
-[Android push setup](../../kubernetes/apps/home-infra/matrix/README.md#android-push-setup-and-acceptance)
-for Sable and ntfy configuration.
+the original inventory, design, or completed runs. Follow the Android push setup
+that `kubernetes/apps/home-infra/matrix/README.md` documented for Sable and ntfy
+configuration; Matrix was retired on 2026-11-29 and that path is deleted, so
+only `kubernetes/apps/observability/ntfy/README.md` remains live.
 
 **Iggy hardware update (2026-09-23):** Both RTX 3090s now have working PCIe
 peer access through a patched Talos v1.13.5 NVIDIA driver and 32 GiB BAR1
@@ -504,7 +507,9 @@ The workflow personas share one `@coordinator` account with glyph prefixes `◆ 
 
 The original Commet push path was accepted. For Sable, Synapse → ntfy's Matrix
 gateway → ntfy Android distributor → Sable still needs owner-device acceptance
-using the current [Android push setup](../../kubernetes/apps/home-infra/matrix/README.md#android-push-setup-and-acceptance).
+using the then-current Android push setup in
+`kubernetes/apps/home-infra/matrix/README.md` (Matrix retired 2026-11-29; that
+path is deleted).
 Mentions are intended only on `NEEDS_INPUT`, `DRAFTED`, `BLOCKED`, `DONE`,
 `CANCELLED`, and every Astra revision link. GitHub's own notifications for the
 repo can be muted on the phone; everything arrives in Matrix, with `#github`

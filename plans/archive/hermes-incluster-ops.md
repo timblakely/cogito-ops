@@ -1,5 +1,24 @@
 # In-cluster Hermes ops loop for cogito
 
+> **Archived 2026-11-29 — subject retired, and this loop was never built.**
+> `5df82110` (`vibe(llm): retire the cluster Hermes agent`) deleted
+> `kubernetes/apps/llm/hermes` — HelmRelease, PVCs, ExternalSecrets and the agent
+> bundle. The cluster Hermes agent was retired; the in-cluster agent role was
+> not. Cluster OpenCode administration and coding hosts do that work now, so the
+> Hermes-specific loop proposed below — push credential, derived runner image,
+> `/work` PVC, RBAC tier, post-roll watchdog — was never built and has no owner
+> to build it. The "Verified current state" block is a 2026-10-09 snapshot of a
+> pod that no longer exists. Matrix
+> was retired on 2026-11-29, the change that archives this file, so the Matrix
+> report and alert steps have no target either: agent alerts are now the ntfy
+> adapter in [`../../scripts/agent-notify.md`](../../scripts/agent-notify.md),
+> which already provides the durable outbox plus `--flush` retry that the
+> watchdog needed. The `hermes` and `hermes-subscription` LiteLLM keys survive
+> for the workstation Paseo and laptop Hermes clients. Read
+> [`../../kubernetes/apps/llm/opencode/AUTONOMY.md`](../../kubernetes/apps/llm/opencode/AUTONOMY.md)
+> for the current administration, coding and recovery boundaries. Kept as the
+> record of a design weighed in detail and deliberately not built.
+
 Goal: the cluster Hermes agent edits, validates, deploys, and verifies cogito
 from inside the cluster, with the workstation as an explicit fallback ladder.
 Today all of that runs from the workstation.

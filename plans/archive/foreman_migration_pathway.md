@@ -5,7 +5,9 @@
 > this document migrated away from no longer exists in the cluster. The
 > "LLMKube core 0.9.18" pin is stale. For what runs today read
 > [`async-agentic-homelab-v4.md`](async-agentic-homelab-v4.md) for intent
-> and `services/gateway/RUNBOOK.md` for the deployed reality.
+> and `kubernetes/apps/llm/opencode/AUTONOMY.md` for the deployed reality:
+> `services/gateway/` was deleted on 2026-11-28, and Foreman itself left the tree
+> with the retired agent tier — no `kubernetes/apps/llm/foreman/` remains.
 
 
 Status: Foreman migration implemented; coordination model superseded by v4
@@ -14,8 +16,9 @@ Owner: Tim
 
 Target: LLMKube Foreman owns the coding pipeline after plan approval
 
-Historical Android client for this pathway: Commet. Current setup: Sable; see
-[Android push setup](../../kubernetes/apps/home-infra/matrix/README.md#android-push-setup-and-acceptance).
+Historical Android client for this pathway: Commet, then Sable. That push setup
+lived in `kubernetes/apps/home-infra/matrix/README.md`; Matrix was retired on
+2026-11-29 and the path is deleted.
 
 Infrastructure source of truth: this repository
 

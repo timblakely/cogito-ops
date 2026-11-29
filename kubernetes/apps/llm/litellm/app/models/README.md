@@ -85,8 +85,6 @@ between an asserted zero and a per-request error with no ledger entry.
 
 The former role-seat aliases were retired in October 2026. Their history is in
 [the dated cleanup inventory](../../../../../../plans/docs-cleanup-2026-10-23.md).
-The gateway code still has old planning defaults; follow its
-[runbook](../../../../../../services/gateway/RUNBOOK.md) before using planning.
 Give a component that needs narrower access its own `LiteLLMVirtualKey`.
 
 ## Where the escape hatches are
