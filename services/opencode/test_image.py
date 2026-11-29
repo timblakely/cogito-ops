@@ -25,6 +25,27 @@ class ImageRecipeTests(unittest.TestCase):
         self.assertRegex(dockerfile, r"FROM ghcr.io/jdx/mise@sha256:[0-9a-f]{64}")
         self.assertNotRegex(dockerfile, r"(?m)^(?:ARG|ENV) .*?(?:TOKEN|PASSWORD)=")
 
+    def test_admin_clis_pinned_and_headless_helper_ships(self):
+        dockerfile = (ROOT / "Dockerfile").read_text()
+        # Versions match the cluster (Talos 1.14.4) and the workstation
+        # (.mise.toml talhelper); op has no Alpine package so it is a
+        # checksum-verified vendor download.
+        self.assertIn("TALOS_VERSION=1.14.4", dockerfile)
+        self.assertIn("TALHELPER_VERSION=3.0.38", dockerfile)
+        self.assertIn("OP_VERSION=2.42.0", dockerfile)
+        self.assertEqual(3, len(re.findall(
+            r"(?m)^ARG (?:TALOSCTL|TALHELPER|OP)_SHA256=[0-9a-f]{64}$", dockerfile)))
+        self.assertIn("COPY op-headless /usr/local/bin/op-headless", dockerfile)
+        self.assertTrue((ROOT / "recovery" / "op-headless").is_file())
+        # The bounded builder must still see the helper in its recipe hash.
+        script = (ROOT / "build/build.sh").read_text()
+        self.assertEqual(2, script.count("op-headless"))
+        self.assertIn("recovery/op-headless", (ROOT / "kustomization.yaml").read_text())
+        smoke = (ROOT / "smoke.sh").read_text()
+        for needle in ("talosctl version --client", "talhelper --version",
+                       "op --version", "OP_SERVICE_ACCOUNT_TOKEN_FILE"):
+            self.assertIn(needle, smoke)
+
     def test_lan_only_bounded_builder(self):
         script = (ROOT / "build/build.sh").read_text()
         self.assertIn("registry.timblakely.com/timblakely/opencode-cogito:homeops-", script)

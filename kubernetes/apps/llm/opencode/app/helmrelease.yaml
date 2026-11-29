@@ -75,11 +75,12 @@ spec:
           configure-paseo:
             image: &image
               repository: registry.timblakely.com/timblakely/opencode-cogito
-              tag: homeops-2eafd55c73fbcc97@sha256:f14c025c7082d9b19d692eee87eba394162ed1e15d5a9f9778b30b646196e23b
+              tag: homeops-bf2073f4772092a3@sha256:0903c069d2331c72828ed6491005f102b6630fe48615a54c7a192479898ff7d0
             command: [/bin/sh, -ec]
             args:
               - |
                 mkdir -p /home/opencode/.paseo/opencode-home
+                mkdir -p /home/opencode/.kube
                 mkdir -p /home/opencode/.config/opencode/plugins/paseo-opencode-bridge
                 cp -R /opt/paseo-bridge/. /home/opencode/.config/opencode/plugins/paseo-opencode-bridge/
                 python3 /opt/paseo-compat/configure-paseo.py /etc/paseo/config.json /home/opencode/.paseo/config.json
@@ -99,6 +100,7 @@ spec:
               - "4096"
             env:
               KUBECONFIG: /etc/opencode/kube/config
+              TALOSCONFIG: /home/opencode/.talos/config
               CAMOFOX_ACCESS_KEY:
                 secretKeyRef:
                   name: camofox-secrets
@@ -294,6 +296,44 @@ spec:
           opencode:
             main:
               - path: /etc/opencode/kube
+                readOnly: true
+              # Tool processes need working auth even without a login shell's env.
+              - path: /home/opencode/.kube/config
+                subPath: config
+                readOnly: true
+            paseo:
+              - path: /home/opencode/.kube/config
+                subPath: config
+                readOnly: true
+      onepassword-identity:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: opencode-1password
+            optional: true
+            defaultMode: 0440
+        advancedMounts:
+          opencode:
+            main:
+              - path: /var/run/secrets/opencode-1password
+                readOnly: true
+            paseo:
+              - path: /var/run/secrets/opencode-1password
+                readOnly: true
+      talos-client:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: opencode-talos-admin
+            optional: true
+            defaultMode: 0440
+        advancedMounts:
+          opencode:
+            main:
+              - path: /home/opencode/.talos
+                readOnly: true
+            paseo:
+              - path: /home/opencode/.talos
                 readOnly: true
       flux-mcp-bridge:
         type: configMap

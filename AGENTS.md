@@ -15,17 +15,35 @@ to every agent, including delegated agents.
 - Push and reconcile when authorized by the task. Do not create a PR unless
   requested. Check the deployed revision and health before reporting success.
 
+# Execution environments
+
+The existing cluster OpenCode host is the trusted admin environment; the coding
+host has separate state and no cluster credentials. In the admin container use
+the mounted `/etc/opencode/kube/config` or standard `~/.kube/config`, not an
+assumed git-ignored repository-local kubeconfig. Project tool-manager defaults
+can override `KUBECONFIG`; correct that in the agent process rather than asking
+the operator to run the command on a laptop. Missing admin credentials on the
+coding host are an intentional trust boundary, not a reason to copy privileged
+credentials into it. Laptop recovery is initiated independently by the operator.
+
 # 1Password authentication for every agent session
 
 All automated 1Password operations MUST use the existing service account.
-Use `~/.local/bin/op-headless` instead of invoking `op` directly. This helper
-loads `OP_SERVICE_ACCOUNT_TOKEN` from the workstation Secret Service keyring
-using `service=1password-service-account` and `account=codex`. Omit the keyring
-`host` attribute: its stored value may predate a hostname change.
+Use `op-headless` instead of invoking `op` directly. On the workstation the
+helper is `~/.local/bin/op-headless`; the administration image provides its own
+headless helper on PATH. The container helper accepts provisioned service-account
+credentials without requiring a desktop keyring: `OP_SERVICE_ACCOUNT_TOKEN`,
+`OP_SERVICE_ACCOUNT_TOKEN_FILE`, or the projected
+`/var/run/secrets/opencode-1password/token` (overridable with
+`OP_HEADLESS_TOKEN_FILE`). It fails closed when none is available; installing
+the helper does not provision a credential. On the workstation, load
+`OP_SERVICE_ACCOUNT_TOKEN` from Secret Service using
+`service=1password-service-account` and `account=codex`. Omit the keyring `host`
+attribute: its stored value may predate a hostname change.
 
-Do not assume a login shell or the Codex shell snapshot sources `.bashrc` or
-inherits the token. If the helper is absent, load the token explicitly into
-the child process environment using `secret-tool lookup service
+Do not assume a login shell or the shell snapshot sources `.bashrc` or
+inherits the token. On the workstation, if the helper is absent, load the token
+explicitly into the child process environment using `secret-tool lookup service
 1password-service-account account codex`, then run `/usr/bin/op` with
 `OP_SERVICE_ACCOUNT_TOKEN` set and `OP_BIOMETRIC_UNLOCK_ENABLED=false`.
 Never print the token, put it in command arguments, store it in a repository,

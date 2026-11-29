@@ -113,6 +113,17 @@
 # kubernetes/apps/llm/toolhive/README.md before exposing this beyond the
 # namespace: the gateway carries no caller identity, so everything it can reach
 # is reachable by everything that can reach it.
+# ADMIN-TRACK PERMISSIONS (see cluster-access.yaml for the RBAC side): this
+# deployment is the operator-approved admin side of the coding/admin split.
+# It runs unattended: routine shell is allowed outright rather than parking on
+# `ask` prompts, and each configured MCP server gets an explicit per-server
+# allow — V2 MCP permission actions are `<server>_<tool>` with resource `*`,
+# not an `mcp` action, so a bare `mcp` rule would be inert. The two keepsakes
+# are policy, not containment: `git push` stays denied because this repo is
+# jj-only (AGENTS.md), and the *.env/*.pem read denies are accidental-
+# disclosure hygiene for the read tool only. With unrestricted shell and
+# cluster-admin, the fully trusted admin can reach those bytes by other
+# means; these rules stop casual read-tool exposure, not exfiltration.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -362,12 +373,11 @@ data:
         }
       },
       "permissions": [
-        { "action": "shell", "resource": "*", "effect": "ask" },
-        { "action": "shell", "resource": "git status *", "effect": "allow" },
-        { "action": "shell", "resource": "git diff *", "effect": "allow" },
-        { "action": "shell", "resource": "git log *", "effect": "allow" },
+        { "action": "shell", "resource": "*", "effect": "allow" },
         { "action": "shell", "resource": "git push *", "effect": "deny" },
-        { "action": "shell", "resource": "kubectl *", "effect": "allow" },
+        { "action": "flux_*", "resource": "*", "effect": "allow" },
+        { "action": "camofox_*", "resource": "*", "effect": "allow" },
+        { "action": "agents_*", "resource": "*", "effect": "allow" },
         { "action": "read", "resource": "*.env", "effect": "deny" },
         { "action": "read", "resource": "*.pem", "effect": "deny" }
       ]

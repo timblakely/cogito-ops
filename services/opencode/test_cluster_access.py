@@ -1,4 +1,12 @@
-"""Static RBAC/config regression tests; verify live API and MCP calls separately."""
+"""Static role-definition and config regression tests.
+
+These pin the text of the narrow legacy role objects (opencode-investigator,
+opencode-flux-operator) that the manifests still ship. They are NOT claims
+about effective identity access: the operator-approved admin contract binds
+both ServiceAccounts to cluster-admin (see test_admin_authority.py), which
+fully subsumes these roles while the coding/admin split settles. Verify live
+access with `kubectl auth can-i` checks separately.
+"""
 import json
 from pathlib import Path
 import unittest
@@ -37,11 +45,18 @@ def permits(role, verb, group, resource, name=None):
 
 
 class ClusterAccessTests(unittest.TestCase):
+    """Legacy role-definition text only; effective access is cluster-admin.
+
+    The denials below describe the retained narrow role objects, not what
+    the identities can actually do. test_admin_authority.py owns the
+    effective-binding assertions; do not read an effective denial from here.
+    """
+
     def setUp(self):
         self.reader = role_at(APP / "cluster-access.yaml", "opencode-investigator")
         self.writer = role_at(MCP / "rbac.yaml", "opencode-flux-operations")
 
-    def test_investigation_includes_tunnels_but_not_exec_or_mutation(self):
+    def test_legacy_investigation_role_text_includes_tunnels_but_not_exec_or_mutation(self):
         for verb, group, resource in [("list", "", "pods"), ("get", "", "pods/log"),
                                       ("watch", "apps", "deployments"),
                                       ("get", "metrics.k8s.io", "nodes"),
@@ -53,7 +68,7 @@ class ClusterAccessTests(unittest.TestCase):
                                       ("patch", "kustomize.toolkit.fluxcd.io", "kustomizations")]:
             self.assertFalse(permits(self.reader, verb, group, resource))
 
-    def test_operator_can_operate_but_not_administer_credentials_or_rbac(self):
+    def test_legacy_operator_role_text_operates_but_does_not_administer_credentials(self):
         for verb, group, resource in [("create", "batch", "jobs"), ("delete", "", "pods"),
                                       ("patch", "apps", "deployments"),
                                       ("patch", "kustomize.toolkit.fluxcd.io", "kustomizations"),
@@ -96,10 +111,11 @@ class ClusterAccessTests(unittest.TestCase):
                 with self.subTest(group=group, resource=resource, denied=verb):
                     self.assertFalse(permits(self.writer, verb, group, resource))
 
-    def test_narrow_pv_patch_grant_is_named_patch_only(self):
-        # Approved narrow exception: the Flux MCP writer may `patch` exactly
-        # the Deleuze retained claim, and nothing else. General PV writes stay
-        # denied; see scripts/test-flux-pv-rbac.py for the rule-text contract.
+    def test_legacy_pv_patch_grant_role_text_is_named_patch_only(self):
+        # Legacy role text: the retained grant lets the narrow role `patch`
+        # exactly the Deleuze retained claim, nothing else. The effective
+        # identity is cluster-admin, so this is definition hygiene only; see
+        # scripts/test-flux-pv-rbac.py for the rule-text contract.
         PV = "pvc-64dd51b2-5880-48fb-a1b6-1e4b64c08edd"
         self.assertTrue(permits(self.writer, "patch", "", "persistentvolumes", name=PV))
         self.assertFalse(permits(self.writer, "patch", "", "persistentvolumes", name="some-unrelated-pv"))
@@ -141,36 +157,35 @@ class ClusterAccessTests(unittest.TestCase):
         self.assertEqual(auth["issuer"], "https://k8s.internal:6443")
         self.assertTrue(auth["useClusterAuth"])
 
-    def test_backend_cannot_be_reached_by_open_code_directly(self):
+    def test_relay_transport_and_proxy_ingress_stay_scoped(self):
+        # The admin contract removed the ToolHive tunnel ValidatingAdmissionPolicy
+        # (trusted admin may CONNECT to pods; test_admin_authority.py pins that
+        # removal). The network plumbing itself stays: HTTP relay transport and
+        # proxy ingress limited to OpenCode pods, asserted here for the proxy;
+        # test_admin_authority.py covers the backend guard.
         server = documents(MCP / "mcpserver.yaml")[0]
         name = server["metadata"]["name"]
         self.assertEqual(server["spec"]["transport"], "streamable-http")
         self.assertIn("--transport=http", server["spec"]["args"])
         policies = documents(MCP / "networkpolicy.yaml")
-        backend = next(d for d in policies if d["metadata"]["name"] == name + "-backend")
-        self.assertEqual(backend["spec"]["podSelector"]["matchLabels"],
-                         {"app": name, "toolhive-name": name})
-        self.assertEqual(backend["spec"]["ingress"][0]["from"], [
-            {"podSelector": {"matchLabels": {"app": "mcpserver", "toolhive-name": name}}}
-        ])
-        policy, binding = documents(MCP / "tunnel-policy.yaml")
-        self.assertEqual(policy["spec"]["paramKind"], {"apiVersion": "v1", "kind": "Pod"})
-        self.assertEqual(policy["spec"]["matchConstraints"]["resourceRules"][0]["operations"], ["CONNECT"])
-        self.assertIn("opencode-reader", policy["spec"]["matchConditions"][0]["expression"])
-        self.assertEqual(binding["spec"]["paramRef"]["selector"]["matchLabels"], {"toolhive": "true"})
-        self.assertEqual(binding["spec"]["validationActions"], ["Deny"])
         proxy = next(d for d in policies if d["metadata"]["name"] == name + "-proxy")
         self.assertEqual(proxy["spec"]["podSelector"]["matchLabels"],
                          {"app": "mcpserver", "toolhive-name": name})
+        self.assertEqual(proxy["spec"]["ingress"][0]["from"], [
+            {"podSelector": {"matchLabels": {"app.kubernetes.io/name": "opencode",
+                                             "app.kubernetes.io/instance": "opencode"}}}
+        ])
 
     def test_managed_mcp_does_not_embed_cached_credentials(self):
         config = json.loads(documents(APP / "opencode-config.yaml")[0]["data"]["opencode.json"])
         self.assertEqual(config["mcp"]["servers"]["flux"]["command"],
                          ["node", "/etc/opencode/mcp/flux-mcp-bridge.mjs"])
         self.assertNotIn("headers", config["mcp"]["servers"]["flux"])
-        rule = next(r for r in config["permissions"]
-                    if r.get("resource") == "kubectl *")
-        self.assertEqual(rule["effect"], "allow")
+        # Admin contract: blanket `shell * allow` replaced the per-command
+        # rules, so no explicit kubectl rule may remain. (Fails against the
+        # pre-admin baseline; passes once the admin change is integrated.)
+        shell = [r for r in config["permissions"] if r.get("action") == "shell"]
+        self.assertFalse([r for r in shell if r.get("resource") == "kubectl *"])
         generator = documents(APP / "kustomization.yaml")[0]["configMapGenerator"][0]
         self.assertEqual(generator["options"]["annotations"]
                          ["kustomize.toolkit.fluxcd.io/substitute"], "disabled")

@@ -1,0 +1,124 @@
+#!/bin/sh
+# Headless 1Password CLI wrapper shared by the cluster container and the
+# laptop (AGENTS.md service-account contract, recovery track).
+#
+# Exactly one existing service-account source may supply the token; the first
+# non-empty one wins, in this order:
+#   1. OP_SERVICE_ACCOUNT_TOKEN                      exported environment
+#   2. OP_SERVICE_ACCOUNT_TOKEN_FILE                 explicit file path
+#   3. OP_HEADLESS_TOKEN_FILE, defaulting to
+#      /var/run/secrets/opencode-1password/token     projected secret file
+#   4. laptop Secret Service keyring via
+#      secret-tool lookup service=1password-service-account account=codex
+#      (host attribute intentionally omitted per AGENTS.md; requires
+#      DBUS_SESSION_BUS_ADDRESS, so container sessions never hit it)
+#
+# op binary resolution, first existing: OP_HEADLESS_OP_BIN,
+# /usr/local/bin/op (image pin), /usr/bin/op (laptop layout), then PATH `op`.
+#
+# Hard rules: the token travels only in the child process environment (never
+# argv, never printed); biometric/desktop unlock is disabled; `op signin` is
+# refused. If no source supplies a token the helper fails closed with exit 3
+# and the exact remediation - it never falls back to interactive, desktop,
+# or personal-account authentication.
+#
+# Exit codes: 2 usage error, 3 required source missing (fail closed),
+# otherwise the op CLI's own status.
+set -eu
+
+prog=${0##*/}
+die() { # message [exit]
+    printf '%s: %s\n' "$prog" "$1" >&2
+    exit "${2:-3}"
+}
+
+case "${1:-}" in
+    signin)
+        die 'refusing interactive "op signin": provide a service-account token source instead (see the helper header)' 2
+        ;;
+esac
+[ "$#" -ge 1 ] || die 'usage: op-headless <op subcommand> [args...]' 2
+
+token=${OP_SERVICE_ACCOUNT_TOKEN:-}
+
+# A token file must look like one opaque token, not a directory dump.
+read_token_file() { # path
+    path=$1
+    [ -f "$path" ] && [ -r "$path" ] || return 1
+    size=$(wc -c < "$path" 2>/dev/null | tr -dc '0-9')
+    [ "${size:-0}" -ge 8 ] && [ "${size:-0}" -le 16384 ] || return 1
+    token=$(tr -d '\r\n' < "$path")
+    [ -n "$token" ]
+}
+
+if [ -z "$token" ] && [ -n "${OP_SERVICE_ACCOUNT_TOKEN_FILE:-}" ]; then
+    if ! read_token_file "$OP_SERVICE_ACCOUNT_TOKEN_FILE"; then
+        die "OP_SERVICE_ACCOUNT_TOKEN_FILE=$OP_SERVICE_ACCOUNT_TOKEN_FILE is missing, unreadable, or not an 8..16384 byte token"
+    fi
+fi
+
+if [ -z "$token" ]; then
+    default_file=${OP_HEADLESS_TOKEN_FILE:-/var/run/secrets/opencode-1password/token}
+    if [ -e "$default_file" ]; then
+        read_token_file "$default_file" || \
+            die "$default_file exists but is not a readable 8..16384 byte token file"
+    fi
+fi
+
+# Laptop path only: a Secret Service session bus plus the pinned keyring
+# entry. The lookup writes the secret to stdout; capture, never echo.
+if [ -z "$token" ] && command -v secret-tool >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    if keyring=$(secret-tool lookup service 1password-service-account account codex 2>/dev/null | tr -d '\r\n') && [ -n "$keyring" ]; then
+        token=$keyring
+    fi
+    unset keyring
+fi
+
+if [ -z "$token" ]; then
+    cat >&2 <<EOF
+$prog: no 1Password service-account token found; failing closed.
+  Tried, in order:
+    1. OP_SERVICE_ACCOUNT_TOKEN (environment) - empty
+    2. OP_SERVICE_ACCOUNT_TOKEN_FILE - not set
+    3. ${OP_HEADLESS_TOKEN_FILE:-/var/run/secrets/opencode-1password/token} - absent or empty
+    4. Secret Service keyring (service=1password-service-account, account=codex) - $(
+        if ! command -v secret-tool >/dev/null 2>&1; then echo 'secret-tool not installed'
+        elif [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then echo 'no session bus (expected in containers)'
+        else echo 'no entry for service=1password-service-account account=codex'
+        fi)
+  Provision exactly one source (AGENTS.md); do NOT use interactive or
+  desktop 1Password authentication as a fallback.
+  Laptop: secret-tool store --label='1Password service account' service 1password-service-account account codex
+         (paste the ops_ service-account token when prompted)
+  Container: project the operator-provisioned token Secret to
+         /var/run/secrets/opencode-1password/token (mode <= 0644, uid-readable)
+EOF
+    exit 3
+fi
+
+case "$token" in
+    ops_*) ;;
+    *) die 'token source is not a 1Password service-account token (expected ops_ prefix)' ;;
+esac
+
+op=${OP_HEADLESS_OP_BIN:-}
+if [ -n "$op" ]; then
+    [ -x "$op" ] || die "OP_HEADLESS_OP_BIN=$op is not executable"
+elif [ -x /usr/local/bin/op ]; then
+    op=/usr/local/bin/op
+elif [ -x /usr/bin/op ]; then
+    op=/usr/bin/op
+elif command -v op >/dev/null 2>&1; then
+    op=$(command -v op)
+else
+    die 'op CLI not found: install the pinned 1Password CLI (image: /usr/local/bin/op; laptop: the official op v2 package) and re-run'
+fi
+
+# Token reaches op only through the child environment; OP_BIOMETRIC_UNLOCK_ENABLED
+# keeps desktop prompts impossible even if op behaves unexpectedly.
+# Use shell builtins: passing the token through `env NAME=value` would briefly
+# expose it in that process's argv before exec.
+OP_SERVICE_ACCOUNT_TOKEN=$token
+OP_BIOMETRIC_UNLOCK_ENABLED=false
+export OP_SERVICE_ACCOUNT_TOKEN OP_BIOMETRIC_UNLOCK_ENABLED
+exec "$op" "$@"

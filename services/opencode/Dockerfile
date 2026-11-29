@@ -60,6 +60,47 @@ RUN curl --fail --silent --show-error --location \
     && tar -xzf /tmp/flate.tar.gz -C /usr/local/bin flate \
     && rm /tmp/flate.tar.gz
 
+# Talos administration. talosctl's client must match the cluster's Talos
+# minor version (the API rejects a skewed client); the cluster runs v1.14.4.
+# Checksum from the release's own sha256sum.txt, same verification pattern
+# as kubectl above.
+ARG TALOS_VERSION=1.14.4
+ARG TALOSCTL_SHA256=0a69e3f9b682c5cd844b78dae305f6056ceb86c5fcc6913dcea78c527ed97cee
+RUN curl --fail --silent --show-error --location \
+      "https://github.com/siderolabs/talos/releases/download/v${TALOS_VERSION}/talosctl-linux-amd64" -o /tmp/talosctl \
+    && printf '%s  /tmp/talosctl\n' "${TALOSCTL_SHA256}" | sha256sum -c - \
+    && install -m 0755 /tmp/talosctl /usr/local/bin/talosctl \
+    && rm /tmp/talosctl
+
+# talhelper renders the repository's talos/ machine configs; pinned to the
+# same version aqua uses on the workstation (.mise.toml).
+ARG TALHELPER_VERSION=3.0.38
+ARG TALHELPER_SHA256=4e7403dbcf9ad572eefd916ead7f567e4429c6a1bb2d189cb299ca80125d1c2b
+RUN curl --fail --silent --show-error --location \
+      "https://github.com/budimanjojo/talhelper/releases/download/v${TALHELPER_VERSION}/talhelper_linux_amd64.tar.gz" -o /tmp/talhelper.tar.gz \
+    && printf '%s  /tmp/talhelper.tar.gz\n' "${TALHELPER_SHA256}" | sha256sum -c - \
+    && tar -xzf /tmp/talhelper.tar.gz -C /usr/local/bin talhelper \
+    && chmod 0755 /usr/local/bin/talhelper \
+    && rm /tmp/talhelper.tar.gz
+
+# 1Password CLI: no Alpine package exists, so take the vendor CDN zip and
+# verify it before unpacking. The headless wrapper below enforces the
+# AGENTS.md service-account contract; no credentials are baked in.
+ARG OP_VERSION=2.42.0
+ARG OP_SHA256=261fe3844a43e7e83a3d85e8a9f36411729436a1d3add1dc7dd46cbbceebe9e5
+RUN curl --fail --silent --show-error --location \
+      "https://cache.agilebits.com/dist/1P/op2/pkg/v${OP_VERSION}/op_linux_amd64_v${OP_VERSION}.zip" -o /tmp/op.zip \
+    && printf '%s  /tmp/op.zip\n' "${OP_SHA256}" | sha256sum -c - \
+    && unzip -qq /tmp/op.zip op -d /tmp \
+    && install -m 0755 /tmp/op /usr/local/bin/op \
+    && rm -f /tmp/op /tmp/op.zip
+
+# Shared container/laptop 1Password wrapper (see recovery/README.md for the
+# token-source order). Installing it image-side keeps the shared HOME claim
+# free of tool scripts.
+COPY op-headless /usr/local/bin/op-headless
+RUN chmod 0755 /usr/local/bin/op-headless
+
 RUN npm install --global --omit=dev @getpaseo/cli@0.17.3 \
     && npm cache clean --force
 

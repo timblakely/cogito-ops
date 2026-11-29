@@ -1,5 +1,9 @@
 # OpenCode browser tools
 
+The existing deployment is the trusted administration environment. See
+[Coding, administration, and recovery](AUTONOMY.md) for its isolation boundary,
+the separate coding deployment, and laptop recovery requirements.
+
 OpenCode has built-in web search and URL fetching; Camofox adds an interactive
 browser for JavaScript pages, screenshots, clicks, forms, and authenticated
 browsing. The existing Camofox Deployment is reused, not replaced.

@@ -309,6 +309,20 @@ rejected by admission while normal diagnostic tunnels still work, apply/patch/de
 and request and observe a Flux reconcile. Prove tool use through a real Paseo
 session, not just a direct MCP handshake.
 
+## Headless administration and recovery checks
+
+The image ships checksum-pinned administration CLIs — talosctl 1.14.4
+(matching the cluster), talhelper 3.0.38 (matching `.mise.toml`), and the
+1Password `op` CLI 2.42.0 (vendor CDN zip; no Alpine package exists) — plus
+`op-headless` at `/usr/local/bin/op-headless`, the container-compatible
+service-account wrapper that fails closed instead of falling back to
+interactive authentication. `recovery/recovery-checkpoint.sh` records a
+read-only, journal-backed inventory of what this pod can currently do
+without the laptop; `--gate` fails closed. Binaries are capability, not
+authority: no Talos or 1Password credential is mounted until the operator
+provisions one. See `recovery/README.md` for the token-source contract and
+the exact provisioning list.
+
 ## Models
 
 OpenCode v2 does not discover models for a custom `openai-compatible` provider,
