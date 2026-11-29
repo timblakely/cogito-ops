@@ -175,8 +175,11 @@ before rolling the pod.
 The managed Git HTTPS helper authenticates only
 `https://github.com/timblakely/cogito-ops` (with or without `.git`). External
 Secrets issues a dedicated GitHub App installation token for `cogito-ops` with
-only `contents: write`, refreshing it every 30 minutes. The existing App key is
-sourced from `matrix-github-app/private-key` in 1Password into a separate
+only `contents: write` and `workflows: write`, refreshing it every 30 minutes.
+The generator explicitly requests both permissions; granting workflows access
+to the App installation alone does not expand these down-scoped tokens.
+The existing App key is sourced from `matrix-github-app/private-key` in
+1Password into a separate
 `opencode-github-app-auth` Secret for the generator. That private key is never
 mounted into OpenCode; neither is Foreman's broader token.
 
@@ -201,7 +204,8 @@ The installed jj 0.42 uses Git subprocesses for remote transport, so
 credential setting. Credential scope is not a sandbox: the trusted agent's
 shell can read the mounted token. GitHub enforces the token's repository and
 permission scope; it does not enforce branch-specific publishing approval.
-Issues, pull requests, Actions and workflow-file changes are not granted.
+Workflow-file changes are granted for repository maintenance. Issues, pull
+requests, and the Actions API are not granted.
 
 The generated token Secret carries `reloader.stakater.com/ignore: "true"`.
 This is essential: OpenCode otherwise auto-reloads for mounted Secret changes,

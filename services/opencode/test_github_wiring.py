@@ -9,7 +9,7 @@ APP = ROOT / "kubernetes/apps/llm/opencode/app"
 
 
 class GithubWiringTests(unittest.TestCase):
-    def test_dedicated_generator_has_only_repository_contents_write(self):
+    def test_dedicated_generator_has_only_repository_contents_and_workflows_write(self):
         path = APP / "github-app.yaml"
         self.assertTrue(path.exists(), "OpenCode needs its own token generator")
         docs = list(yaml.safe_load_all(path.read_text()))
@@ -19,7 +19,9 @@ class GithubWiringTests(unittest.TestCase):
         self.assertEqual(spec["appID"], "4906005")
         self.assertEqual(spec["installID"], "160792836")
         self.assertEqual(spec["repositories"], ["cogito-ops"])
-        self.assertEqual(spec["permissions"], {"contents": "write"})
+        self.assertEqual(spec["permissions"], {
+            "contents": "write", "workflows": "write",
+        })
         self.assertEqual(spec["auth"]["privateKey"]["secretRef"],
                          {"name": "opencode-github-app-auth", "key": "private-key.pem"})
 
