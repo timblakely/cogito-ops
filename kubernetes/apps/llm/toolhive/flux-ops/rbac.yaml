@@ -1,10 +1,31 @@
 ---
+# Flux MCP server identity for the admin track. It acts unattended on behalf
+# of the trusted opencode admin deployment, so it holds explicit
+# cluster-admin for CLI and MCP tools alike (laptop recovery via kopiur
+# snapshots, RBAC and Secret administration, node and namespace operations —
+# the full administrative surface the operator approved). The fine-grained
+# roles below are fully subsumed by this grant; they are kept only while the
+# coding/admin split settles and other manifests still pin their names, and
+# the coordinator should retire them once nothing references them.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: opencode-flux-operator
   namespace: llm
 automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: opencode-flux-operator-cluster-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: opencode-flux-operator
+    namespace: llm
 ---
 # Owner-aware diffs resolve the owning Kustomization's Secret substitutions.
 apiVersion: rbac.authorization.k8s.io/v1

@@ -1,10 +1,36 @@
 ---
+# Admin-track identity. The operator approved separating the coding and admin
+# OpenCode+Paseo deployments; this deployment is the admin side and keeps its
+# home, session history, and gateway endpoint. It runs unattended cluster
+# administration (kubectl CLI via the mounted token-file kubeconfig, routine
+# shell, and the Flux MCP server), so its authority is explicit cluster-admin
+# rather than a scoped grant the agent would keep stalling on. The name stays
+# opencode-reader only for compatibility: renaming the ServiceAccount would
+# change the HelmRelease values and restart the pod mid-session. The pod
+# itself remains non-root (uid 1000, no privilege escalation) — Kubernetes
+# RBAC is the trust boundary here, not the container user.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: opencode-reader
   namespace: llm
 automountServiceAccountToken: true
+---
+# Explicit, user-approved cluster-admin for the CLI identity. The scoped
+# opencode-investigator role below is retained (other manifests and tests
+# still reference it) and is fully subsumed by this binding.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: opencode-reader-cluster-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: opencode-reader
+    namespace: llm
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
