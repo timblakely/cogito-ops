@@ -87,7 +87,6 @@ upgrade-k8s version:
 upgrade-node node *args:
     talosctl -n "{{ node }}" upgrade -i "$(just talos machine-image {{ node }})" -m default --timeout=10m {{ args }}
 
-# gum confirm "Generate config, blowing away previous talosconfig?" --default="No" && \
 private_talos_dir := justfile_dir() + '/.private/talos'
 [doc('Generate talos config from control plane')]
 gen-config ttl_hours="8760":
@@ -120,7 +119,6 @@ add-ca talosconfig:
         yq '.contexts.{{ cluster_name }}.crt=load_str("/dev/stdin")' -i "{{ talosconfig }}"
     cat "{{ private_talos_dir }}"/admin.key | base64 -w0 | \
         yq '.contexts.{{ cluster_name }}.key=load_str("/dev/stdin")' -i "{{ talosconfig }}"
-
 
 [private]
 add-nodes context talosconfig:

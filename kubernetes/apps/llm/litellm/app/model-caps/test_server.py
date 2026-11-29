@@ -12,17 +12,14 @@ from io import StringIO
 
 import yaml
 
-
 def load_server():
     manifest = Path(__file__).resolve().parents[1] / "model-caps.yaml"
     config = next(d for d in yaml.safe_load_all(manifest.read_text()) if d["kind"] == "ConfigMap")
     tree = ast.parse(config["data"]["server.py"])
-    # Do not start the HTTP server or refresh thread while importing its functions.
     tree.body = [n for n in tree.body if not isinstance(n, (ast.Expr, ast.If))]
     module = types.ModuleType("model_caps_test")
     exec(compile(tree, str(manifest), "exec"), module.__dict__)
     return module
-
 
 class CatalogueTests(unittest.TestCase):
     def test_openai_fetch_is_get_only_with_tested_client_headers_and_no_token_writes(self):
@@ -105,7 +102,6 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(result["reasoning"]["default_effort"], "low")
         self.assertEqual(result["reasoning"]["source"], "openai-codex")
 
-
 class InklingEffortTests(unittest.TestCase):
     """Regression tests for the inkling-deleuze reasoning-effort stanza."""
 
@@ -135,7 +131,6 @@ class InklingEffortTests(unittest.TestCase):
     def test_caps_block_is_not_commented_out_and_uses_inert_evidence_style(self):
         server = load_server()
         self.assertTrue(set(server.WIRE_EFFORTS) >= set(self.TEMPLATE_LADDER))
-        # The caps.json scalar must stay parseable even when the comment block grows.
         self.assertIsInstance(self._caps(), dict)
         self.assertIn("inkling-deleuze", self._caps())
 
@@ -159,7 +154,6 @@ class InklingEffortTests(unittest.TestCase):
             self.assertNotIn(stale, stanza_text)
         self.assertIn("probe-results.json", stanza_text)
         self.assertIn("probe-results.json", caps_text)
-
 
 if __name__ == "__main__":
     unittest.main()

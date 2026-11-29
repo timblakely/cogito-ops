@@ -6,7 +6,6 @@ ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 LANG=C.UTF-8 \
     PYTHONDONTWRITEBYTECODE=1 \
     MAYA_UPDATE_CHECK=0 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_CONSTRAINT=/opt/maya-build/requirements.txt
-# Keep the pinned devel base: no unverified runtime CUDA-library surgery.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl git ninja-build python3 python3-venv python3-pip \
       libnccl2=2.27.7-1+cuda13.0 libnccl-dev=2.27.7-1+cuda13.0 \
@@ -21,7 +20,6 @@ RUN curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 --m
     && printf '%s\n' d93d1499021b98a39bede20d33368907f1ea4ad8 > .cogito-source-commit \
     && test "$(cat VERSION)" = 1.1.64 \
     && rm /opt/maya-build/source.tar.gz
-# Preseed the upstream dependency at its pinned path, with an archive checksum gate.
 RUN curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 --max-time 600 \
       https://codeload.github.com/ggml-org/llama.cpp/zip/3cf03257f219afbe7334045ff7c6a06ac68c627d \
       -o /opt/maya-build/llama.zip \
@@ -35,11 +33,8 @@ RUN python3 -c 'import sys; assert sys.version_info[:2] == (3, 12)' \
     && .venv/bin/python /opt/maya-build/build_runtime.py \
     && .venv/bin/python -m pip freeze > /opt/maya-build/pip-freeze.txt \
     && dpkg-query -W > /opt/maya-build/dpkg-packages.txt
-# Commit expensive compilation independently of the final verification gate.
 COPY verify.py /opt/maya-build/
 RUN .venv/bin/python /opt/maya-build/verify.py
-# The /opt copy survives a future PVC mounted at /model. Copy it back to the
-# exact build path through a nested emptyDir init; venv shebangs are absolute.
 RUN find build build-vision -type f \( -name '*.o' -o -name '*.a' \) -delete \
     && mkdir -p /opt/maya-image \
     && cp -a /model/maya-work/project-maya /opt/maya-image/project-maya

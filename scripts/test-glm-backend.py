@@ -22,10 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = ROOT / "kubernetes/apps/llm/llmkube/resources"
 LITELLM = ROOT / "kubernetes/apps/llm/litellm/app"
 
-
 def documents(path):
     return [d for d in yaml.safe_load_all(path.read_text()) if d]
-
 
 def documented_fleet():
     docs = documents(RESOURCES / "radiance-deleuze.yaml")
@@ -35,7 +33,6 @@ def documented_fleet():
         next(d for d in docs if d["kind"] == "PersistentVolumeClaim"),
         next(d for d in docs if d["kind"] == "ConfigMap")["data"]["radiance.yaml"],
     )
-
 
 class GlmRetirementGuards(unittest.TestCase):
     def test_five_entry_fleet_without_glm(self):
@@ -74,10 +71,7 @@ class GlmRetirementGuards(unittest.TestCase):
 
     def test_capacity_allocation_is_the_pre_glm_state(self):
         _, lane, pvc, _ = documented_fleet()
-        # GLM raised the serving cap 80 Gi -> 116 Gi; retirement returns it.
         self.assertEqual(lane["spec"]["resources"]["memory"], "80Gi")
-        # The 800 Gi retained claim is live (storage owner read it back);
-        # it must stay.
         self.assertEqual(pvc["spec"]["resources"]["requests"]["storage"], "800Gi")
         self.assertEqual(pvc["spec"]["storageClassName"], "openebs-hostpath-retain")
 
@@ -89,8 +83,6 @@ class GlmRetirementGuards(unittest.TestCase):
         self.assertFalse(any("glm" in x for x in kustomization["resources"]))
 
     def test_preflight_copy_matches_lane_bytes(self):
-        # The 2.3.0 one-shot preflight carries its own copy of the fleet bytes;
-        # it must gate the same file the lane mounts.
         fleet = documented_fleet()[3]
         pdocs = documents(RESOURCES / "manual" / "radiance-23-preflight.yaml")
         self.assertEqual(next(d for d in pdocs if d["kind"] == "ConfigMap")["data"]["radiance.yaml"], fleet)
@@ -107,10 +99,6 @@ class GlmRetirementGuards(unittest.TestCase):
             self.assertIn("inkling-deleuze", scope)
 
     def test_no_glm_in_repo_active_files(self):
-        # Known-active files must not carry the retired route; the Maya-M
-        # trial, its archive docs and plans/artifacts are out of scope. The
-        # retirement note in the fleet file may mention the retired lane by
-        # name; nothing registration-shaped may remain.
         for path in [
             RESOURCES / "radiance-deleuze.yaml",
             LITELLM / "models" / "kustomization.yaml",
@@ -125,7 +113,6 @@ class GlmRetirementGuards(unittest.TestCase):
                           "stage-glm", "glm-preflight", "glm-deleuze.yaml",
                           '"glm": {', '"glm":{'):
                 self.assertNotIn(token, lowered, f"{path}: {token!r}")
-
 
 if __name__ == "__main__":
     unittest.main()

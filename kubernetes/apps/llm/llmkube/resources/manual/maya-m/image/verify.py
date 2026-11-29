@@ -9,16 +9,13 @@ import sys
 
 ROOT = Path("/model/maya-work/project-maya")
 
-
 def missing_dependencies(output):
     return [name for name in re.findall(r"^\s*(\S+)\s+=> not found", output, re.M)
             if name != "libcuda.so.1"]
 
-
 def cmake_cache_matches(cache):
     return bool(re.search(r"^STRATA_PORTABLE:BOOL=ON$", cache, re.M)
                 and re.search(r"^CMAKE_CUDA_ARCHITECTURES:[A-Z]+=86$", cache, re.M))
-
 
 def main():
     assert sys.version_info[:2] == (3, 12)
@@ -45,11 +42,9 @@ def main():
         print(result.stdout)
         assert not missing_dependencies(result.stdout), result.stdout
     subprocess.run([sys.executable, "-m", "pip", "check"], check=True)
-    # Launcher help parses arguments before any GPU check or model preparation.
     subprocess.run([str(ROOT / "setup.sh"), "--help"], cwd=ROOT, check=True,
                    stdout=subprocess.DEVNULL)
     print("MAYA_IMAGE_GPU_FREE_VERIFY_PASS", flush=True)
-
 
 if __name__ == "__main__":
     main()

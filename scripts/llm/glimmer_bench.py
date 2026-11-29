@@ -14,7 +14,6 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-
 def post_json(url: str, payload: dict[str, Any], timeout: float) -> Any:
     request = urllib.request.Request(
         url,
@@ -25,7 +24,6 @@ def post_json(url: str, payload: dict[str, Any], timeout: float) -> Any:
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)
 
-
 def token_count(endpoint: str, content: str, timeout: float) -> int:
     result = post_json(
         f"{endpoint}/tokenize",
@@ -33,7 +31,6 @@ def token_count(endpoint: str, content: str, timeout: float) -> int:
         timeout,
     )
     return len(result["tokens"])
-
 
 def build_prompt(endpoint: str, target_tokens: int, timeout: float) -> tuple[str, int]:
     if target_tokens < 64:
@@ -46,7 +43,6 @@ def build_prompt(endpoint: str, target_tokens: int, timeout: float) -> tuple[str
     prompt = unit * count
     measured = token_count(endpoint, prompt, timeout)
 
-    # Tokenizers merge at boundaries, so converge using proportional corrections.
     for _ in range(5):
         if abs(measured - target_tokens) <= max(8, target_tokens // 1000):
             break
@@ -59,7 +55,6 @@ def build_prompt(endpoint: str, target_tokens: int, timeout: float) -> tuple[str
         "held constant."
     )
     return prompt, token_count(endpoint, prompt, timeout)
-
 
 def stream_request(
     endpoint: str,
@@ -146,14 +141,12 @@ def stream_request(
             "total_seconds": time.monotonic() - started,
         }
 
-
 def percentile(values: list[float], fraction: float) -> float | None:
     if not values:
         return None
     ordered = sorted(values)
     index = min(len(ordered) - 1, round((len(ordered) - 1) * fraction))
     return ordered[index]
-
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -234,7 +227,6 @@ def main() -> None:
     print(json.dumps(artifact["summary"], indent=2), flush=True)
     if len(successful) != len(flat):
         raise SystemExit(1)
-
 
 if __name__ == "__main__":
     main()

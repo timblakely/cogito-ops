@@ -1,20 +1,4 @@
 ---
-# Fan controller for iggy (2x RTX 3090 + NCT6797 board fans).
-# Card fans: NVML MANUAL policy, driven by a curve of the hottest GPU temp.
-# Board fans pwm3-7: pinned to FULL SPEED (pwm=255, pwm_enable=0) every poll and on
-# clean stop, for two measured reasons. (1) The old GPU-keyed curve could never pass
-# ~87% (CEIL needs an 85C GPU and the cards stay under ~77C) and never read CPU
-# temperature: iggy tripped its internal thermal limit on 2026-11-17 with the CPU at
-# 93-95C while these headers sat at 83%. (2) Writing pwm_enable=5 ("auto", which is
-# what the old clean-stop path wrote) parks pwm7 at duty 0 and stops the chassis
-# exhaust outright -- measured 2026-11-18, fan7 5133 RPM -> 0 RPM. AUTO is therefore
-# never written by this script. pwm1 (AIO pump, already 255) and pwm2 are left exactly
-# as firmware leaves them. Script lives in fanctl.py (content-hashed ConfigMap via
-# configMapGenerator, so script edits roll the pod). Exposes :9410/metrics (applied
-# duty, card fan %, board pwm duty and enable, case temps, CPU temp) for the
-# gpu-thermal dashboard; DCGM covers temp/power/clock but has no fan-speed field on
-# GeForce.
-# On clean stop: restores GPU AUTO policy and leaves the board headers at full speed.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -30,8 +14,6 @@ spec:
     spec:
       nodeSelector:
         feature.node.kubernetes.io/pci-0300_10de.present: "true"
-      # RTX 3090 inference hosts only; Amnesia keeps its existing gaming policy.
-      # Board PWM control applies only where the script finds NCT6775/NCT6797.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -88,9 +70,6 @@ metadata:
   name: fan-control
   labels:
     app.kubernetes.io/name: fan-control
-    # The cluster's commonMetadata rewrites app.kubernetes.io/name on
-    # objects to the app name, so the ServiceMonitor selects on a custom
-    # label that survives.
     fanctl/metrics: "true"
 spec:
   selector:

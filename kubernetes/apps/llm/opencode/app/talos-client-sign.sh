@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-# Talos admin-client renewal signer (admin track), one bounded run.
-# CA arrives declaratively: ExternalSecret opencode-talos-signing-ca
-# (ClusterSecretStore onepassword, remoteRefs talos/MACHINE_CA_CRT +
-# MACHINE_CA_KEY, documented BASE64 fields) projects ca.crt.b64/ca.key.b64
-# into the mounted dir. No vault CLI or REST access anywhere in this script.
-# Steps: decode CA to 0600 scratch -> talosctl gen key/csr/crt (mod.just's
-# exact commands; default subject carries O=os:admin) -> assert that role
-# via `openssl x509 -subject` -> build the minimal talosconfig JSON with
-# Python stdlib (valid YAML; context + contexts.<ctx> with bare-IP
-# endpoints/nodes and base64 ca/crt/key — the talos API port defaults to
-# 50000, so endpoints stay bare) -> SSA-apply Secret
-# opencode-talos-admin key config -> read it back and validate with
-# `talosctl config info` (its summary is nonsecret: roles, expiry,
-# endpoints). Key/CA material never reaches argv or logs.
 set -euo pipefail
 
 CA_DIR="${TALOS_CA_DIR:-/etc/talos-ca}"
@@ -51,12 +37,9 @@ base64 -d < "$CA_DIR/ca.crt.b64" > "$WORK/ca.crt" || fail ca_decode "ca.crt.b64"
 base64 -d < "$CA_DIR/ca.key.b64" > "$WORK/ca.key" || fail ca_decode "ca.key.b64"
 emit ca_loaded source="ExternalSecret opencode-talos-signing-ca" note="decoded in scratch only"
 
-# DNS-free endpoints/nodes from live node InternalIPs; bare IPs so the
-# talosctl default API port (50000) applies.
 IPS="$(kubectl get nodes -o jsonpath='{range .items[*]}{.status.addresses[?(@.type=="InternalIP")].address}{"\n"}{end}' | sort -u | paste -sd, -)"
 [ -n "$IPS" ] || fail endpoints "no InternalIPs from kubectl get nodes"
 
-# Mint: exact commands from talos/mod.just gen-config.
 cd "$WORK"
 talosctl gen key --name admin --force >/dev/null 2>&1 || fail gen key
 talosctl gen csr --key admin.key --ip 127.0.0.1 --force >/dev/null 2>&1 || fail gen csr
@@ -68,8 +51,6 @@ case "$SUBJECT" in
 esac
 emit cert_minted hours="$HOURS" subject="os:admin"
 
-# Minimal talosconfig JSON (JSON is valid YAML) + Secret manifest, all
-# inside scratch via Python stdlib.
 python3 - "$CTX" "$IPS" "$OUT_SECRET" "$OUT_NS" <<'PY'
 import base64, json, sys
 ctx, ips, secret, ns = sys.argv[1], sys.argv[2].split(","), sys.argv[3], sys.argv[4]
@@ -86,8 +67,6 @@ with open("secret.yaml", "w") as f:
 PY
 [ -s config.json ] && [ -s secret.yaml ] || fail config_build "python config build failed"
 
-# Do not replace a working client with a syntactically valid but unusable one.
-# Try each node so maintenance of one endpoint cannot stall renewal indefinitely.
 VERIFIED_ENDPOINT=""
 IFS=, read -r -a ENDPOINTS <<< "$IPS"
 for endpoint in "${ENDPOINTS[@]}"; do
@@ -100,12 +79,10 @@ done
 [ -n "$VERIFIED_ENDPOINT" ] || fail authenticate "new client could not authenticate to any Talos endpoint; existing Secret preserved"
 emit authenticated endpoint="$VERIFIED_ENDPOINT"
 
-# SSA named-object apply (get+patch+create on the one named Secret).
 kubectl -n "$OUT_NS" apply --server-side --force-conflicts \
   --field-manager talos-client-signer -f secret.yaml >/dev/null 2>&1 \
   || fail apply "server-side apply of Secret $OUT_SECRET in $OUT_NS failed"
 
-# Read back and validate the REAL stored config with the pinned talosctl.
 kubectl -n "$OUT_NS" get secret "$OUT_SECRET" -o jsonpath='{.data.config}' | base64 -d > readback.json
 INFO="$(TALOSCONFIG="$PWD/readback.json" talosctl config info 2>&1)" || fail verify "talosctl config info rejected the stored config"
 ROLES="$(printf '%s' "$INFO" | sed -n 's/.*Roles:[[:space:]]*//p')"

@@ -98,7 +98,6 @@ MAMBA_TEMPORAL_NEW = """    tmp_col = src_col + token_bias
         return
 """
 
-# (relative path, [(old, new, expected_occurrences), ...])
 EDITS = (
     (
         "third_party/flash_linear_attention/ops/fused_recurrent.py",
@@ -117,7 +116,6 @@ EDITS = (
         ),
     ),
 )
-
 
 def main() -> int:
     planned = []
@@ -143,8 +141,6 @@ def main() -> int:
             src = src.replace(old, new)
         planned.append((target, relpath, src))
 
-    # Write only after every file has verified, so a drifted vLLM leaves the
-    # tree untouched rather than half-patched.
     for target, relpath, src in planned:
         try:
             io.open(target, "w", encoding="utf-8").write(src)
@@ -155,7 +151,6 @@ def main() -> int:
     if planned:
         print(f"{TAG} applied: accepted-token state lookups are bounds-masked")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

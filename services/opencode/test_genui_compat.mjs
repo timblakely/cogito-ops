@@ -84,7 +84,6 @@ test('worker hook passes the installed Paseo shared-server isolation gates', {
   const { withRuntimePaseoMcpServer } = await load('runtime-mcp-config.js');
   const providers = { 'opencode-worker': { extends: 'opencode' } };
   const { result } = await open('opencode-worker', 'agent-a', true, providers);
-  // A disabled provider policy suppresses the fallback MCP server at preparation.
   const config = withRuntimePaseoMcpServer({
     config: { provider: 'opencode-worker' }, agentId: 'agent-a', mcpBaseUrl: null,
   });
@@ -94,7 +93,6 @@ test('worker hook passes the installed Paseo shared-server isolation gates', {
   runtime.options = { settings: { env: { PASEO_OPENCODE_SERVER_URL: 'http://127.0.0.1:4096' } } };
   assert.doesNotThrow(() => runtime.assertSharedConfiguration({}, { kind: 'external' }));
 
-  // Reproduce the old hook's exact failure without connecting or starting a server.
   const oldLaunch = { env: { ...result.env, BB_THREAD_STORAGE: '/chat/a', PASEO_THREAD_STORAGE: '/chat/a' } };
   assert.equal(requiresDedicatedV2Server(config, oldLaunch), true);
   assert.throws(() => runtime.assertSharedConfiguration({ env: oldLaunch.env, dedicated: true }, { kind: 'external' }),

@@ -1,5 +1,3 @@
-# Rebuild only Wolf's C++ binary; retain the tested compositor, GStreamer,
-# fake-udev, audio supervisor and runtime from Shrinedogg's pinned image.
 ARG WOLF_BASE=docker.io/shrinedogg/wolf@sha256:9d062c45ed7533ba5949db3d739448a83aa6c85a712a41193c496d4b6c1158f8
 FROM ${WOLF_BASE} AS builder
 USER root

@@ -17,15 +17,12 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
 MCP = ROOT / "kubernetes/apps/llm/toolhive/flux-ops"
 
-
 def documents(path):
     return list(yaml.safe_load_all(path.read_text()))
-
 
 def role_at(path, name):
     return next(d for d in documents(path)
                 if d["kind"] == "ClusterRole" and d["metadata"]["name"] == name)
-
 
 def permits(role, verb, group, resource, name=None):
     def matches(items, value):
@@ -42,7 +39,6 @@ def permits(role, verb, group, resource, name=None):
                and matches(rule["resources"], resource)
                and names_match(rule)
                for rule in role["rules"])
-
 
 class ClusterAccessTests(unittest.TestCase):
     """Legacy role-definition text only; effective access is cluster-admin.
@@ -112,17 +108,12 @@ class ClusterAccessTests(unittest.TestCase):
                     self.assertFalse(permits(self.writer, verb, group, resource))
 
     def test_legacy_pv_patch_grant_role_text_is_named_patch_only(self):
-        # Legacy role text: the retained grant lets the narrow role `patch`
-        # exactly the Deleuze retained claim, nothing else. The effective
-        # identity is cluster-admin, so this is definition hygiene only; see
-        # scripts/test-flux-pv-rbac.py for the rule-text contract.
         PV = "pvc-64dd51b2-5880-48fb-a1b6-1e4b64c08edd"
         self.assertTrue(permits(self.writer, "patch", "", "persistentvolumes", name=PV))
         self.assertFalse(permits(self.writer, "patch", "", "persistentvolumes", name="some-unrelated-pv"))
         for verb in ("create", "update", "delete"):
             with self.subTest(verb=verb):
                 self.assertFalse(permits(self.writer, verb, "", "persistentvolumes", name=PV))
-        # An unnamed request is not allowed by the named rule.
         self.assertFalse(permits(self.writer, "patch", "", "persistentvolumes"))
 
     def test_workload_identity_is_separate_and_kubeconfig_uses_token_file(self):
@@ -158,11 +149,6 @@ class ClusterAccessTests(unittest.TestCase):
         self.assertTrue(auth["useClusterAuth"])
 
     def test_relay_transport_and_proxy_ingress_stay_scoped(self):
-        # The admin contract removed the ToolHive tunnel ValidatingAdmissionPolicy
-        # (trusted admin may CONNECT to pods; test_admin_authority.py pins that
-        # removal). The network plumbing itself stays: HTTP relay transport and
-        # proxy ingress limited to OpenCode pods, asserted here for the proxy;
-        # test_admin_authority.py covers the backend guard.
         server = documents(MCP / "mcpserver.yaml")[0]
         name = server["metadata"]["name"]
         self.assertEqual(server["spec"]["transport"], "streamable-http")
@@ -181,15 +167,11 @@ class ClusterAccessTests(unittest.TestCase):
         self.assertEqual(config["mcp"]["servers"]["flux"]["command"],
                          ["node", "/etc/opencode/mcp/flux-mcp-bridge.mjs"])
         self.assertNotIn("headers", config["mcp"]["servers"]["flux"])
-        # Admin contract: blanket `shell * allow` replaced the per-command
-        # rules, so no explicit kubectl rule may remain. (Fails against the
-        # pre-admin baseline; passes once the admin change is integrated.)
         shell = [r for r in config["permissions"] if r.get("action") == "shell"]
         self.assertFalse([r for r in shell if r.get("resource") == "kubectl *"])
         generator = documents(APP / "kustomization.yaml")[0]["configMapGenerator"][0]
         self.assertEqual(generator["options"]["annotations"]
                          ["kustomize.toolkit.fluxcd.io/substitute"], "disabled")
-
 
 if __name__ == "__main__":
     unittest.main()

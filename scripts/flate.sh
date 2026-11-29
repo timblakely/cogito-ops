@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Shared offline rendering entrypoint for developers and CI.
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-# Flate 0.8.0 selective discovery misses this tree's component-generated owners.
-# Scope complete renders instead, preserving cross-namespace dependencies.
 if [[ "${1:-}" == diff ]]; then
     shift
     exec python3 "$root/scripts/flate-diff.py" "$@"
@@ -37,7 +34,6 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 python3 "$root/scripts/flate-inputs.py" "$root" "$scratch/inputs.yaml" "$scratch/kube-version"
 
-# Flate's explicit CLI flags override these environment defaults.
 export FLATE_PATH="${FLATE_PATH:-$root/kubernetes/flux}"
 export FLATE_KUBE_VERSION="${FLATE_KUBE_VERSION:-$(cat "$scratch/kube-version")}"
 export FLATE_CONCURRENCY="${FLATE_CONCURRENCY:-4}"
@@ -52,14 +48,11 @@ if [[ -n "${FLATE_SUPPLY:-}" ]]; then
         supply+=(--supply "$file")
     done
 fi
-# The repository fixture is identical on both diff sides. Later explicit supplies win.
 set +e
 "$flate" "${supply[@]}" "$@" 2> "$scratch/diagnostics.log"
 status=$?
 set -e
 cat "$scratch/diagnostics.log" >&2
-# Flate can return success after omitting values from a cluster-produced Secret.
-# A validation gate must distinguish that partial render from complete coverage.
 if grep -Eq '\[(OmittedValues|UnresolvedSubstitution|DiffSuppressed|SourceCredentialsUnavailable|OfflineInputProvider|MissingCRD)\]' "$scratch/diagnostics.log"; then
     echo 'Incomplete offline render: supply the missing inputs instead of accepting omissions.' >&2
     exit 1

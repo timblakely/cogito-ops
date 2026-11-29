@@ -414,3 +414,9 @@ WebSocket handshake at all, and websockify answers `404`. That 404 is
 expected and is **not** evidence of a broken route. Real browsers are
 unaffected — Envoy advertises `SETTINGS_ENABLE_CONNECT_PROTOCOL = 0`, so they
 fall back to an HTTP/1.1 connection for the WebSocket on their own.
+
+## `kubernetes/apps/llm/camofox/kustomization.yaml`
+
+Ordering only: waits on the pocket-id instance and the envoy gateway before
+the OIDC client and SecurityPolicy in app/oidc.yaml are applied.
+

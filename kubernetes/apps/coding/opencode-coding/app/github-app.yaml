@@ -1,24 +1,4 @@
 ---
-# Read-ONLY GitHub credentials for the coding agent. Same App and same
-# private-key source as the admin agent (kubernetes/apps/llm/opencode/app/
-# github-app.yaml: vault item matrix-github-app, App 4906005 / installation
-# 160792836, repository cogito-ops), and the same External Secrets mechanism
-# (ESO's built-in GithubAccessToken generator — not an invented schema; the
-# admin file is the in-repo proof it exists). The difference is the token
-# permission scope: ESO asks GitHub for `permissions: {contents: read}` when
-# minting the installation token, so the projected credential can clone and
-# fetch cogito-ops and nothing else. GitHub downscopes installation tokens to
-# the requested subset, so even though the installation itself holds
-# contents:write/workflows:write (admin publishing needs those), a leaked
-# coding token can never push, and workflows is not even present on it.
-#
-# Key placement per the isolation contract: the App PRIVATE KEY lands as
-# Secret `opencode-coding-github-app-auth` in THIS namespace for the ESO
-# generator to consume — ESO mints tokens from outside every pod, and the
-# coding HelmRelease mounts ONLY the resulting token Secret. The private key
-# is never mounted into the agent runtime, so the unattended shell cannot
-# sign its own tokens with broader permissions. (Contrast: no pod anywhere
-# mounts *-app-auth; this namespace mirrors how the llm one already works.)
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -53,9 +33,6 @@ spec:
   repositories:
     - cogito-ops
   permissions:
-    # The whole point of the file: read. No contents:write, no workflows at
-    # all — services/opencode/test_coding_isolation.py pins this map exactly,
-    # so widening it is a loud, deliberate edit and not a slip.
     contents: read
 ---
 apiVersion: external-secrets.io/v1
@@ -73,7 +50,6 @@ spec:
       type: Opaque
       metadata:
         annotations:
-          # The helper rereads the projected file; rotation must not kill turns.
           reloader.stakater.com/ignore: "true"
       data:
         token: "{{ .token }}"

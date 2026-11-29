@@ -19,9 +19,6 @@ spec:
   groups:
     - name: litellm.rules
       rules:
-        # The whole local fleet and the paid tier are behind this one pod, and
-        # it runs at replicaCount 1, so "the proxy is gone" is the outage that
-        # matters most and the one nothing else would report.
         - alert: LiteLLMProxyDown
           expr: |-
             up{job="litellm", namespace="llm"} == 0
@@ -32,9 +29,6 @@ spec:
           labels:
             severity: critical
 
-        # Distinct from the above: the scrape target vanishing entirely, which
-        # `up == 0` cannot see because the series stops existing rather than
-        # going to zero.
         - alert: LiteLLMProxyAbsent
           expr: |-
             absent(up{job="litellm", namespace="llm"})
@@ -45,11 +39,6 @@ spec:
           labels:
             severity: warning
 
-        # From Jory's rules, including his comment: deployment_state latches at
-        # 2 via the cooldown callback's pool label and never resets, because
-        # success callbacks label by requested model instead. The `and on` join
-        # against ongoing failures is what stops a recovered deployment from
-        # alerting forever.
         - alert: LiteLLMDeploymentOutage
           expr: |-
             max by (litellm_model_name) (litellm_deployment_state) >= 2
@@ -63,15 +52,6 @@ spec:
           labels:
             severity: warning
 
-        # 403/429 from an upstream is the shape a spent quota or a rotated key
-        # takes. The expression filters on status only, not on model, so it
-        # covers every seat that authenticates upstream: the metered keys
-        # (planner-*'s OpenAI key, reviewer-escalated's Moonshot key) and the
-        # subscription seats on the chatgpt/ provider (coordinator, planner,
-        # coordinator-heavy compatibility, worker-escalated), whose OAuth token refreshes
-        # roughly every nine days and whose credit window can be exhausted.
-        # Only the local backend cannot produce it, since it does not
-        # authenticate.
         - alert: LiteLLMAuthOrQuotaFailures
           expr: |-
             sum by (litellm_model_name, exception_status) (
@@ -85,9 +65,6 @@ spec:
           labels:
             severity: warning
 
-        # The failure-response counter did not record the ChatGPT 401s seen
-        # during a Plus -> Pro upgrade. The router cooldown counter did record
-        # them, so alert on that signal if the one-time refresh cannot recover.
         - alert: LiteLLMChatGPTAuthFailure
           expr: |-
             sum by (litellm_model_name) (
@@ -103,9 +80,6 @@ spec:
           labels:
             severity: warning
 
-        # A few 503s are normal during a backend rollout (a config change
-        # reloads the model for ~2-4 min); a sustained rate means the one
-        # always-on backend is down or stuck, not merely slow.
         - alert: LiteLLMLocalTierUnavailable
           expr: |-
             sum by (litellm_model_name) (

@@ -4,42 +4,6 @@ kind: ConfigMap
 metadata:
   name: camofox-window
 data:
-  # Node preload (NODE_OPTIONS=--require) that makes the browser window fill
-  # the VNC framebuffer.
-  #
-  # Why this is needed at all: Camoufox randomises the browser window size as
-  # an anti-fingerprinting measure. camoufox-js generates a fingerprint whose
-  # window dimensions are a random draw bounded by the real screen, so on a
-  # 2560x1440 Xvfb display the window came up 1237x1108 on one launch and
-  # 1989x1294 on the next. There is no window manager in the image, so nothing
-  # can maximise it, and the leftover desktop shows as black bands.
-  #
-  # Two other approaches were measured and rejected:
-  #
-  #   * Resizing the X window with XConfigureWindow works at the X level - the
-  #     toplevel and its child both resize - but Firefox keeps rendering at its
-  #     original size even after a full page navigation, so the visible desktop
-  #     does not change.
-  #   * Widening Playwright's context viewport (server.js hardcodes 1280x720)
-  #     does change the page size that page.screenshot() reports, but the
-  #     visible window follows Camoufox's fingerprint, not the viewport. Setting
-  #     the viewport to 2491x1226 left the visible window at 1237x1108.
-  #
-  # The window size is really controlled by `window.outerWidth`/`outerHeight`
-  # in the Camoufox config, which camoufox-js hands to the Firefox process as
-  # the CAMOU_CONFIG_<n> environment chunks. camofox does not expose
-  # camoufox-js's `window` launch option, so this rewrites those chunks at
-  # playwright-core's BrowserType.prototype.launch - a CommonJS module, unlike
-  # camoufox-js's frozen ESM exports - which is the last point the environment
-  # can still be changed.
-  #
-  # The target is VNC_RESOLUTION, the same value the VNC plugin hands to Xvfb,
-  # so there is still only one knob. Note it cannot be taken from `screen.*` in
-  # the config: that is itself a random fingerprint draw bounded by the real
-  # display, and came out 1920x1080 on a 2560x1440 framebuffer. `screen.*` is
-  # therefore overridden too, which also keeps the fingerprint self-consistent -
-  # a window exactly filling the screen at 0,0 is an ordinary maximised
-  # browser, whereas a window larger than its screen is not.
   window-patch.cjs: |
     'use strict';
 

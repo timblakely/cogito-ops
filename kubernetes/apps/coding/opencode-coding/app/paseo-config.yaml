@@ -1,33 +1,4 @@
 ---
-# Paseo daemon config for the CODING track. Shape follows the admin agent's
-# kubernetes/apps/llm/opencode/app/paseo-config.yaml; the differences are all
-# boundary decisions:
-#
-#   - ONE provider (`opencode`). The admin `opencode-worker` derived provider
-#     exists to hand subagents to the anonymous ToolHive fleet gateway with a
-#     reduced tool surface; the coding track has no gateway access at all, so
-#     there is no worker profile, no gateway URL, and no `agents.*` MCP route
-#     anywhere in this file.
-#   - `models` REPLACES the advertised catalogue (`additionalModels` is the
-#     additive one). Listing only the cogito aliases drops OpenCode's bundled
-#     free-tier ids (`opencode/tidepool-alpha-free`, ...), which exist nowhere
-#     in this repo — keep this list equal to the union of the two provider
-#     blocks in opencode-config.yaml, ids as `<provider>/<alias>`.
-#     services/opencode/test_coding_isolation.py asserts the projection and the
-#     no-drift mirror against the admin catalogue.
-#   - thinkingOptions mirror each model's real sendable efforts (explicit
-#     `variants` for inkling, capabilities.reasoning.effort for the rest). Do
-#     not invent Off/none entries; `none` where listed is a real minimum-effort
-#     level, not a hard off.
-#   - Every provider the daemon bundles is enumerated DISABLED: an unnamed
-#     provider comes up Enabled with its bundled catalogue (measured on the
-#     admin host: claude/codex/copilot/antigravity/pi/muse all reported Enabled
-#     while listed nowhere).
-#   - `daemon.mcp` and `daemon.relay` are spelled out, not defaulted: the
-#     config layers only agree by accident otherwise, and relay-off plus zero
-#     registered hosts is what keeps this catalogue on this pod.
-#
-# Keep the JSON strict -- no comments inside it.
 apiVersion: v1
 kind: ConfigMap
 metadata:

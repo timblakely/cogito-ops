@@ -379,3 +379,152 @@ Flux applied the published revision, and local Hermes remains available.
 Repository checkouts are cluster-owned. Public repositories can be cloned with
 `jj git clone`; the managed GitHub credential applies only to `cogito-ops`.
 Agent permission rules are approval policy, not an OS security boundary.
+
+## `services/opencode/Dockerfile`
+
+Cogito child image for the OpenCode coding agent.
+
+The upstream image (ghcr.io/anomalyco/opencode) is Alpine + the single
+`opencode` binary + ripgrep, and runs as root. Two gaps make it unusable as a
+long-lived cluster service rather than a one-off `docker run`:
+
+  * No git. Filesystem snapshots — the mechanism behind /undo and /redo —
+    require a Git worktree: upstream states plainly that outside a repository
+    "it cannot restore files". A coding agent that cannot inspect, commit or
+    diff a repository is also not doing its job.
+  * No non-root user. Every cogito workload runs with runAsNonRoot and a
+    read-only-ish root filesystem; upstream has no user at all, so the UID
+    has no HOME and no writable owner for the config/state/session volume.
+
+The same image also backs the Paseo sidecar: the pod's second container
+runs `paseo daemon run` with this image, the same HOME volume and the same
+/workspace, pointing at `opencode serve` over localhost. That needs Node,
+the pinned @getpaseo/cli, and the v2 bridge plugin OpenCode loads, so this
+image ships all three.
+
+So: keep the pinned upstream binary exactly as published, add the tooling an
+agent needs, and create the uid 1000 user the HelmRelease runs as.
+
+The base is pinned by its amd64 digest (the same digest convention the rest of
+this repo uses for cluster images). Base updates are explicit; OS packages
+and npm transitive dependencies can still change between clean rebuilds.
+
+Keep OS dependencies in the image; per-project versions can use mise under
+the writable HOME. coreutils also fixes Paseo's env -S launcher on Alpine.
+
+Alpine's kubectl is newer than the cluster's supported client skew. Download
+the matching minor explicitly and verify against upstream's checksum.
+
+Talos administration. talosctl's client must match the cluster's Talos
+minor version (the API rejects a skewed client); the cluster runs v1.14.4.
+Checksum from the release's own sha256sum.txt, same verification pattern
+as kubectl above.
+
+talhelper renders the repository's talos/ machine configs; pinned to the
+same version aqua uses on the workstation (.mise.toml).
+
+1Password CLI: no Alpine package exists, so take the vendor CDN zip and
+verify it before unpacking. The headless wrapper below enforces the
+AGENTS.md service-account contract; no credentials are baked in.
+
+Shared container/laptop 1Password wrapper (see recovery/README.md for the
+token-source order). Installing it image-side keeps the shared HOME claim
+free of tool scripts.
+
+GenUI is immutable image content, not a package patched on the home claim.
+Unexpected upstream changes must fail compatibility checks before publication.
+
+uid/gid 1000 is what the HelmRelease pod securityContext runs as; the PVCs
+mounted over /home/opencode and /workspace are chowned by fsGroup.
+
+The OpenCode v2 bridge plugin, generated at build time by the installed
+server package's own materializeOpenCodeV2Plugin() — never a copy of
+developer-laptop files. The pod's initContainer seeds /opt/paseo-bridge
+into the OpenCode plugins directory on the shared HOME volume, where
+`opencode serve` loads it.
+
+Entrypoint is inherited from upstream (`opencode`); the HelmRelease supplies
+the `serve --hostname ... --port ...` arguments, and the Paseo sidecar
+overrides the command with `paseo daemon run`.
+
+
+## `services/opencode/materialize-bridge.mjs`
+
+// Build-time helper for the opencode-cogito image: generates the official
+// Paseo v2 OpenCode bridge plugin into a target directory (the image uses
+// /opt/paseo-bridge) from the globally installed @getpaseo/cli, so the
+// image ships the real generated artifact instead of a machine-local copy.
+//
+// Usage: node materialize-bridge.mjs <cli-package-dir> <out-dir>
+//
+// The artifact is produced by the installed server package's own
+// materializeOpenCodeV2Plugin(paseoHome): it writes package.json,
+// state.mjs and server.js into
+// <paseoHome>/runtime/opencode/paseo-v2-<content-digest>/ and returns that
+// directory's file URL. This script points paseoHome at a fresh temporary
+// directory, copies the generated package out, and deletes the temporary
+// tree, leaving a content-addressed plugin ready for the container's
+// initContainer to seed into the OpenCode plugins directory.
+
+// Resolve @getpaseo/server the way the installed CLI sees it — npm nests it
+// under the CLI's own node_modules — so this script's own location never
+// matters. import.meta.resolve with the CLI package.json as parent is the
+// ESM-native path; createRequire is the fallback for older runtimes.
+
+// bridge.js is an internal module: the server's exports map does not list
+// it, so it is imported by absolute path (which bypasses the map). Prefer
+// the documented dist location, otherwise search the package tree for it.
+
+// The plugin files are world-readable so the uid-1000 initContainer can
+// copy them out of /opt regardless of which user generated them.
+
+
+## `services/opencode/smoke.sh`
+
+op-headless must fail closed with no token source (no prompts, no fallback),
+and pass a dummy test token through to op with the biometric gate disabled.
+
+
+## `services/opencode/test_admin_authority.py`
+
+cluster-admin is the trust boundary; the container must not run as
+
+a bare `mcp` action matches nothing and must not be relied on.
+
+The permission edit must not disturb the provider/model catalogue.
+
+
+## `services/opencode/test_coding_isolation.py`
+
+Independent deployments may roll in stages, but never on mutable tags.
+
+only. The App private key Secret is ESO-side and must never appear
+
+Without this the agent cannot clone dependencies or build/test:
+separation must not defeat autonomy.
+
+and 6443 must never ride the internet rule even as a port entry.
+
+GitHub's public range must stay OUTSIDE the except set, or the
+
+Inbound never widens with the internet rule: no ipBlock on ingress.
+
+boundary; values must not reference the key).
+
+
+## `services/opencode/test_inkling_reasoning.py`
+
+The none variant carries the level, never the word "off" as a
+
+The minimum-effort label must not read as an Off switch.
+
+
+## `services/opencode/test_onepassword_admin.py`
+
+The controller opts in wholesale, so without this annotation every
+
+
+## `services/opencode/test_paseo_catalog.py`
+
+explicit `true` the schema never needs.
+

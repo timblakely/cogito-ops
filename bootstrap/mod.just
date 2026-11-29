@@ -116,5 +116,4 @@ apps:
 postgres:
     just log info "Patching Postgres for initdb..." "stage" "$0"
     kubectl apply -f "{{ kubernetes_dir }}/apps/database/cnpg/pg18vc/bootstrap/initdb.yaml"
-    # Delete pods to force immediate reconciliation if stuck in failed state
     -kubectl delete pods -n database -l cnpg.io/cluster=pg18vc --wait=false

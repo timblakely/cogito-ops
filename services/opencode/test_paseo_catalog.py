@@ -16,20 +16,15 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
 
-# Every agents.providers entry that can launch a session: the lead entry and
-# the worker entry derived from it.
 CATALOG_PROVIDERS = ("opencode", "opencode-worker")
-
 
 def embedded_config(filename, key):
     return json.loads(yaml.safe_load((APP / filename).read_text())["data"][key])
-
 
 def variant_ids(model):
     generated = model.get("capabilities", {}).get("reasoning", {}).get("effort", [])
     explicit = [variant["id"] for variant in model.get("variants", [])]
     return list(dict.fromkeys([*generated, *explicit]))
-
 
 class PaseoCatalogTests(unittest.TestCase):
     def test_explicit_variants_extend_and_override_generated_variants(self):
@@ -86,12 +81,8 @@ class PaseoCatalogTests(unittest.TestCase):
         providers = paseo["agents"]["providers"]
         worker = providers["opencode-worker"]
         self.assertEqual(worker["extends"], "opencode")
-        # ProviderOverridesSchema rejects a custom provider without a label.
         self.assertTrue(worker["label"].strip())
         self.assertFalse(worker["paseoTools"]["enabled"])
-        # The lead keeps Paseo's tools: absent means enabled, so assert the
-        # worker is the only entry that turns them off rather than asserting an
-        # explicit `true` the schema never needs.
         for provider_id in CATALOG_PROVIDERS:
             with self.subTest(provider=provider_id):
                 enabled = providers[provider_id].get("paseoTools", {}).get("enabled", True)
@@ -125,7 +116,6 @@ class PaseoCatalogTests(unittest.TestCase):
                 self.assertTrue(providers[profile["provider"]]["enabled"])
                 advertised = {model["id"] for model in providers[profile["provider"]]["models"]}
                 self.assertIn(profile["model"], advertised)
-                # Only the worker entry disables Paseo's tools.
                 disabled = providers[profile["provider"]].get(
                     "paseoTools", {}).get("enabled", True) is False
                 self.assertEqual(disabled, profile["id"] == "worker")
@@ -140,7 +130,6 @@ class PaseoCatalogTests(unittest.TestCase):
         paseo = embedded_config("paseo-config.yaml", "config.json")
         self.assertFalse(paseo["daemon"]["relay"]["enabled"])
         self.assertTrue(paseo["daemon"]["mcp"]["enabled"])
-
 
 if __name__ == "__main__":
     unittest.main()

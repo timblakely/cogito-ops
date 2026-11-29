@@ -1,12 +1,4 @@
 ---
-# Cache-prime Job (Phor's pattern, plan.md conventions): stage the retrieval
-# floor's GGUFs into the NFS archive with the official HF tooling. The floor
-# serves DIRECTLY from the archive - the NVMe hot tier is openebs-hostpath on
-# iggy (RWO, node-local) and cannot mount on kristeva; two ~700MB GGUFs over
-# NFS load in seconds, so the hot tier is not missed.
-#
-# When changing this Job, change metadata.name too: Job pod templates are
-# immutable, and Flux prunes the old Job after applying the new one.
 apiVersion: batch/v1
 kind: Job
 metadata:

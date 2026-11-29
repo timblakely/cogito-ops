@@ -1,19 +1,4 @@
 ---
-# Read-only AMDGPU VRAM/busy telemetry. Scoped by amd.com/gpu.present, which the
-# device plugin puts on the AMD nodes (that is Deleuze today), so this does not
-# touch iggy, where amd-fan-control already exports these files while driving the
-# case fans. The exporter mounts /sys read-only and opens nothing for writing:
-# no privileged, no capabilities, no root filesystem writes.
-#
-# Both labels are exported on purpose. On Deleuze the engine's "card 0 / rank 0"
-# is PCI 0000:0a:00.0, which sysfs calls card1, and rank 1 is 0000:0d:00.0 = card0
-# - so a panel keyed on the card index alone silently compares two different GPUs
-# against the engine's own "card N settled at ... GiB free" log lines.
-#
-# Runs as nobody (65534) with every capability dropped: the amdgpu memory and
-# busy attributes it needs are world-readable, so if the series ever go missing
-# the first thing to check is a node that stopped exposing them, not a permission
-# the DaemonSet lacked.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:

@@ -263,3 +263,40 @@ a directory is the entire registration step. The literal `NS` left in the
 rendered `spec.path` is not a bug: `kubernetes/components/namespace`, a
 component on the parent, rewrites index 3 of `spec.path` to the Namespace name
 and sets `targetNamespace` from it.
+
+## `kubernetes/apps/llm/comfyui/kustomization.yaml`
+
+The shared ks base fixes timeout at 3m, which the first reconcile of this
+app cannot meet: the ComfyUI image is 7.58 GB (measured from the built
+image). cuda-dev already needs 15m for the same reason; this gets 20m
+because it pulls on a node that is usually busy serving or gaming, so the
+kubelet may be contending for disk before the pod can even start. Without
+it the first apply reports a spurious timeout and retries only at the 30m
+interval.
+
+Let the staging Job run without waiting for this app to report Ready.
+
+The shared ks component gives every resources Kustomization
+`dependsOn: [<app>]`, and kustomize-controller (v1.7.3 here) health-checks
+every supported kind by default once it applies. comfyui-data is
+`WaitForFirstConsumer` and this Deployment sits at replicas 0 by design, so
+nothing consumes the claim and the PVC stays Pending forever - the app KS
+sat in "Running health checks" until it timed out, and the Job that exists
+to be that first consumer never applied because it was waiting on the app
+KS. Three-way deadlock: KS waits on PVC, PVC waits on a consumer pod, the
+only consumer waits on the KS. Observed on the first reconcile of this app:
+`persistentvolumeclaim/comfyui-data ... waiting for first consumer to be
+created before binding` alongside `HealthCheckFailed` on kustomization/comfyui.
+
+`.spec.healthCheck` cannot express "check only the Deployment" here: this
+cluster's kustomizations CRD predates that field, so server-side apply
+rejects it with `.spec.healthCheck: field not declared in schema` and takes
+the whole `llm` parent Kustomization down with it. Do not add it back until
+the CRD is upgraded.
+
+Dropping the dependency is safe rather than merely unblocking: the Job's one
+real prerequisite is the claim, which the app Kustomization creates, and a
+Job pod that appears a moment earlier just waits on the mount and resolves
+itself. A failed download still turns comfyui-resources red, because the Job
+keeps its own health check there.
+

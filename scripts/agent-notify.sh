@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Durable, harness-neutral ntfy adapter. Events are written to a local outbox
-# before delivery and are removed only after ntfy accepts them. Invoke --flush
-# from a timer/cron job to retry after publisher-side network outages.
-
 usage() {
   cat <<'EOF'
 Usage:

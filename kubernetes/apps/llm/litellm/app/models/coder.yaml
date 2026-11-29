@@ -16,14 +16,6 @@ spec:
         - reasoning_effort
   info:
     supportsFunctionCalling: true
-    # Mirrors the radiance fleet's `max-model-len: 262144` pin for the
-    # qwen3.8-flash-next entry — the same hand-mirrored value as
-    # flashnext-deleuze.yaml (llmkube's generic runtime carries no
-    # contextSize/vllmConfig, so validate-llm-catalogue.py cannot check this
-    # mirror). Retired 2026-11-20: this alias used to point at the
-    # qwen3-8-awq-iggy vLLM lane on Iggy's 3090 with a 65536 fp8-KV ceiling;
-    # that lane is parked and its weights are on NAS archive. Change this
-    # number only together with the fleet pin, in the same commit.
     maxInputTokens: 262144
     maxOutputTokens: 16384
     extra:

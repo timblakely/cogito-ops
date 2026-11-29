@@ -1,81 +1,13 @@
 ---
-# Paseo's own MCP endpoint, registered as a member of the `agents` group so the
-# search gateway (../vmcp) can index its 42 agent-control tools and hand agents
-# a shortlist instead of the whole catalog.
-#
-# WHY AN ENTRY AND NOT AN MCPSERVER: an MCPServer runs a container with a
-# ToolHive proxy in front of it. Paseo already speaks Streamable HTTP, so there
-# is nothing to run -- an MCPServerEntry is a registration the vMCP runtime dials
-# directly (its operator-created Role grants get/list/watch on mcpserverentries
-# and mcpexternalauthconfigs, which is how discovery and the backend credential
-# reach it).
-# The alternative is MCPRemoteProxy, which does run a proxy Deployment and is the
-# kind to reach for only if this hop ever needs its own incoming OIDC/Cedar: an
-# entry carries no incoming auth, so the gateway is the only caller.
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPServerEntry
 metadata:
   name: paseo
 spec:
-  # The workload key the gateway prefixes with is this name: tools are advertised
-  # as paseo_<tool>, which is what ../vmcp/virtualmcpserver.yaml's filter keys on.
-  # MEASURED 2026-11-26: the daemon's Vite-style Host allowlist (server/server/
-  # hostnames.js) admits localhost, *.localhost, every IP literal, and the
-  # names in PASEO_HOSTNAMES -- here paseo.timblakely.com (helmrelease.yaml:180).
-  # Every cluster DNS name for the Service is refused with
-  #   403 {"error":"Invalid Host header"}
-  # including opencode-paseo.llm.svc.cluster.local:6767, so the in-cluster URL
-  # cannot be used while that allowlist stands. headerForward cannot patch it
-  # either: Go's transport ignores a Host header set on the request's Header
-  # map (it is taken from Request.Host, which no CRD field sets).
-  #
-  # THIS URL AND PASEO_HOSTNAMES ARE ONE SWITCH, NOT TWO. The cluster-internal
-  # alternative is
-  #   remoteUrl: http://opencode-paseo.llm.svc.cluster.local:6767/mcp/agents
-  # and it works only together with PASEO_HOSTNAMES gaining `.cluster.local`
-  # (hostnames.js treats a leading-dot pattern as a suffix match). Flipping one
-  # without the other is a 403 and an empty backend. Both halves move together in
-  # the local, restart-gated change that also adds the OpenCode gateway entry --
-  # PASEO_HOSTNAMES lives in the pod template, so applying it restarts the agent
-  # host and ends every live session. See the app README.
-  #
-  # remoteUrl AND the daemon's PASEO_HOSTNAMES are one switch, applied together
-  # or not at all. This value is accepted by the daemon's Host allowlist; the
-  # Service DNS name below is refused until PASEO_HOSTNAMES
-  # (kubernetes/apps/llm/opencode/app/helmrelease.yaml) lists it. Half a flip is
-  # a permanent 403 {"error":"Invalid Host header"} and this workload silently
-  # disappears from find_tool.
-  #
-  # Rollback, in case the in-cluster hop ever has to be undone:
-  # remoteUrl: https://paseo.timblakely.com/mcp/agents
-  #
-  # Applied here as the Service name, paired with the PASEO_HOSTNAMES entry in
-  # the same change. Expect a short 403 window during that rollout: the
-  # toolhive-paseo and opencode Kustomizations are deliberately not ordered, so
-  # the gateway may dial the new name a few seconds before the restarted daemon
-  # starts accepting it. best_effort absorbs it and discovery recovers.
   remoteUrl: http://opencode-paseo.llm.svc.cluster.local:6767/mcp/agents
-  # Streamable HTTP, and stateless in practice: the daemon issues no
-  # Mcp-Session-Id, so a gateway that reconnects per call still works.
   transport: streamable-http
   groupRef:
     name: agents
-  # Needed for either value: RFC 1918 addresses and *.cluster.local hostnames are
-  # blocked without it. Loopback and kubernetes.default stay blocked regardless.
   allowPrivateEndpoint: true
-  # The daemon password, sent as `Authorization: Bearer <password>` by the
-  # gateway. See ./mcpexternalauthconfig.yaml for why the credential is a
-  # headerInjection rather than the bearerToken the CRD appears to offer, and
-  # ./externalsecret.yaml for where the prefixed value comes from.
-  #
-  # headerForward is deliberately absent: on an MCPServerEntry consumed as a vMCP
-  # static backend it is defined in the CRD and accepted at admission but never
-  # sent on outbound requests (upstream stacklok/toolhive#4996); only
-  # MCPRemoteProxy wires it. So "let the caller bring its own credential" is not a
-  # shape this resource can express.
   externalAuthConfigRef:
     name: paseo
-  # No caBundleRef: the certificate is issued for *.timblakely.com by a public CA
-  # and verifies against a stock trust store (measured from this pod). If the
-  # gateway's trust store ever disagrees, mount a ConfigMap CA bundle here rather
-  # than disabling verification.

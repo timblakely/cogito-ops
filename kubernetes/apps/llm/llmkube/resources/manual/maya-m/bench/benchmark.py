@@ -13,7 +13,6 @@ import time
 import urllib.request
 from typing import Any
 
-
 class Stream:
     def __init__(self):
         self.first_content_s = None
@@ -41,7 +40,6 @@ class Stream:
                 'usage': self.usage, 'timings': self.timings, 'finish_reason': self.finish,
                 'done': self.done, 'prompt_progress': self.progress}
 
-
 def validate_result(result, counted, output_tokens, exact):
     assert result['done'], 'missing SSE DONE'
     assert result['usage']['prompt_tokens'] == counted, 'token counter/request mismatch'
@@ -52,7 +50,6 @@ def validate_result(result, counted, output_tokens, exact):
         assert result['usage']['completion_tokens'] == output_tokens, 'incomplete fixed-length decode'
         assert result['finish_reason'] == 'length', 'decode ended before budget'
 
-
 def score_retrieval(text, expected):
     try:
         actual = json.loads(text)
@@ -62,7 +59,6 @@ def score_retrieval(text, expected):
     matches = {key: isinstance(actual, dict) and actual.get(key) == value for key, value in expected.items()}
     return {'format_valid': valid, 'correct': sum(matches.values()), 'total': len(expected),
             'matches': matches, 'exact_match': actual == expected}
-
 
 class Pilot:
     def __init__(self, out, revision):
@@ -228,7 +224,6 @@ class Pilot:
                            'resources_after': after, 'depths': depths,
                            'sampled_memory_peak_bytes': max([before['memory.current'], after['memory.current']] +
                                                            [s['memory.current'] for s in samples])})
-            # Preserve the native response even if a validation gate fails.
             (self.out / (label + '-result.json')).write_text(json.dumps(result, indent=2) + '\n')
             validate_result(result, counted, 256, exact)
             assert result['resources_after']['memory.events']['oom_kill'] == before['memory.events']['oom_kill']
@@ -242,7 +237,6 @@ class Pilot:
         finally:
             stop.set()
             observer.join(timeout=12)
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -280,7 +274,6 @@ def main():
         pilot.record('failed', error=type(error).__name__, message=str(error),
                      completed_cases=len(results))
         raise
-
 
 if __name__ == '__main__':
     main()

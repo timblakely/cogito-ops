@@ -1,5 +1,3 @@
-// Exercise the real Wolf packet handler and Wayland event output without a GPU
-// or uinput: record events at the same GStreamer boundary as the compositor.
 #include <control/input_handler.hpp>
 #include <core/virtual-display.hpp>
 #include <linux/input-event-codes.h>
@@ -94,7 +92,6 @@ int main() {
       require(recorder.keys.size() == 4, "Unexpected synthetic modifier press/release");
     }
 
-    // A packet flag without a physical key-down must still synthesize Ctrl+A.
     recorder.keys.clear();
     key(session, 0x41, CTRL);
     require(recorder.keys == std::vector<std::pair<unsigned int, bool>>{
@@ -103,7 +100,6 @@ int main() {
     key(session, 0x41, NONE, KEY_RELEASE);
     require(recorder.down.empty(), "Synthetic modifier remained stuck");
 
-    // Held modifier state must not leak between streaming sessions.
     key(session, M_LCTRL, CTRL);
     events::StreamSession second{};
     auto second_display = virtual_display::create_wayland_display(element, "second");

@@ -115,9 +115,6 @@ async def catalog():
         async with httpx.AsyncClient(timeout=180) as client:
             r = await client.post(f"{os.environ['FIRECRAWL_URL']}/v2/scrape", json={"url":source["url"],"formats":["markdown"]}); r.raise_for_status()
         payload=r.json()["data"]; await ingest(pool, Ingest(uri=source["url"], title=payload.get("metadata",{}).get("title",source["url"]), content=payload["markdown"]))
-    # OpenCloud exposes the RAG Inbox through WebDAV.  A depth-infinity listing
-    # is intentionally restricted to this dedicated folder; fingerprints make
-    # polling idempotent and avoid downloading unchanged files into the corpus.
     if os.getenv("WEBDAV_URL"):
         from urllib.parse import unquote, urljoin
         auth=(os.environ["WEBDAV_USERNAME"], os.environ["WEBDAV_PASSWORD"])

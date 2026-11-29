@@ -1,49 +1,3 @@
-# HELD OUT of the kustomization since 2026-11-19 (removed from
-# resources/kustomization.yaml, which lets Flux prune the Job object). The trio
-# it stages is verifiably already installed: /archive/llmkube/muse-glimmer-30b-
-# abliterated and muse-iggy's hot /models/muse-glimmer-30b both carry the text
-# Q4_K_M (16935296896 B), mmproj (1400329152 B) and dflash (1631210720 B) files,
-# read directly off both tiers on 2026-11-19. Registered, the Nov 17 recreate
-# ran the full 6 h activeDeadlineSeconds and returned Failed/DeadlineExceeded,
-# which held llmkube-resources Healthy=False and made every unrelated llmkube
-# push look stuck. Pruning the Job does NOT touch the weights: this manifest
-# creates no PVC or PV - the files live on the shared llm-model-archive and
-# muse-iggy claims, defined in muse-iggy-storage.yaml / model-archive.yaml.
-# To re-stage: add the file back to resources/kustomization.yaml AFTER rotating
-# metadata.name, or apply it out-of-band from here.
-#
-# History: this Job was held out of the kustomization for one release, because
-# Iggy's local-volume filesystem (/dev/nvme1n1p1 at /var/mnt/local-hostpath)
-# had reached 100% - 1.4M free - and an 18.6 GiB staging run had nowhere to
-# land. Registered, it meant every 30m sync recreated a Job that died on ENOSPC
-# partway through the first file and left the shared llmkube-resources
-# Kustomization degraded on its health check, which made every unrelated
-# llmkube change look stuck too.
-#
-# It is registered again now that Iggy has ~100 GiB free: /var/mnt/local-hostpath/d4-work
-# held a stale Flash-Next D4 workspace (Aug 29, no PV, no pod, no open handles)
-# whose unique 100 GiB Q4KD quant and build tree were purged. The D4X-IQ4 file
-# survived - it is hardlinked into flashnext/, so unlinking d4-work freed the
-# Q4KD and left the IQ4 intact.
-# Stage the UNCENSORED (abliterated) Muse trio: text Q4_K_M, its matched
-# mmproj projector, and its matched DFlash drafter.
-#
-# Two tiers, in this order, so a restart never re-downloads:
-#   cold  /archive/llmkube/muse-glimmer-30b-abliterated   (NFS, RWX, reusable)
-#   hot   /models/muse-glimmer-30b                        (this node's NVMe)
-#
-# Why the drafter and projector come from the SAME abliterated family as the
-# text file: the Blackfrost build re-quantized both against its own modified
-# weights, and the card reports text + image + DFlash validated together on
-# current llama.cpp. Meta's own mmproj/dflash also work (the vision tower is
-# frozen and bit-identical across derivatives), but Meta's drafter was trained
-# on the censored model's hidden states, so its accept_len is lower here.
-#
-# Every file is sha256-gated, copied through .partial, and verified on both
-# tiers before it is made visible to the lane. The expected digests are the
-# LFS OIDs published by Hugging Face, and both mirrors
-# (Blackfrost-AI/... and The-freezer/...) carry byte-identical objects, so the
-# digest is the contract, not the repo name.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -51,8 +5,6 @@ metadata:
   annotations:
     kustomize.toolkit.fluxcd.io/force: Enabled
 spec:
-  # Long enough to ride out Hugging Face throttling: the stager resumes from its
-  # .partial, so a patient deadline beats a fast failure that restarts the pod.
   activeDeadlineSeconds: 21600
   backoffLimit: 3
   template:
@@ -255,10 +207,6 @@ spec:
               memory: 256Mi
             limits:
               cpu: "2"
-              # Headroom for in-flight write pages: this pod streams ~19 GB, and
-              # a 1 GiB ceiling got the writer OOM-killed on the NFS copy before
-              # the posix_fadvise drops existed. The request stays small because
-              # Iggy only has ~9 GiB unreserved alongside the Qwen lane.
               memory: 3Gi
           volumeMounts:
             - name: archive

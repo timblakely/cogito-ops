@@ -1,82 +1,9 @@
-# NOT in the Flux kustomization (same convention as the other manual/ Jobs): a
-# one-shot weight stager applied out-of-band with kubectl. A Job that ends
-# Failed inside the prune+wait llmkube-resources KS stalls that KS's health
-# check forever, so nothing one-shot lives in resources/.
-#
-# Stages StillDeadcode/inkling-2-mini-iq4r-v4 (Thinking Machines' Inkling 2
-# Mini, IQR-V4 four-bit routed experts + incoai's DFlash2 drafter + bf16 vision
-# tower) for the deleuze radiance fleet entry `inkling-2-mini`.
-#
-# The digest is the LFS OID Hugging Face publishes for the object, so the digest
-# is the contract: 15,496,360,448 bytes = 14.43 GiB,
-# sha256 1522e6d7e0432cd8308ba0478a969d678648d0245983d05e964caecb4b03dcc9
-# (read 2026-11-26 from
-# https://huggingface.co/api/models/StillDeadcode/inkling-2-mini-iq4r-v4/tree/main?blobs=true
-# - size and lfs.oid agree there, and the container card states 14.43 GiB).
-#
-#   kubectl apply -f manual/radiance-deleuze-stage-inkling.yaml
-#   kubectl -n llm logs job/radiance-deleuze-stage-inkling -f
-#
-# ORDER THAT MATTERS: this must finish BEFORE the fleet ConfigMap that names
-# /models/radiance/inkling-2-mini-iq4r-v4.rad lands, because
-# InferenceService/radiance sets skipModelInit: true - the operator stages
-# nothing, and a fleet entry whose weight file is absent is not fatal to the
-# process (no entry here is preloaded, so it reads `warm-up: inkling-2-mini
-# stays cold: ...`) but it is a model that silently never serves. Gate the push
-# with manual/radiance-23-preflight.yaml, whose initContainer re-verifies this
-# digest on the PVC.
-#
-# SPACE, stated before anyone starts a download: the claim is
-# PersistentVolumeClaim/radiance-deleuze, 256 Gi, openebs-hostpath-retain. The
-# four containers already on it, by the sizes this repo records for each, are
-# 113.59 GiB (qwen3.8-next-flash-fp8-iq4r-moe.rad) + 35.66 (muse) + 9.35 (flux)
-# + 33.37 (heretic) = 191.97 GiB, so this file takes the claim to ~206.4 GiB,
-# ~49.6 GiB short of the claim. That is arithmetic on recorded artifact sizes,
-# NOT a measurement: this session cannot read the filesystem (no pods/exec for
-# the reader credential, and staging is a live change), so the Job itself prints
-# `df` and REFUSES TO START if the filesystem's own free space is under
-# "bytes still missing + 2 GiB". Read its first lines before believing the
-# number above.
-#
-# WHY THIS SHAPE - all measured on 2026-11-20 from pods on deleuze:
-#   * One anonymous connection to huggingface.co bursts ~7-9 MB/s and then
-#     settles at 2.1 MB/s. HF throttles PER CONNECTION by volume, not by host:
-#     six long-lived Range connections settled at 12.8-13.4 MB/s aggregate,
-#     which is 6 x that same ~2.2 MB/s.
-#   * Short bursts on fresh connections stay fast: 6 connections that each read
-#     8 MiB measured 42-50 MB/s, repeatedly, while the throttled job was running.
-#   * The node's disk and pipe are not the limit.
-# So the file is cut into SEG-sized pieces and every piece is fetched on a NEW
-# connection, which keeps each connection inside its fast window. Workers only
-# exist to hold connections open briefly; a finished piece is recorded in one
-# sidecar, so a restarted pod resumes at piece granularity and re-downloads
-# nothing it already has.
-#
-# HOW LONG: budget between ~20 min (if the per-connection measurements above
-# hold at 59 pieces) and ~2 h (the rate this same stager actually achieved on
-# the 33.37 GiB heretic container, 4.6 h there). activeDeadlineSeconds below is
-# the heretic job's 6 h ceiling, generous either way, and a restarted Job
-# resumes from its piece map.
-#
-# Everything is written into one preallocated .partial with os.pwrite at absolute
-# offsets - no seeking, no truncating, so N workers cannot corrupt each other -
-# and the final sha256 over the whole object is the acceptance test: a wrong or
-# missing byte anywhere fails the digest and the piece map is cleared.
-#
-# The repo is UNGATED (checked 2026-11-26 via the model API: gated=False,
-# private=False, Apache-2.0), so no token is needed - and no credential is
-# handled here. Delete the completed Job when the run is over: a Finished Job
-# left in the kustomization inventory makes llmkube-resources report "failed
-# early due to stalled resources" for every later sync.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: radiance-deleuze-stage-inkling
   namespace: llm
 spec:
-  # Same 6 h ceiling the heretic stager used; this file's own budget above needs
-  # at most ~2 h, so it is slack for the download and the final sha256 over
-  # 14.43 GiB, not a bound derived from it.
   activeDeadlineSeconds: 21600
   backoffLimit: 3
   template:
@@ -85,8 +12,6 @@ spec:
       restartPolicy: OnFailure
       nodeSelector:
         kubernetes.io/hostname: deleuze
-      # deleuze is a dedicated-ML node: taint
-      # workload.cogito/dedicated=ml:NoSchedule.
       tolerations:
         - key: workload.cogito/dedicated
           operator: Equal
@@ -320,12 +245,6 @@ spec:
             requests:
               cpu: 500m
               memory: 1Gi
-            # The limit is dirty-page headroom, not a scheduling claim: page
-            # cache written through a hostpath volume is charged to this cgroup,
-            # and 8 streams landing on NVMe dirty pages faster than the 4 Gi
-            # default would let writeback throttling become the bottleneck.
-            # Requests stay small because deleuze is at 85% of its memory
-            # requests with the serving lane running.
             limits:
               cpu: "3"
               memory: 8Gi

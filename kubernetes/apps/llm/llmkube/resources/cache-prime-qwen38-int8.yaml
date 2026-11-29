@@ -1,35 +1,4 @@
 ---
-# Stage the INT8 W8A16 DFlash2 build and its matching W8 drafter into the NFS
-# archive and iggy's NVMe hot tier.
-#
-# NEITHER IS CURRENTLY SERVED. The lane runs the sibling INT8-W8A16-MTP build
-# (see models.yaml) because this build packs its embedding table and vLLM
-# 0.29.0 cannot load that: "no module or parameter named
-# embed_tokens.weight_packed in Qwen3_5Model". The club-3090 patch the model
-# card credits for it does not exist in that repo's current tree.
-#
-# They are staged anyway, and deliberately: the packed embedding is worth
-# ~1.12 GiB of KV pool if vLLM ever grows support, and re-pulling 30 GB to
-# test that later is the expensive part. The staged trees are NOT owned by this
-# Job - the manifest creates no PVC or PV, the files sit on the shared
-# llmkube-model-cache hot tier and the llm-model-archive NFS claim - so holding
-# this Job out of the kustomization (done 2026-11-19, after the Nov 17 recreate
-# burned its full 6 h deadline and left llmkube-resources Healthy=False) does
-# not delete them. Verified that day: /hot/Qwen3.8-27B-DFlash2-W8 and
-# /hot/qwen-3-8-int8-w8a16-dflash2 both exist on iggy's NVMe, and
-# /archive/llmkube/Qwen3.8-27B-DFlash2-W8 carries its 2172742656 B
-# model.safetensors (the INT8 trunk directory exists on the hot tier but its
-# contents were not enumerated). Keep the weights until the untried-lever entry
-# in plans/llm/bench-notes.md is retired; delete the files, not just the Job,
-# when that lever is abandoned.
-#
-# Both repos are pinned by revision and every LFS blob is verified by sha256
-# in the archive and again after its atomic install into the hot cache.
-#
-# Job pod templates are immutable and Flux prunes the old Job after applying
-# the new one: rotate metadata.name when changing this file. Note that YAML
-# comments are stripped from the rendered object, so editing only comments
-# does NOT trigger that recreation.
 apiVersion: batch/v1
 kind: Job
 metadata:

@@ -14,35 +14,16 @@ spec:
           path: /volume1/nuglab/VolsyncKopia
   encryption:
     passwordSecretRef:
-      # Minted in-namespace by the shared volsync component (${APP}-volsync-
-      # secret with APP=opencode-coding) from the `volsync-template` vault
-      # item — the same wiring the admin agent uses, one Secret per app.
       name: opencode-coding-volsync-secret
       key: KOPIA_PASSWORD
-  # The physical repository already exists and is shared by every app pointed at
-  # this backend - adopt it, never (re)initialize.
   create:
     enabled: false
   bootstrap:
     failurePolicy:
       activeDeadlineSeconds: 900
-  # One physical repo, one maintenance owner: storage/shared's managed
-  # Maintenance runs quick-6h / full-daily for every Repository CR on this
-  # backend. Enabling it here too would fight over the lease.
   maintenance:
     enabled: false
 ---
-# One SnapshotPolicy + one SnapshotSchedule per claim, NOT one policy with two
-# sources: the measured two-source failure (a single Snapshot with no
-# sourceIndex, silently resolving to sources[0] while the larger claim is
-# skipped with the policy still reporting Ready) is documented in
-# ../../../llm/opencode/app/kopiur.yaml. One recipe per claim is the pattern
-# every backed-up app here runs.
-#
-# The claims are this app's OWN (opencode-coding-home/-workspace). Distinct
-# kopiur identity (username opencode-coding, hostname coding) so the coding
-# agent's history can never be restored into, or overwritten from, the admin
-# agent's snapshots.
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kopiur.home-operations.com/snapshotpolicy_v1alpha1.json
 apiVersion: kopiur.home-operations.com/v1alpha1
@@ -87,8 +68,6 @@ spec:
   policyRef:
     name: opencode-coding-home
   schedule:
-    # Offset from both the fleet's :00 movers and the admin agent's :30: at
-    # :15 the shared Kopia repository sees one mover at a time here.
     cron: "15 * * * *"
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kopiur.home-operations.com/snapshotpolicy_v1alpha1.json
@@ -134,5 +113,4 @@ spec:
   policyRef:
     name: opencode-coding-workspace
   schedule:
-    # The larger claim at :45, one minute clear of the admin workspace's :30.
     cron: "45 * * * *"

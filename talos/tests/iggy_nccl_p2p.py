@@ -6,14 +6,11 @@ import os
 import torch
 import torch.distributed as dist
 
-
 rank = int(os.environ["LOCAL_RANK"])
 torch.cuda.set_device(rank)
 dist.init_process_group("nccl", timeout=timedelta(seconds=90))
 
 try:
-    # 16 MiB per rank is large enough to exercise the data path while leaving
-    # room for the inference workload that shares these GPUs.
     values = torch.full((4 * 1024 * 1024,), rank + 1, device=f"cuda:{rank}")
     dist.all_reduce(values)
     if not torch.all(values == 3).item():

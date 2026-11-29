@@ -1,49 +1,9 @@
-# NOT in the Flux kustomization (same convention as the other manual/ Jobs): a
-# one-shot weight stager applied out-of-band with kubectl. A Job that ends
-# Failed inside the prune+wait llmkube-resources KS stalls that KS's health
-# check forever, so nothing one-shot lives in resources/.
-#
-# Stages keptn/gemma4-31b-heretic-ara-i8g (Gemma 4 31B-it heretic-ara at int8:
-# int8 trunk, int8 activations, bf16 drafter, bf16 vision tower) for the deleuze
-# radiance fleet entry `gemma4-heretic`.
-#
-# The digest is the LFS OID Hugging Face publishes for the object, so the digest
-# is the contract: 35,835,154,432 bytes = 33.37 GiB,
-# sha256 405dd2a8f71a16af578c7e8cb1645fa49573bd2f52554b7d94d2d0f75fa9243c.
-#
-#   kubectl apply -f manual/radiance-deleuze-stage-gemma-heretic.yaml
-#   kubectl -n llm logs job/radiance-deleuze-stage-gemma-heretic -f
-#
-# WHY THIS SHAPE - all measured on 2026-11-20 from pods on deleuze:
-#   * One anonymous connection to huggingface.co bursts ~7-9 MB/s and then
-#     settles at 2.1 MB/s. HF throttles PER CONNECTION by volume, not by host:
-#     six long-lived Range connections settled at 12.8-13.4 MB/s aggregate,
-#     which is 6 x that same ~2.2 MB/s, and 4.6 h for this container.
-#   * Short bursts on fresh connections stay fast: 6 connections that each read
-#     8 MiB measured 42-50 MB/s, repeatedly, while the throttled job was running.
-#   * The node's disk and pipe are not the limit.
-# So the file is cut into SEG-sized pieces and every piece is fetched on a NEW
-# connection, which keeps each connection inside its fast window. Workers only
-# exist to hold connections open briefly; a finished piece is recorded in one
-# sidecar, so a restarted pod resumes at piece granularity and re-downloads
-# nothing it already has.
-#
-# Everything is written into one preallocated .partial with os.pwrite at absolute
-# offsets - no seeking, no truncating, so N workers cannot corrupt each other -
-# and the final sha256 over the whole object is the acceptance test: a wrong or
-# missing byte anywhere fails the digest and the piece map is cleared.
-#
-# The repo is UNGATED (checked: gated=False), so no token is needed. Delete the
-# completed Job when the run is over: a Finished Job left in the kustomization
-# inventory makes llmkube-resources report "failed early due to stalled
-# resources" for every later sync.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: radiance-deleuze-stage-gemma-heretic
   namespace: llm
 spec:
-  # Generous: bounds the whole run including the final hash pass over 33 GiB.
   activeDeadlineSeconds: 21600
   backoffLimit: 3
   template:
@@ -52,7 +12,6 @@ spec:
       restartPolicy: OnFailure
       nodeSelector:
         kubernetes.io/hostname: deleuze
-      # deleuze is a dedicated-ML node: taint workload.cogito/dedicated=ml:NoSchedule.
       tolerations:
         - key: workload.cogito/dedicated
           operator: Equal
@@ -260,12 +219,6 @@ spec:
             requests:
               cpu: 500m
               memory: 1Gi
-            # The limit is dirty-page headroom, not a scheduling claim: page
-            # cache written through a hostpath volume is charged to this cgroup,
-            # and 8 streams landing on NVMe dirty pages faster than the 4 Gi
-            # default would let writeback throttling become the bottleneck.
-            # Requests stay small because deleuze is at 85% of its memory
-            # requests with the serving lane running.
             limits:
               cpu: "3"
               memory: 8Gi

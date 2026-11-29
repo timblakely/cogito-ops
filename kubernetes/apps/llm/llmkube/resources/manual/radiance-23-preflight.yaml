@@ -1,55 +1,3 @@
-# NOT in the Flux kustomization (same convention as radiance-21/22-preflight.yaml):
-# a one-shot pre-flight for the radiance 2.2.0 -> 2.3.0 engine bump AND for the
-# fifth fleet entry (models.inkling-2-mini), applied out-of-band with kubectl
-# while the lane keeps serving, BEFORE either is pushed.
-#
-# WHY IT CARRIES ITS OWN COPY OF THE FLEET BYTES. The 2.1/2.2 preflights mounted
-# the LIVE radiance-fleet-config, which worked because those bumps changed no
-# fleet byte. This change does, and applying the new fleet bytes to the live
-# ConfigMap in order to gate them would itself restart the lane: llmkube deletes
-# the pod ~1 s after a ConfigMap write (measured 2026-11-19, waitForIdle: false),
-# and the image still in the Deployment would be 2.2.0 - which has no
-# arch/inkling2, so the one entry it cannot serve would be the one warm-up loads
-# first. So this Job checks the bytes as they will be pushed, from a ConfigMap of
-# its own, and scripts/validate-llm-catalogue.py fails the repo if this copy
-# drifts from the ConfigMap the lane mounts. Regenerate with
-# plans/llm/artifacts/2026-11-26-radiance-23-inkling-deleuze/gen_preflight.py (or
-# `kustomize build resources/`); what matters is byte equality, asserted by both:
-#   sha256 8ace78e82f22398142e65bbad7f99c8b3b283cb7d078fef924f1cabccbaa57de
-#   25717 bytes, 5 entries:
-#   qwen3.8-flash-next,
-#   muse-glimmer,
-#   flux-3-klein,
-#   gemma4-heretic,
-#   inkling-2-mini
-#
-# WHAT `radiance --check` PROVES at 2.3.0 (core/main.cpp, that branch unchanged
-# from 2.2.0): the file parses, every key is one this build accepts - unknown
-# keys, and keys "this build does not act on yet", both exit 2 BEFORE the fleet
-# runs, which is exactly the crashloop class this gate exists for - and it prints
-# one line per entry. WHAT IT DOES NOT PROVE: it opens no container, resolves no
-# path and builds no placement plan, so a missing weight, a refused container
-# format, and the mm-max-patches/placement pairing rule all PASS --check and fail
-# at load instead. Hence the weight probe below, which requires the exact size
-# and the published sha256 on the real claim, and hence the standing rule that
-# the lane's startup report gates whatever is left.
-#
-# CPU-only on purpose: the lane holds both amd.com/gpu cards and --check plans
-# without loading them, so this never contends with the agent lane.
-#
-#   kubectl apply -f manual/radiance-23-preflight.yaml
-#   kubectl -n llm logs job/radiance-23-preflight -f
-#
-# Expect: `weight ok: inkling-2-mini-iq4r-v4.rad 15496360448 B sha256 1522e6d7...`,
-# then 5 `model <name> = /models/radiance/..., tp N` lines including
-# inkling-2-mini, exit 0. A refusal names the key or the weight; fix it in the
-# same task change, re-run this, then push. Delete the Job afterwards: a finished
-# or failed one-shot inside llmkube-resources holds that KS's health red forever
-# (this one is out-of-band, so only a forgotten Job can do that).
-#
-# Image under test (the same string the InferenceService pins):
-#   docker.io/stilldeadcode/radiance:2.3.0
-#   sha256:1e0fe6a2c310e483e9e66e8446ba274ee767f06044f6761ababd593d7517af12
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -443,8 +391,6 @@ metadata:
     app: radiance-23-preflight
 spec:
   backoffLimit: 0
-  # The weight probe reads 14.43 GiB; the check itself takes seconds. 2 h is
-  # generous by an order of magnitude and bounds a stuck node read.
   activeDeadlineSeconds: 7200
   ttlSecondsAfterFinished: 7200
   template:
@@ -466,10 +412,6 @@ spec:
         seccompProfile:
           type: Unconfined
       initContainers:
-      # Gate 1: the weight this change names is on radiance-deleuze, at the exact
-      # published size and digest. Run BEFORE the check, because "keys are fine"
-      # plus "model never loads" is the failure this whole ordering exists to
-      # avoid.
       - name: weight
         image: docker.io/library/python:3.12-slim
         command: ["python3", "-u", "-c"]
@@ -516,7 +458,6 @@ spec:
             cpu: "4"
             memory: 1Gi
       containers:
-      # Gate 2: the bytes above load under radiance 2.3.0 with every key accepted.
       - name: check
         image: docker.io/stilldeadcode/radiance:2.3.0@sha256:1e0fe6a2c310e483e9e66e8446ba274ee767f06044f6761ababd593d7517af12
         command:
@@ -526,10 +467,6 @@ spec:
         - /etc/radiance/radiance.yaml
         - --check
         env:
-        # server.api-key-env names this variable and the loader refuses a file
-        # whose key variable is unset, so it has to exist - and nothing here talks
-        # to anything, so a placeholder is enough and the lane's real bearer (the
-        # radiance-api-key Secret, from 1Password) never enters this pod.
         - name: RADIANCE_API_KEY
           value: preflight-placeholder-not-a-secret
         volumeMounts:
@@ -540,11 +477,6 @@ spec:
           mountPath: /etc/radiance
           readOnly: true
         resources:
-          # Requests are what scheduling pays for, and --check allocates nothing.
-          # The LIMIT mirrors the lane's 80Gi anyway: 2.x derives the fleet's
-          # pinned-host budget as 3/4 of the tightest memory cgroup the process
-          # sits in (docs/MULTIMODEL.md 6.5), so anyone who later runs a mode that
-          # does allocate gets the lane's answer here, not some other box's.
           requests:
             cpu: "1"
             memory: 4Gi

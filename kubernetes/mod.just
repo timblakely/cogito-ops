@@ -86,9 +86,6 @@ view-secret namespace secret:
 backup-cnpg namespace cluster:
     kubectl cnpg backup {{ cluster }} --method=plugin --plugin-name=barman-cloud.cloudnative-pg.io -n {{ namespace }}
 
-# The split/dark/normal mutation recipes are retired. They suspended Flux and
-# overwrote the old shared service, which is unsafe with direct UUID ownership.
-# Serving state now changes only through Git; this command is read-only.
 [doc('Show local LLM serving and GPU ownership status')]
 llm-mode:
     kubectl -n llm get kustomizations.kustomize.toolkit.fluxcd.io llmkube-resources \

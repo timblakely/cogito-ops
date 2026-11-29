@@ -8,13 +8,11 @@ from types import SimpleNamespace
 ROOT = Path("/model/maya-work/project-maya")
 LLAMA_COMMIT = "3cf03257f219afbe7334045ff7c6a06ac68c627d"
 
-
 def cmake_commands(conf, build):
     conf = [*conf, "-DSTRATA_PORTABLE=ON"]
     build = list(build)
     build[build.index("-j") + 1] = "4"
     return conf, build
-
 
 def main():
     sys.path.insert(0, str(ROOT))
@@ -29,7 +27,6 @@ def main():
         return original(conf, build, *args, **kwargs)
 
     maya.cmake_steps = bounded
-    # tools_step owns the upstream pip stamp. PIP_CONSTRAINT holds observed versions.
     llama = maya.tools_step(SimpleNamespace(yes=True, llama_dir=None))
     meta = maya.compile_engine(
         [86], [0, 1], "/usr/local/cuda/bin/nvcc", None, llama,
@@ -47,7 +44,6 @@ def main():
         "architectures": [86], "portable": True, "jobs": 4,
         "model_weights_included": False,
     }, indent=2) + "\n")
-
 
 if __name__ == "__main__":
     main()

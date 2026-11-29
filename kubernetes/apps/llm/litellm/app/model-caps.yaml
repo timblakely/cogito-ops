@@ -1,26 +1,4 @@
 ---
-# Reasoning-capability annotator for the LiteLLM catalogue.
-#
-# Why this exists: LiteLLM's /v1/models publishes only ids and token limits and
-# will not surface custom model_info to virtual-key holders (upstream issue
-# BerriAI/litellm#21855), while the backends disagree wildly about per-request
-# reasoning controls (llama.cpp accepts and IGNORES reasoning_effort and any
-# per-request budget; vLLM here is binary thinking with a working "none").
-# Capability consumers (the workstation agent's provider plugin) therefore get an
-# honest OpenRouter-schema document from this server instead. OpenAI metadata is
-# refreshed read-only from the subscription catalogue; local caps stay curated:
-#
-#   {"id": ..., "supported_parameters": [..., "reasoning"],
-#    "reasoning": {"supported_efforts": [...], "mandatory": bool}}
-#
-# The LiteLLMProxy CRD has no sidecar field, so this is a sibling Deployment
-# next to the proxy rather than an actual sidecar container.
-#
-# Local-model entries are derived from live probes of each backing runtime (see
-# the notes beside each entry; reproducers in the plans/llm probe artifacts).
-# OpenAI tiers come from the live Codex catalogue, with a sanitized GitOps
-# snapshot as the cold-start fallback. Verified Off overrides stay separate from
-# the product picker (which omits Off). Unknown local capabilities stay unknown.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -81,79 +59,6 @@ data:
         "mandatory": false
       }
     }
-  # Probe evidence for the remaining values (Oct 2026, fixed prompt/temperature,
-  # reasoning_content length compared per variant). Retired 2026-11-20 with the
-  # Iggy lanes (records kept in git history): Muse-Glimmer-30B (llama.cpp
-  # server-cuda, always-on thinking, no named ladder) and Maya-M (Nov 16, pinned
-  # Maya 1.1.64: Off/Low/High/Max canonical choices, medium/xhigh aliases; probe
-  # passed Off chat, High reasoning/SSE, streamed tool calls, a tool-result round
-  # trip and image ingestion (+393 prompt tokens)).
-  #
-  # flashnext-deleuze (Radiance 1.10.0 on Deleuze, Oct 21 2026): /server_info
-  # advertises none/minimal/low/medium/xhigh. Live /apply-template probes verify
-  # none and minimal close the thinking block; low adds the brief-thinking
-  # instruction, medium leaves it open without an effort instruction, and xhigh
-  # adds the careful-thinking instruction. Omitting effort renders exactly the
-  # xhigh prompt. These are template controls, not measured token-budget tiers.
-  #
-  # NOTHING above this line is a comment: the block is one JSON scalar, so a "#"
-  # here would land inside caps.json, and model-caps answers 503 on every route
-  # until it parses. That is exactly how 2026-11-20 took the capability service
-  # down for one minute - a `#` between two model keys. Evidence for the entries
-  # above belongs in this comment block, below the JSON, where it is inert.
-  #
-  # heretic-deleuze (Gemma 4 31B heretic-ara i8g, same radiance 2.2.0 fleet, read
-  # live 2026-11-20): reasoning true with reasoning_efforts null, so the ladder is
-  # empty and thinking is mandatory. A one-word answer put 35 of 37 completion
-  # tokens into reasoning_content - same omission rule as glimmer-deleuze below it.
-  #
-  # glimmer-deleuze (Muse Glimmer 30B IQ8R + DFlash, radiance 2.2.0 fleet entry on
-  # Deleuze, read live 2026-11-19): the engine itself publishes `reasoning: true`
-  # with `reasoning_efforts: null` for that entry on both /v1/models and
-  # /admin/fleet, and `image: false` (the fleet pins mm-max-patches: 0 after the
-  # gfx1201 ViT segfault). null means no named level exists, so the ladder is empty
-  # and thinking is mandatory - omit reasoning fields, same honest wire as the
-  # other always-on reasoners. Do NOT give it a reasoning_override from any client:
-  # there is
-  # no level to select, and a request that names one is the kind of thing a
-  # template then ignores silently.
-  #
-  # google/gemma-4-12b-it: same shape - none -> 0 chars, xhigh ~ omitted. ->
-  # ["none"].
-  #
-  # Inkling 2 Mini (radiance 2.3.0): upstream chat_template.jinja maps none=0,
-  # minimal=0.1, low=0.2, medium=0.7, high=0.9 (default), xhigh/max=0.99.
-  # Both consumer keys returned the matching conditioning value for every level;
-  # see plans/llm/artifacts/2026-11-27-inkling-effort/probe-results.json.
-  # These self-reports corroborate rendering, not a runtime-code trace. `none`
-  # still produced reasoning_content: minimum conditioning is not a guaranteed
-  # off switch, so mandatory stays true. No effort is pinned in the proxy.
-  #
-  # A brand-new alias also needs the model-caps pod restarted AFTER the proxy is
-  # serving it (see the caps publisher's held snapshot): it merges this file into a
-  # cached copy of /v1/models and stays short one model if it restarted first.
-  #
-  # ChatGPT subscription aliases (Oct 26 2026, POST to the Codex /responses backend
-  # with the subscription token, which is authoritative because LiteLLM gates
-  # reasoning_effort against its own built-in map): a bogus effort returns the
-  # generic list `none, minimal, low, medium, high, xhigh, max`, and the per-model
-  # rejections below are what actually holds. `ultra` appears in /models metadata
-  # as a multi-agent mode and is never a wire effort. gpt-6-astra, gpt-6.1-sol ->
-  # `none` 400s ("not supported with the ... model. Supported values are: low,
-  # medium, high, xhigh, max") and `minimal` 400s, so thinking is mandatory and the
-  # ladder starts at low. gpt-6-luna, gpt-6.1-terra -> `none` 200s with 0 reasoning
-  # tokens and `minimal` 400s, so the off switch is real and the ladder starts at
-  # none. `max` measured 24 reasoning tokens on a one-word prompt vs 0 at low.
-  #
-  # Nov 15 subscription-key Responses probes (message-array input, streaming): max
-  # completed on all eight public models. none completed with 0 reasoning tokens on
-  # Luna/Terra, gpt-6-sol, and all three gpt-5.6 models; Astra and gpt-6.1-sol
-  # explicitly rejected none. This verifies wire acceptance/off, not graded
-  # reasoning behavior on the trivial one-word probe.
-  #
-  # Retired 2026-11-20: Qwen/Qwen3.8-27B-INT8-W8A16 (and the muse-glimmer-30b /
-  # maya-m backends) left the catalogue with the Iggy lanes, so their caps entries
-  # are gone too (Qwen had never been probed: unknown stayed unknown).
   server.py: |
     #!/usr/bin/env python3
     """Serve the LiteLLM model catalogue annotated with reasoning caps.
@@ -404,14 +309,10 @@ spec:
       labels:
         app.kubernetes.io/name: model-caps
       annotations:
-        # subPath mounts do not hot-reload; restart the pod when caps/server change.
-        # (The *_reloader.stakater.com/auto form only tracks env-referenced
-        # ConfigMaps; volume-mounted ones need the name form.)
         configmap.reloader.stakater.com/name: "model-caps,model-caps-openai-snapshot"
     spec:
       securityContext:
         runAsNonRoot: true
-        # Match the existing token owner, including if it is tightened to 0600.
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
@@ -430,9 +331,6 @@ spec:
               value: "900"
             - name: PORT
               value: "8090"
-            # PROXY_MASTER_KEY only (not envFrom on litellm-secrets): this pod
-            # reads the admin-scoped model list server-side and publishes
-            # id+caps; the provider keys in the same Secret stay out of it.
             - name: PROXY_MASTER_KEY
               valueFrom:
                 secretKeyRef:
@@ -510,10 +408,6 @@ spec:
       port: 8090
       targetPort: http
 ---
-# The caps document is capability metadata only (ids + effort vocabulary), no
-# credentials and no per-key scoping, so it rides the same internal hostname as
-# the proxy on a distinct path. More-specific prefix match wins over the proxy
-# route's "/" for /caps/v1 traffic.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

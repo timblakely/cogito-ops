@@ -5,10 +5,7 @@ metadata:
   name: flux-ops
   namespace: llm
 spec:
-  # Flux MCP v0.63.1, multiarch index verified against GHCR.
   image: ghcr.io/controlplaneio-fluxcd/flux-operator-mcp@sha256:556f9fbef8c10c6ded833463dc830708e82043cfe819296ade4fef32f87f8dd2
-  # Flux's strict stdio session cannot multiplex independent OpenCode clients.
-  # Native HTTP is protected by NetworkPolicy AND the tunnel admission policy.
   args: [serve, --transport=http, --port=8080, --read-only=false, --mask-secrets=true]
   transport: streamable-http
   proxyMode: streamable-http

@@ -1,13 +1,4 @@
 ---
-# Application state (sessions, SQLite db, provider packages, plugin cache) and
-# the working area the coding agent edits. Deliberately SEPARATE claims from
-# the admin agent's opencode-home/opencode-workspace in llm: the coding agent
-# must never mount the admin home (browser/session credentials, kubeconfig,
-# vault-cached state live there) and vice versa. Both are RBD like the admin
-# pair: the pod is pinned to kristeva anyway, and RBD survives a host rebuild.
-#
-# Sizes start at the admin agent's proven values; nothing here is re-derivable
-# from an image, so the claims are what the kopiur policies back up.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

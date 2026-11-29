@@ -29,7 +29,6 @@ SUBST = [
     (r"\$__range\b", "6h"),
 ]
 
-
 def emulate(expr, var_defaults):
     for pat, rep in SUBST:
         expr = re.sub(pat, rep, expr)
@@ -37,7 +36,6 @@ def emulate(expr, var_defaults):
         expr = re.sub(r"\$\{%s(?::[^}]*)?\}" % re.escape(name), default, expr)
         expr = re.sub(r"\$%s\b" % re.escape(name), default, expr)
     return expr
-
 
 def api(base, path, **params):
     url = base + path + "?" + urllib.parse.urlencode(params)
@@ -47,8 +45,6 @@ def api(base, path, **params):
             with urllib.request.urlopen(url, timeout=45) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
-            # Prometheus answers 4xx with a JSON body naming the real cause;
-            # without surfacing it a parse error looks like a transport failure.
             try:
                 return json.loads(e.read().decode())
             except Exception:  # noqa: BLE001
@@ -57,7 +53,6 @@ def api(base, path, **params):
             last = e
             time.sleep(2)
     raise last
-
 
 def collect_targets(dash):
     out = []
@@ -73,13 +68,11 @@ def collect_targets(dash):
     walk(dash.get("panels", []))
     return out
 
-
 def iter_panels(dash):
     for p in dash.get("panels", []):
         yield p
         for sub in p.get("panels", []) or []:
             yield sub
-
 
 def check_structure(dash):
     """Structural failures that parse fine in Prometheus but break Grafana.
@@ -92,13 +85,10 @@ def check_structure(dash):
         refids = [t.get("refId") for t in targets]
         dupes = {r for r in refids if refids.count(r) > 1}
         if dupes:
-            # Grafana keys results per panel by refId; duplicates collide and
-            # the whole panel renders "No data" despite valid expressions.
             problems.append((p.get("title", "?"),
                              f"duplicate refId(s) {sorted(dupes)} across "
                              f"{len(targets)} targets"))
     return problems
-
 
 def self_test(base, dash):
     """The gate must be able to fail. Assert known-bad things are caught."""
@@ -113,13 +103,10 @@ def self_test(base, dash):
         ok = False
         print("SELF-TEST FAIL: committed dashboard has duplicate refIds")
 
-    # A broken expr must FAIL against the live endpoint...
     q = api(base, "/api/v1/query", query="qwen:nonexistent_metric_total{")
     if q.get("status") == "success":
         ok = False
         print("SELF-TEST FAIL: broken expr did not fail")
-    # ...and a known-real one must return series (proves the endpoint is up,
-    # so an all-green run above is trustworthy).
     q = api(base, "/api/v1/query", query="llamacpp:prompt_tokens_total")
     if q.get("status") != "success" or not q.get("data", {}).get("result"):
         ok = False
@@ -127,7 +114,6 @@ def self_test(base, dash):
 
     print("SELF-TEST:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
-
 
 def main():
     if len(sys.argv) < 3:
@@ -147,8 +133,6 @@ def main():
             if v.get("type") == "query":
                 var_defaults[v["name"]] = v.get("allValue") or ".*"
         print(f"== {file}  ({dash.get('title')})")
-        # Structural gate first: defects that parse fine in Prometheus but
-        # make Grafana render "No data" anyway (duplicate refIds in a panel).
         for title, problem in check_structure(dash):
             failures += 1
             print(f"   STRUCT-FAIL  {title}: {problem}")
@@ -175,7 +159,6 @@ def main():
             print(f"   {flag} instant={ni:2d} range={nr:2d}  {panel}")
     print("FAILURES:", failures)
     return 1 if failures else 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

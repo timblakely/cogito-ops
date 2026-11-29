@@ -1,5 +1,4 @@
 ---
-# Radiance FP8 checkpoint already staged on Iggy's hot model cache.
 apiVersion: inference.llmkube.dev/v1alpha1
 kind: Model
 metadata:
@@ -17,12 +16,6 @@ spec:
       resourceName: amd.com/gpu
       count: 2
 ---
-# Muse files are staged together on Iggy's retained NVMe claim (see
-# muse-iggy-storage.yaml: cold NFS tier -> node NVMe, sha256-gated).
-# Request the physical GPU through the device plugin, without a UUID override.
-# The artifact is the abliterated family: refusal behavior removed upstream of
-# quantization, so this is a different model than the one that used to occupy
-# this name on Kristeva.
 apiVersion: inference.llmkube.dev/v1alpha1
 kind: Model
 metadata:

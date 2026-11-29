@@ -30,16 +30,12 @@ spec:
           app:
             image:
               repository: ghcr.io/project-zot/zot
-              # Pinned to the multi-arch index digest of v2.1.23.
               tag: v2.1.23@sha256:9d3de83ac2099e6f4843045b4c9b65b7e8baf40f92d28f54906dee9d4d390fd7
             args:
               - serve
               - /zot/config/config.json
             env:
               TZ: "${TZ}"
-            # /v2/ answers 401 once htpasswd auth is on, and kubelet only counts
-            # 2xx-3xx as success, so an HTTP probe would declare a healthy registry
-            # unhealthy. The port opening is the signal that is actually meaningful.
             probes:
               liveness:
                 enabled: true
@@ -72,11 +68,8 @@ spec:
               limits:
                 memory: 4Gi
     defaultPodOptions:
-      # Keep ordinary infrastructure off the dedicated GPU nodes. Data is on
-      # replicated Ceph RBD, not node-local storage.
       nodeSelector:
         kubernetes.io/hostname: kristeva
-      # Root owns the blob store; all Linux capabilities remain dropped.
       securityContext:
         runAsNonRoot: false
         runAsUser: 0

@@ -1,12 +1,4 @@
 ---
-# Cache-prime Job (Phor's pattern, cache-prime-retrieval conventions): stage
-# the EmbeddingGemma 2 text GGUF into the NFS archive for the A/B side-by-side
-# against bge-m3 on the A380. Text-only Q8_0 (271M params, ~310MB); the mmproj
-# vision/audio files are deliberately NOT staged - llama.cpp serves text
-# embeddings only, and the A/B is a text-retrieval comparison.
-#
-# When changing this Job, change metadata.name too: Job pod templates are
-# immutable, and Flux prunes the old Job after applying the new one.
 apiVersion: batch/v1
 kind: Job
 metadata:

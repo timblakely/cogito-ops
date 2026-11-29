@@ -18,13 +18,6 @@ spec:
         key: volsync-template
         property: KOPIA_PASSWORD
 ---
-# Own archive repository on the NAS (nuglab-storage:/volume1/nuglab/RegistryArchive)
-# instead of the shared VolsyncKopia repo: kopiur/ceph is for app backups, and a
-# bulk image archive mirrored ~6k snapshot Catalog CRs into the shared repo's
-# discovery. Snapshot the entire Ceph volume: tag enumeration misses
-# digest-only images and metadata. The subdir was created server-side
-# (NFS does not mkdir client-side); kopiur bootstraps the kopia repo inside it
-# (repository create is idempotent - it adopts if it already exists).
 apiVersion: kopiur.home-operations.com/v1alpha1
 kind: Repository
 metadata:
@@ -82,7 +75,6 @@ spec:
   mover:
     cache:
       mode: Ephemeral
-    # Zot's metadata is root-owned; read the snapshot as the same UID.
     podSecurityContext:
       runAsUser: 0
       runAsGroup: 0

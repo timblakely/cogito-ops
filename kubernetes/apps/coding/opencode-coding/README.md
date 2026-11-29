@@ -114,3 +114,22 @@ opencode-image CI job's unittest discovery). Render gate:
 `scripts/flate.sh test` plus `scripts/flate.sh build ks opencode-coding -n coding`
 (known substitution vars render; strict substitutions pin `${CLUSTER_CIDR}` /
 `${LAN_CIDR}` usage).
+
+## `kubernetes/apps/coding/opencode-coding/kustomization.yaml`
+
+Both claims hold state that cannot be re-derived: the coding agent's HOME
+(model config, session history, the Paseo tool-bridge plugin) and the
+workspace its sessions edit. Multi-claim variant, so no phantom
+${APP}-named claim is generated alongside the two real ones. Same backup
+backend as the admin agent, but a distinct kopiur identity (see app/kopiur.yaml).
+
+Cross-namespace ordering. The admin agent reads litellm-key-opencode as an
+in-namespace Secret; the coding agent instead pulls its own keys from the
+1Password copy the litellm Kustomization's PushSecrets file, because
+Secrets cannot be shared across namespaces and the coding boundary must
+not gain any access to llm-namespace objects. That vault hop only resolves
+once the LiteLLMVirtualKeys have been issued AND their PushSecrets synced,
+which is exactly what the litellm Kustomization gates with wait: true.
+Without this dependsOn, a first deploy starts the coding pod against
+Secrets that cannot exist yet.
+

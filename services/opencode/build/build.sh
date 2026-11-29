@@ -1,6 +1,5 @@
 #!/bin/sh
 set -eu
-# Called only inside the bounded BuildKit Job, not as a workstation image build.
 context=/scratch/context
 mkdir -p "$context" /scratch/buildkit
 for file in Dockerfile packages.txt materialize-bridge.mjs smoke.sh op-headless \
@@ -8,8 +7,6 @@ for file in Dockerfile packages.txt materialize-bridge.mjs smoke.sh op-headless 
     test_genui_compat.mjs test_genui_bootstrap.py; do
     cp "/scripts/$file" "$context/$file"
 done
-# A privileged OCI worker otherwise creates host-root /buildkit cgroups and
-# moves its daemon to /init, bypassing the Pod's CPU/memory limits on Talos.
 container_cgroup=
 while IFS=: read -r hierarchy controllers location; do
     if [ "$hierarchy" = 0 ]; then container_cgroup=$location; fi
@@ -21,8 +18,6 @@ esac
 read -r quota period < "/sys/fs/cgroup$pod_cgroup/cpu.max"
 read -r memory < "/sys/fs/cgroup$pod_cgroup/memory.max"
 [ "$quota" != max ] && [ "$memory" != max ]
-# Set this at daemon level: putting the Pod UID in a frontend cgroup-parent
-# option changes RUN cache keys and defeats cache reuse after Pod replacement.
 while IFS= read -r line; do
     printf '%s\n' "$line"
     if [ "$line" = '[worker.oci]' ]; then

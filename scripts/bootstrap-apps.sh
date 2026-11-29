@@ -6,24 +6,20 @@ source "$(dirname "${0}")/lib/common.sh"
 export LOG_LEVEL="debug"
 export ROOT_DIR="$(git rev-parse --show-toplevel)"
 
-# Talos requires the nodes to be 'Ready=False' before applying resources
 function wait_for_nodes() {
     log debug "Waiting for nodes to be available"
 
-    # Skip waiting if all nodes are 'Ready=True'
     if kubectl wait nodes --for=condition=Ready=True --all --timeout=10s &>/dev/null; then
         log info "Nodes are available and ready, skipping wait for nodes"
         return
     fi
 
-    # Wait for all nodes to be 'Ready=False'
     until kubectl wait nodes --for=condition=Ready=False --all --timeout=10s &>/dev/null; do
         log info "Nodes are not available, waiting for nodes to be available. Retrying in 10 seconds..."
         sleep 10
     done
 }
 
-# Namespaces to be applied before the SOPS secrets are installed
 function apply_namespaces() {
     log debug "Applying namespaces"
 
@@ -36,13 +32,11 @@ function apply_namespaces() {
     for app in "${apps_dir}"/*/; do
         namespace=$(basename "${app}")
 
-        # Check if the namespace resources are up-to-date
         if kubectl get namespace "${namespace}" &>/dev/null; then
             log info "Namespace resource is up-to-date" "resource=${namespace}"
             continue
         fi
 
-        # Apply the namespace resources
         if kubectl create namespace "${namespace}" --dry-run=client --output=yaml \
             | kubectl apply --server-side --filename - &>/dev/null;
         then
@@ -53,7 +47,6 @@ function apply_namespaces() {
     done
 }
 
-# SOPS secrets to be applied before the helmfile charts are installed
 function apply_sops_secrets() {
     log debug "Applying secrets"
 
@@ -69,13 +62,11 @@ function apply_sops_secrets() {
             continue
         fi
 
-        # Check if the secret resources are up-to-date
         if sops exec-file "${secret}" "kubectl --namespace flux-system diff --filename {}" &>/dev/null; then
             log info "Secret resource is up-to-date" "resource=$(basename "${secret}" ".sops.yaml")"
             continue
         fi
 
-        # Apply secret resources
         if sops exec-file "${secret}" "kubectl --namespace flux-system apply --server-side --filename {}" &>/dev/null; then
             log info "Secret resource applied successfully" "resource=$(basename "${secret}" ".sops.yaml")"
         else
@@ -84,7 +75,6 @@ function apply_sops_secrets() {
     done
 }
 
-# CRDs to be applied before the helmfile charts are installed
 function apply_crds() {
     log debug "Applying CRDs"
 
@@ -110,7 +100,6 @@ function apply_crds() {
     log info "CRDs applied successfully"
 }
 
-# Sync Helm releases
 function sync_helm_releases() {
     log debug "Syncing Helm releases"
 
@@ -131,7 +120,6 @@ function main() {
     check_env KUBECONFIG TALOSCONFIG
     check_cli helmfile kubectl kustomize sops talhelper yq
 
-    # Apply resources and Helm releases
     wait_for_nodes
     apply_namespaces
     apply_sops_secrets

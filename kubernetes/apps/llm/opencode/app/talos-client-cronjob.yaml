@@ -1,22 +1,4 @@
 ---
-# Unattended Talos admin-client renewal (admin track, CronJob-first).
-#
-# CA source is declarative standard ESO, no CLI/REST vault calls: the
-# documented BASE64 fields MACHINE_CA_CRT and MACHINE_CA_KEY of vault
-# kubernetes item talos (same fields talos/mod.just gen-config consumes)
-# are projected verbatim by the existing ClusterSecretStore `onepassword`
-# into Secret opencode-talos-signing-ca keys ca.crt.b64 / ca.key.b64. That
-# Secret is mounted ONLY into the signer job — never the admin main
-# container. The runner base64-decodes to 0600 scratch, mints a ~7d admin
-# client with talos/mod.just's proven talosctl gen key/csr/crt commands
-# (whose default subject carries the required os:admin role — verified:
-# subject=O=os:admin), emits the minimal talosconfig JSON (context +
-# contexts.<context> with bare-IP endpoints/nodes and base64 ca/crt/key,
-# validated against talosctl v1.14.4 `config info`), and server-side
-# applies it to Secret opencode-talos-admin key `config`, which the
-# coordinator mounts at ~/.talos. Initial population after deployment:
-#   kubectl -n llm create job talos-client-init --from=cronjob/talos-client
-# (coordinator one-liner; CronJob-first, no standing Job object).
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -46,11 +28,6 @@ metadata:
   namespace: llm
 automountServiceAccountToken: true
 ---
-# Output writer: one named Secret. SSA named-object apply needs get+patch
-# (existing object) and create (a missing named object is authorized as
-# Verb create with Name set — semantics documented for the same pattern in
-# ../../toolhive/flux-ops/rbac.yaml). resourceNames constrains every check
-# to exactly opencode-talos-admin; no list/watch, no other Secret.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -76,8 +53,6 @@ subjects:
     name: opencode-talos-signer
     namespace: llm
 ---
-# The runner lists node InternalIPs to build DNS-free endpoints/nodes.
-# Read-only, cluster-scoped by necessity; nothing else.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -100,8 +75,6 @@ subjects:
     name: opencode-talos-signer
     namespace: llm
 ---
-# Daily renewal of a 168h cert: the Secret is rewritten long before
-# expiry, so one missed run still leaves >6 days of validity.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -135,10 +108,6 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: signer
-              # Verified admin-track image (build + registry readback +
-              # fresh-pull uid1000/RO-root smoke passed); ships talosctl
-              # v1.14.4 pinned in services/opencode/Dockerfile alongside
-              # bash, python3, openssl, kubectl.
               image: registry.timblakely.com/timblakely/opencode-cogito:homeops-bf2073f4772092a3@sha256:0903c069d2331c72828ed6491005f102b6630fe48615a54c7a192479898ff7d0
               command: ["/bin/bash", "/script/talos-client-sign.sh"]
               env:
@@ -157,9 +126,6 @@ spec:
                 - name: TALOS_CERT_HOURS
                   value: "168"
               volumeMounts:
-                # ESO-projected signing CA, signer-only. Optional so the
-                # CronJob can land before the ExternalSecret syncs; the
-                # runner then fails fast with a clean evidence line.
                 - name: signing-ca
                   mountPath: /etc/talos-ca
                   readOnly: true

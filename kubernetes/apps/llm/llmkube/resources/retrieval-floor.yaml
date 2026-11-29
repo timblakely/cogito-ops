@@ -1,9 +1,4 @@
 ---
-# The retrieval floor (Idle Bench S4 / plan.md Track B): embedder + reranker
-# on kristeva's Arc A380 - ALWAYS-ON silicon, never the preemptible node, so
-# RAG does not silently break when a game streams. Served by llama.cpp's
-# official SYCL image through the generic i915 plugin (sharedDevNum lets both
-# share the one card; each model is ~600MB on a 6GB card).
 apiVersion: inference.llmkube.dev/v1alpha1
 kind: Model
 metadata:
@@ -31,8 +26,6 @@ spec:
   replicas: 1
   nodeSelector:
     kubernetes.io/hostname: kristeva
-  # bge-m3 is an encoder: CLS pooling, and batch/ubatch sized to the full
-  # context so a max-length document embeds in one physical batch.
   contextSize: 8192
   batchSize: 8192
   uBatchSize: 8192
@@ -84,8 +77,6 @@ spec:
   contextSize: 8192
   batchSize: 8192
   uBatchSize: 8192
-  # --rerank puts llama-server in reranking mode (Jina-style /rerank + native
-  # /v1/rerank), with rank pooling implied.
   extraArgs:
     - --rerank
   resources:

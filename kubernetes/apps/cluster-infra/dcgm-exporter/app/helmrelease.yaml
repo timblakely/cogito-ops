@@ -22,7 +22,6 @@ spec:
     runtimeClassName: nvidia
     nodeSelector:
       feature.node.kubernetes.io/pci-0300_10de.present: "true"
-    # Explicit inference hosts; preserve Amnesia's existing gaming setup.
     affinity:
       nodeAffinity:
         requiredDuringSchedulingIgnoredDuringExecution:
@@ -44,7 +43,6 @@ spec:
     serviceMonitor:
       enabled: true
       interval: 30s
-    # Per-card telemetry is sufficient without hostPID and Pod attribution RBAC.
     kubernetes:
       enablePodLabels: false
       enablePodUID: false

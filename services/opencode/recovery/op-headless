@@ -1,29 +1,4 @@
 #!/bin/sh
-# Headless 1Password CLI wrapper shared by the cluster container and the
-# laptop (AGENTS.md service-account contract, recovery track).
-#
-# Exactly one existing service-account source may supply the token; the first
-# non-empty one wins, in this order:
-#   1. OP_SERVICE_ACCOUNT_TOKEN                      exported environment
-#   2. OP_SERVICE_ACCOUNT_TOKEN_FILE                 explicit file path
-#   3. OP_HEADLESS_TOKEN_FILE, defaulting to
-#      /var/run/secrets/opencode-1password/token     projected secret file
-#   4. laptop Secret Service keyring via
-#      secret-tool lookup service=1password-service-account account=codex
-#      (host attribute intentionally omitted per AGENTS.md; requires
-#      DBUS_SESSION_BUS_ADDRESS, so container sessions never hit it)
-#
-# op binary resolution, first existing: OP_HEADLESS_OP_BIN,
-# /usr/local/bin/op (image pin), /usr/bin/op (laptop layout), then PATH `op`.
-#
-# Hard rules: the token travels only in the child process environment (never
-# argv, never printed); biometric/desktop unlock is disabled; `op signin` is
-# refused. If no source supplies a token the helper fails closed with exit 3
-# and the exact remediation - it never falls back to interactive, desktop,
-# or personal-account authentication.
-#
-# Exit codes: 2 usage error, 3 required source missing (fail closed),
-# otherwise the op CLI's own status.
 set -eu
 
 prog=${0##*/}
@@ -41,7 +16,6 @@ esac
 
 token=${OP_SERVICE_ACCOUNT_TOKEN:-}
 
-# A token file must look like one opaque token, not a directory dump.
 read_token_file() { # path
     path=$1
     [ -f "$path" ] && [ -r "$path" ] || return 1
@@ -65,8 +39,6 @@ if [ -z "$token" ]; then
     fi
 fi
 
-# Laptop path only: a Secret Service session bus plus the pinned keyring
-# entry. The lookup writes the secret to stdout; capture, never echo.
 if [ -z "$token" ] && command -v secret-tool >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     if keyring=$(secret-tool lookup service 1password-service-account account codex 2>/dev/null | tr -d '\r\n') && [ -n "$keyring" ]; then
         token=$keyring
@@ -114,10 +86,6 @@ else
     die 'op CLI not found: install the pinned 1Password CLI (image: /usr/local/bin/op; laptop: the official op v2 package) and re-run'
 fi
 
-# Token reaches op only through the child environment; OP_BIOMETRIC_UNLOCK_ENABLED
-# keeps desktop prompts impossible even if op behaves unexpectedly.
-# Use shell builtins: passing the token through `env NAME=value` would briefly
-# expose it in that process's argv before exec.
 OP_SERVICE_ACCOUNT_TOKEN=$token
 OP_BIOMETRIC_UNLOCK_ENABLED=false
 export OP_SERVICE_ACCOUNT_TOKEN OP_BIOMETRIC_UNLOCK_ENABLED

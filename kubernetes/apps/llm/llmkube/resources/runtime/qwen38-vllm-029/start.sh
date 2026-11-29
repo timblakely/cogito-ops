@@ -4,8 +4,6 @@ set -euo pipefail
 artifact_id="$${FA2_ARTIFACT_ID:?FA2_ARTIFACT_ID is required}"
 artifact_manifest="/opt/club3090/fa2-artifacts/$${artifact_id}/manifest.json"
 
-# Flux creates the artifact-export Job and this workload in one apply. Wait for
-# the digest-pinned exporter to finish rather than racing it into CrashLoopBackOff.
 for _ in $(seq 1 450); do
   test -f "$${artifact_manifest}" && break
   sleep 2
@@ -15,8 +13,6 @@ test -f "$${artifact_manifest}" || {
   exit 1
 }
 
-# These anchor-checked overlays are the exact club-3090 v0.29.0 profile set.
-# Every script is idempotent and refuses startup if the vLLM source has drifted.
 python3 /runtime/patch_mamba_drop_eagle_block.py
 python3 /runtime/patch_gdn_mtp_async_spec_order.py
 python3 /runtime/patch_dflash_dense_kv.py
@@ -25,9 +21,6 @@ mkdir -p /etc/club3090
 python3 /runtime/install_artifact.py --tp 2
 source /etc/club3090/fa2-runtime.env
 
-# Iggy's cards have no NVLink. Enable NCCL PCIe peer transfers only when the
-# driver reports every off-diagonal read path as OK; custom all-reduce stays
-# disabled, matching the validated profile.
 if nvidia-smi topo -p2p r 2>/dev/null | awk '
   $1 ~ /^GPU[0-9]+$/ {
     has_x = 0

@@ -1,19 +1,4 @@
 ---
-# Scratch claim for staging the AWQ INT4 Qwen checkpoint onto Kristeva's NVMe.
-#
-# This is NOT a serving volume. The serving pod mounts the shared
-# `llm-model-archive` NFS claim directly (the vision-cpu pattern), so nothing
-# needs a per-node hot copy at steady state. This claim exists only so the
-# one-shot download below has somewhere to land, which keeps ~21 GB of HF
-# traffic off Kristeva's root disk (/var, 463 GiB, already 133 GiB used, the
-# Talos container store). Deleting this file also deletes the copy - that is
-# intentional; the authoritative copy is the NFS archive, which is Retain.
-#
-# Declared BEFORE the Job in this file and listed BEFORE it in the
-# Kustomization on purpose: openebs hostpath uses WaitForFirstConsumer, so an
-# unconsumed claim stays Unbound until a pod asks for it. Binding is therefore
-# driven by the pod's own nodeSelector, and a claim that binds early could be
-# pinned to a node other than the one the Job runs on.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -25,42 +10,8 @@ spec:
   storageClassName: openebs-hostpath
   resources:
     requests:
-      # 30 GiB of content plus headroom for huggingface_hub's bookkeeping and
-      # the temporary .partial files the copy step makes.
       storage: 40Gi
 ---
-# One-shot staging of cyankiwi/Qwen3.8-27B-AWQ-INT4 into the cold archive.
-#
-# WHY IT IS ONE-SHOT AND THEN INERT
-#
-# The serving pod reads the archive directly, so the archive being correct is
-# the only correctness requirement; nothing re-reads this Job's output.
-# `force: Enabled` means Flux DELETES and RECREATES this Job whenever the
-# rendered object changes. Because every sha is already in the archive and the
-# script short-circuits when verification passes, a recreate costs the pod
-# scheduling and nothing else - no 21 GB re-copy. Comments alone do not change
-# the rendered object, so editing commentary will not even trigger that.
-#
-# GPU-SHARING HAZARD (the reason the fast path is written the way it is)
-#
-# This Job must never hold GPU-adjacent memory while the lane is loading
-# weights. Kristeva has 128 GiB of host RAM; the archive copy is page-cache
-# heavy, and Talos's userspace OOM controller kills BestEffort cgroups first -
-# which is what an inference pod without CPU/memory requests would be. The
-# pod below therefore requests CPU and memory so it is not BestEffort, and the
-# fast path exits before touching the page cache at all when the bytes are
-# already verified in place. Observed cost of getting this wrong on the
-# sibling cache-prime Job: a re-run competed with a 28 GB weight load on the
-# same storage and was killed mid-copy, leaving the Kustomization red while
-# both tiers were actually byte-correct.
-#
-# PINNING
-#
-# Revision 6e134bae811fb5adac50ee042ae5f029ac6779aa (2026-09-11, HEAD of main
-# at staging time). Every LFS blob is pinned by the sha256 HF reports; the
-# non-LFS files by hashes computed independently from the same revision. A
-# drift here is a supply-chain event, not a version bump: recompute all of
-# them deliberately and say so in the commit message.
 apiVersion: batch/v1
 kind: Job
 metadata:

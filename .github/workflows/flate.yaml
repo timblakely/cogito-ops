@@ -109,7 +109,6 @@ jobs:
           message-id: "${{ github.event.pull_request.number }}/kubernetes/${{ matrix.resources }}"
           message: ${{ steps.diff.outputs.comment }}
 
-  # Summary gate aggregating the selected checks; rulesets should require it.
   flate-status:
     name: Flate Success
     needs: ["pre-job", "test", "diff"]

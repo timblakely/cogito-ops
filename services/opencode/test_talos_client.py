@@ -19,10 +19,8 @@ APP = ROOT / "kubernetes/apps/llm/opencode/app"
 CRONJOB = APP / "talos-client-cronjob.yaml"
 SCRIPT = APP / "talos-client-sign.sh"
 
-
 def documents(path):
     return [d for d in yaml.safe_load_all(path.read_text()) if d]
-
 
 class TalosClientContractTests(unittest.TestCase):
     @classmethod
@@ -95,7 +93,6 @@ class TalosClientContractTests(unittest.TestCase):
         self.assertNotIn("dump(", self.script)  # no hand-rolled YAML emitter
         self.assertNotIn("users", self.script)
         self.assertNotIn("apiVersion: v1\\ncontext", self.script)
-        # emitted schema keys are exactly the documented ones
         for key in ('"context"', '"contexts"', '"endpoints"', '"nodes"',
                     '"ca"', '"crt"', '"key"'):
             self.assertIn(key, self.script)
@@ -140,7 +137,6 @@ class TalosClientContractTests(unittest.TestCase):
         self.assertIn("./talos-client-cronjob.yaml", kustom["resources"])
         gens = {g["name"]: g for g in kustom["configMapGenerator"]}
         self.assertIn("talos-client-sign.sh", gens["opencode-talos-sign-script"]["files"])
-
 
 if __name__ == "__main__":
     unittest.main()

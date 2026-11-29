@@ -33,7 +33,6 @@ spec:
               nvidia.com/gpu: "1"
               memory: 24Gi
           securityContext:
-            # Wolf creates input devices after this container starts.
             privileged: true
             runAsUser: 0
             runAsGroup: 0
@@ -42,7 +41,6 @@ spec:
               value: /usr/local/lib/gbm:/usr/lib/x86_64-linux-gnu/gbm
             - name: VK_DRIVER_FILES
               value: /etc/vulkan/icd.d/nvidia_icd.json
-            # Sway makes the first Big Picture game overlay lag when Steam is hidden.
             - name: RUN_GAMESCOPE
               value: "true"
             - name: STEAM_STARTUP_FLAGS

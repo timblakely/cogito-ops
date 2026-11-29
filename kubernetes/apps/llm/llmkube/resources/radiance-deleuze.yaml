@@ -1,5 +1,3 @@
-# Radiance on Deleuze: exact TP2, disk n-grams, measured prefill span, host tier,
-# and a capped vision tower on the agent lane (see mm-max-patches below).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -9,7 +7,6 @@ metadata:
 spec:
   accessModes:
   - ReadWriteOnce
-  # Retained node-local model cache; do not move to Ceph or add Kopia/VolSync.
   storageClassName: openebs-hostpath-retain
   resources:
     requests:
@@ -39,60 +36,6 @@ spec:
   modelRef: flashnext-deleuze-radiance
   runtime: generic
   image: docker.io/stilldeadcode/radiance:2.3.0@sha256:1e0fe6a2c310e483e9e66e8446ba274ee767f06044f6761ababd593d7517af12 # amd64 child of index sha256:7d18847e
-  # 2.3.0 (published 2026-11-26T15:17:16Z, upstream tag v2.3.0 = commit
-  # 3b13fd32663ef52252a7f0be255523480aa22ffe; amd64 child digest read from
-  # Docker Hub's tag object, the same two-digest convention as every pin in this
-  # file) is a REQUIRED engine bump, not a routine one: the `inkling-2-mini`
-  # entry added below is served by `arch/inkling2`, which does not exist before
-  # 2.3.0, and its container card says "Needs: radiance 2.3.0 or later". The
-  # 2.1.0 -> 2.2.0 notes this replaced are in jj history and in
-  # plans/llm/radiance-deleuze-benchmark-2026-10-21.md; what still holds:
-  #  - RAD_FORMAT_VER is still 2 (abi/rad_format.h, both tags), so the four
-  #    containers already on the PVC load byte-unchanged - including the served
-  #    Flash-Next container at model revision 8267a6738458.
-  #    RAD_ABI_VERSION 43 -> 44 is the plugin ABI (abi/rad_abi.h): arch and
-  #    kernel plugins ship inside the image and cogito carries no out-of-tree
-  #    plugin, so nothing here has to be rebuilt.
-  #  - The fleet schema is a strict superset of 2.2's, which is what lets the
-  #    ConfigMap below keep every existing byte. Diffing what the parser accepts
-  #    over v2.2.0..v2.3.0: core/fleet/config.cpp adds exactly two keys, both
-  #    under memory (queue-reserve #589, pinned-numa-node #580) and removes
-  #    none; core/config.cpp's model option table adds twelve (draft-max-lanes,
-  #    draft-min-accept, draft-window-ckpt, dspark-walk, expert-split, ...) and
-  #    removes none. Gate that claim before the push with
-  #    manual/radiance-23-preflight.yaml: `radiance --check` on the 2.3.0 image
-  #    against the exact rendered bytes of the ConfigMap below, on the new
-  #    five-entry file. Its "2.1.0" header comment stamps which tag the flag
-  #    translation came from; it is provenance, not a version claim.
-  #    `--check` proves key acceptance only: read at v2.3.0 (core/main.cpp,
-  #    byte-identical at v2.2.0) it parses, refuses unknown and not-yet-acted-on
-  #    keys, prints one line per entry and returns - it never opens a container
-  #    and never builds the placement plan. Weight presence, container format and
-  #    the mm-max-patches/placement pairing rule stay gated by the startup report.
-  #  - Two new fleet knobs are deliberately UNSET here, so nothing about this
-  #    lane's memory arithmetic moves. memory.queue-reserve (#589) defaults to
-  #    the 8 hardware queues a card keeps ready (~328 MiB) that 2.2 behaved as
-  #    if it had; its own commit says "a file that says nothing behaves exactly
-  #    as it did", and the failure it fixes is an entry claiming a whole card
-  #    through gpu-memory-mib, which no entry here does - but it is now the knob
-  #    to argue with if a park/restore ever comes back short on a full card.
-  #    memory.card-headroom-mib on single-model TP budgets (#624) is the
-  #    one-model fleet path (a one-model fleet skips the load broker); this fleet
-  #    has several models, so its VRAM split is untouched.
-  #  - prefill-tail-snapshot still defaults ON (core/rad_core.h at both tags), so
-  #    the 2.2 note stands: it touches exactly what this lane runs - a lone
-  #    spanned prefill at two ranks - and `prefill-tail-snapshot: off` on the
-  #    entry is the pin that would hold the older reduction order.
-  #  - `draft-window: adaptive` changed under this lane's nose (#608: each
-  #    sequence's drafts now verify only up to the first one unlikely to be kept)
-  #    and the Inkling-attention verify-shape landed. qwen3.8-flash-next pins
-  #    `draft-window: fixed`, so the agent entry is not on that path; the new
-  #    entry below is, because that is what its card measures.
-  #  - Also in this range and aimed at what this lane serves: misaligned loads in
-  #    the windowed paged attention over an int8 cache fixed (#540) - this fleet
-  #    runs kv-cache-dtype: i8 everywhere; parked weights rebuilt on the CPU and
-  #    memory ownership kept across a failed handoff (#557-#561); a warm load may
-  #    now unload a parked model (#592).
   replicas: 1
   suspend: false
   skipModelInit: true
@@ -101,57 +44,6 @@ spec:
     amd.com/gpu.present: 'true'
   command:
   - /opt/radiance/bin/radiance
-  # 2.x removed all server CLI flags: radiance --config FILE only. All 20
-  # former flags live in the fleet ConfigMap below (mounted at /etc/radiance,
-  # same shape the radiance-21-preflight --check validated out-of-band).
-  #
-  # MEASURED 2026-11-19, and it corrects what this comment used to claim:
-  # pushing a changed fleet ConfigMap DOES roll this pod. llmkube owns the
-  # Deployment with rolloutPolicy.waitForIdle: false, and it deleted and
-  # recreated the pod ~1 s after Flux wrote the ConfigMap - events show
-  # SuccessfulDelete then SuccessfulCreate on the SAME ReplicaSet hash, so the
-  # pod template never changed and it is the operator killing the pod, not the
-  # Deployment controller. `POST /admin/reload` / SIGHUP behave exactly as
-  # docs/MULTIMODEL.md 10 describes, but they only help for edits made
-  # out-of-band inside the container; through Flux there is no in-place reload
-  # window to hit.
-  #
-  # Three consequences for whoever edits this file next:
-  #  - Every push is a lane restart, and boot cost grows with each entry added:
-  #    no entry here sets `pin`, so nothing loads before the listener opens
-  #    (core/fleet/fleet.cpp Fleet::run: preload is `e.pin || one-model` only),
-  #    and `scheduler.warm-up` (default true) then loads the rest in the
-  #    background, LOWEST priority first and LATER-IN-FILE FIRST among equals
-  #    (Fleet::run's warm_ ordering, 2.3.0). Two live consequences, both checked
-  #    2026-11-26 against the running lane: the FIRST entry of this file is the
-  #    one left resident (Deleuze's /health reads qwen3.8-flash-next "resident",
-  #    muse-glimmer "parked", flux-3-klein and gemma4-heretic "cold"), and the
-  #    warm-up does NOT load everything - §8.6 stops it once a load would have
-  #    nowhere to put what it displaces, or once a warm load made something
-  #    unload. So: append new entries at the END of `models:` so the agent lane
-  #    stays the last-loaded and the new one is warm-loaded first (or skipped),
-  #    and never before qwen3.8-flash-next. Warm-up reads each container it does
-  #    reach off the PVC (Muse: 33.15 GiB in 6.2 s at 5.7 GB/s), so a new entry
-  #    lengthens the Ready window; the startup probe allows 180 x 10 s.
-  #    Schedule pushes when the cards are free: waitForIdle: false means the
-  #    restart lands mid-conversation.
-  #  - `radiance --check` has to gate the PUSH, not the reload. An unknown key
-  #    is fatal at startup (core/main.cpp returns 2 before run()), so a bad file
-  #    here crashloops the lane that serves this agent instead of being refused
-  #    by reload. Validate against the rendered ConfigMap with
-  #    manual/radiance-23-preflight.yaml first - it mounts its own copy of the
-  #    new bytes, so it gates a config change the live-ConfigMap preflight could
-  #    not (applying new fleet bytes out-of-band to gate them would itself roll
-  #    the lane). What it does NOT cover: an entry whose weight file is missing
-  #    or whose format this build refuses is not fatal to the process - no entry
-  #    is preloaded here, so it shows up as `warm-up: NAME stays cold: ...`, and
-  #    a request to that alias then fails. Stage first anyway: an entry that
-  #    never loads is a model that was not added. A tp larger than the node's
-  #    usable cards IS fatal (Fleet::run refuses before serving), which is why
-  #    every text entry here is tp 2 on Deleuze's two cards.
-  #  - Placement failures are per-entry, and the pairing rule below is one of
-  #    them: `radiance --check` does not build the server plan, so the lane's
-  #    startup report is the only gate for those. Read it after every push.
   args:
   - --config
   - /etc/radiance/radiance.yaml
@@ -176,24 +68,6 @@ spec:
   - name: radiance-config
     mountPath: /etc/radiance
     readOnly: true
-  # 80Gi, raised from 48Gi on 2026-11-25. Measured that morning: the lane's
-  # working set was 44.75 Gi = 93% of the old 48Gi cgroup
-  # (container_memory_working_set_bytes, 17 samples since the 05:22Z roll, p50
-  # 44.72; the six days before it p50 38.50), and 2.x derives the fleet's
-  # pinned-host budget as 3/4 of this limit, so the cap was 36Gi. The boot
-  # trims itself to it: "checkpoint slots: auto: 68 linear-state snapshot(s) of
-  # 112.73 MiB in pinned host memory (7.49 GiB) ... 80 wanted, held to what the
-  # host can pin: the memory cgroup at /sys/fs/cgroup, which leaves 19.57 GiB,
-  # less 8.04 GiB still to be allocated and 4.00 GiB to spare" (05:26:17Z) - 12
-  # of the 80 wanted snapshots refused before a single request landed.
-  # Scheduling is safe: Deleuze has 125.69 Gi total / 70.40 Gi available, its
-  # allocatable is 123.10 Gi, and total pod requests here were 50.62 Gi, so
-  # this moves the node to 82.62 Gi requested with ~40 Gi of slack.
-  # What this does NOT do: change any VRAM claim. That is card-bound
-  # (radiance_fleet_vram_bytes reads 29.578 Gi a card, was 28.710 before the
-  # vision tower), and the cards' 1.64/1.72 Gi of settled free is already the
-  # mover's lendable pool ("filled as it lends them"). Whether the raise
-  # recovers all 80 checkpoint slots is a boot-log question, not a promise.
   resources:
     cpu: '8'
     memory: 80Gi
@@ -219,20 +93,6 @@ spec:
     seccompProfile:
       type: Unconfined
 ---
-# The Deleuze lane's radiance fleet file: five entries in one process (engine
-# 2.3.0). Its origin is the 1.16.0 -> 2.1.0 translation, staged before the
-# InferenceService change, and the header inside the YAML still stamps 2.1.0 for
-# that reason - provenance for where the flag-to-key translation came from, not a
-# claim about the image. Gate every edit with manual/radiance-23-preflight.yaml
-# (applied out-of-band, NOT Flux-managed), which runs `radiance --check` on the
-# image the InferenceService pins against ITS OWN COPY of these bytes: an unknown
-# key exits 2 at startup, so a bad file here crashloops the lane instead of being
-# refused by reload. That Job's copy is checked for byte equality by
-# scripts/validate-llm-catalogue.py (check 10), so it cannot drift silently. The
-# Job also probes the weight the new entry names (exact size + published sha256)
-# because --check never opens a container. A format refusal at load names the
-# offending weight; the fallback if the gates are inconclusive is doc evidence
-# (GUIDE.md benchmarks this container class) plus a fast jj revert.
 apiVersion: v1
 kind: ConfigMap
 metadata:

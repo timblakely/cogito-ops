@@ -1,9 +1,4 @@
 ---
-# Companion to maya-m-ingress, which keeps every other Pod off the engine.
-# maya-m-ingress selects these Pods too, so this policy only ADDS the internal
-# gateway proxy: the dashboard is reachable from envoy-internal and from
-# LiteLLM, and from nothing else. envoy-external is deliberately excluded, so
-# routing this lane onto the public gateway would fail closed at the Pod.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

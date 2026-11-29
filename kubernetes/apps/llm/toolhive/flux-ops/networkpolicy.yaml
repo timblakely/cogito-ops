@@ -1,5 +1,4 @@
 ---
-# Only OpenCode can enter the authenticated proxy. No gateway/NodePort route.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -21,10 +20,6 @@ spec:
         - protocol: TCP
           port: 8080
 ---
-# Native HTTP is unauthenticated. Admit only the proxy over the network.
-# (API-server/kubelet tunnel bypass is no longer denied separately: the
-# fully trusted admin track holds cluster-admin, and the tunnel policy that
-# restricted it was removed with the coding/admin split.)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

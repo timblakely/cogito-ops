@@ -1,39 +1,9 @@
-# One-shot weight staging for the deleuze Radiance fleet. Applied out-of-band
-# with kubectl AFTER the InferenceService's weights claim is bound, and NOT
-# added to llmkube/resources/kustomization.yaml.
-#
-# Why manual, when muse-iggy-staging-job.yaml IS registered: a registered batch
-# Job is health-checked by llmkube-resources, so a download that stalls or dies
-# on Hugging Face throttling holds that Kustomization Ready=False for its whole
-# activeDeadline and makes every unrelated llmkube change look stuck. A 35.66
-# GiB fetch is one-shot infrastructure, not desired state, so it lives beside
-# radiance-21-preflight.yaml instead. Re-run by deleting the completed Job and
-# applying this file again; the script is digest-gated and resumes, so a re-run
-# costs nothing once the bytes are verified.
-#
-# The claim is RWO and the serving pod already mounts it read-only on this node;
-# mounting it read-write from a second pod on the SAME node is the pattern
-# muse-iggy-staging-job.yaml uses against its own lane claim.
-#
-# StillDeadcode/radiance-flux-3-klein-iq8r is a GATED Hugging Face repo
-# ("gated": "auto"): the FLUX Kommunity License must be accepted on the repo page
-# by the HF account itself. That happened 2026-11-19, so the gated file is listed
-# below. The token is NEVER in this file: it is read at apply time from
-# op://kubernetes/huggingface/HF_TOKEN into the Secret radiance-hf-gated
-#     op read ... | kubectl -n llm create secret generic radiance-hf-gated \
-#         --from-file=HF_TOKEN=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -
-# and mounted via secretKeyRef (optional: true, so the ungated Muse file still
-# stages when the Secret is absent). A 403 from a gated resolve URL means the
-# gate was re-checked or the token lost its gated-repo read scope - not a bug
-# here. Delete the Secret when the staging run is over.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: radiance-deleuze-stage-flux-v1
   namespace: llm
 spec:
-  # Ride out Hugging Face throttling: the fetch resumes from its .partial, so a
-  # patient deadline beats a fast failure that restarts the download.
   activeDeadlineSeconds: 21600
   backoffLimit: 3
   template:
@@ -42,9 +12,6 @@ spec:
       restartPolicy: OnFailure
       nodeSelector:
         kubernetes.io/hostname: deleuze
-      # deleuze is a dedicated-ML node: taint workload.cogito/dedicated=ml:NoSchedule.
-      # Without this toleration the pod sits Pending with "3 node(s) had
-      # untolerated taint(s)", which reads like a volume-binding failure.
       tolerations:
         - key: workload.cogito/dedicated
           operator: Equal
@@ -52,9 +19,6 @@ spec:
           effect: NoSchedule
       containers:
         - name: stage
-          # Page cache written through a hostpath volume is charged to this
-          # cgroup; a small limit throttles writeback instead of letting the
-          # fetch crowd out the serving pod's pinned host pools.
           image: docker.io/library/python:3.12-slim
           command: ["python3", "-u", "-c"]
           args:

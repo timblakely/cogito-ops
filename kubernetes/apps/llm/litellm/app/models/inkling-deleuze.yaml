@@ -1,59 +1,4 @@
 ---
-# Backend: the `inkling-2-mini` entry of the Radiance 2.x fleet on Deleuze
-# (InferenceService/radiance, runtime generic, one process serving five entries
-# on one port, tp 2 on both Radeon AI PRO R9700s) - Thinking Machines' Inkling 2
-# Mini in the only container that engine serves:
-# /models/radiance/inkling-2-mini-iq4r-v4.rad (14.43 GiB, IQR-V4 four-bit routed
-# experts, rotated int8 attention/head/embedding, incoai's DFlash2 drafter, bf16
-# vision tower; sha256
-# 1522e6d7e0432cd8308ba0478a969d678648d0245983d05e964caecb4b03dcc9).
-# It needs the fleet's 2.3.0 image: arch/inkling2 does not exist before it.
-#
-# apiBase is the SAME Service as flashnext-, glimmer- and heretic-deleuze, and
-# the same consequence applies: this entry is in the fleet's `one-at-a-time`
-# exclusive group, so a request here displaces qwen3.8-flash-next - the agent
-# lane - and the next flashnext request pays a reload plus a re-prefill of every
-# live conversation. It is a deliberate, visible lane switch, not a free extra
-# model, and it takes no GPU that is not already claimed. It is the cheapest
-# switch of its kind on this lane (14.43 GiB to read, against heretic's 33.37),
-# and the only one whose published throughput was measured on this exact card
-# pair: 190 / 427 / 658 tok/s at 1 / 4 / 8 streams on essays, 240 / 550 / 790 on
-# code, 358 / 811 / 1116 on step-by-step arithmetic, with `draft-window:
-# adaptive` and int8 KV. `ttl: 15m` on the entry hands the cards back when idle.
-#
-# maxInputTokens mirrors the fleet's 262144-token context, raised from the
-# container card's 200000-token serve preset. The fleet reserves KV for all
-# eight full contexts. scripts/test_inkling_kv_config.py guards this mirror and
-# the OpenCode limit because the generic runtime exposes no contextSize.
-#
-# WHAT IS AND IS NOT MEASURED HERE, because this lane has been taken down by an
-# assumed capability before (Muse's first image, 2026-11-19: exit 139 in the ViT
-# path, and one shared process meant flashnext went with it):
-#   - supportsVision is FALSE although the container ships the tower. The engine
-#     loads it (`vision-tower-placement: vram`, whole tower per rank because
-#     encoders are not sharded) but warm-up only loads weights and sizes pools -
-#     it never runs the encoder - so no image has ever been through this arch on
-#     gfx1201 from this fleet. Flip it to true only after a probe on this entry
-#     answers correctly from image soft tokens with restartCount 0, as
-#     heretic-deleuze's 2026-11-20 probe did.
-#   - supportsFunctionCalling is the container card's claim (its own words: "The
-#     server speaks the OpenAI API ..., with tool calls, reasoning and image_url
-#     parts"), NOT a measured round trip through this proxy. Prove it with one
-#     tool-call round trip before agents rely on it. The effort channel is
-#     corroborated through both consumer keys: all seven named levels and the
-#     omitted default returned the expected numeric conditioning value. Evidence:
-#     plans/llm/artifacts/2026-11-27-inkling-effort/probe-results.json.
-#     Self-reports corroborate rendering, not runtime code. `none` still produced
-#     reasoning_content, so it is minimum effort rather than guaranteed off.
-#   - model-caps IS curated for this name now, from the upstream Mini chat
-#     template (huggingface.co/thinkingmachines/Inkling-2-Mini, chat_template.jinja):
-#     none=0, minimal=0.1, low=0.2, medium=0.7, high=0.9 (the omitted default),
-#     xhigh=0.99, max=0.99 (an alias of xhigh, not a separate tier). `none` is
-#     minimum conditioning, NOT an off switch - the template injects
-#     "Thinking effort level: 0" and the model still reasons. The template ships
-#     no enable_thinking switch, so no off-switch level exists to advertise;
-#     mandatory stays true and levels stay optional (unpinned here on purpose,
-#     so clients choose). See ../model-caps.yaml for the caps ledger.
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMModel
 metadata:
@@ -62,52 +7,23 @@ spec:
   modelName: inkling-deleuze
   proxyRef: litellm
   params:
-    # The fleet entry name IS the served model id in radiance 2.x
-    # (served-model-name is gone), so this must match `inkling-2-mini` in
-    # radiance-fleet-config byte for byte or the backend 404s. `inkling` is also
-    # registered lane-side as an alias; ask for the canonical id, as the other
-    # three routes on this lane do.
     model: openai/inkling-2-mini
     apiBase: http://radiance.llm.svc.cluster.local:8080/v1
-    # Same bearer, same os.environ/ indirection as the other three entries on
-    # this process: one radiance fleet, one key. The value lives in 1Password
-    # (kubernetes/Radiance, field API_KEY) and reaches the proxy as
-    # RADIANCE_API_KEY from the radiance-api-key Secret; nothing here stores it.
     apiKey: os.environ/RADIANCE_API_KEY
     additional:
-      # Matches the siblings on this lane. A cold load has to finish inside the
-      # fleet's `load-timeout: 600s`, and this request is the one that triggers
-      # it: the entry is cold until someone asks, and it displaces the agent
-      # lane on the way in.
       timeout: 1800
-      # Client-chosen reasoning_effort is forwarded (unpinned here on purpose:
-      # the alias publishes the full template ladder, so a server-side pin would
-      # silently override the client's choice - see the thinking_levels comment
-      # below). Same stanza form as the coder alias.
       allowed_openai_params:
       - reasoning_effort
   info:
     supportsVision: false
     supportsFunctionCalling: true
     maxInputTokens: 262144
-    # Generous, not tight: Inkling has a thinking channel, and a small budget
-    # buys `content: ""` with the answer left in reasoning_content (the same trap
-    # both siblings document for their models).
     maxOutputTokens: 16384
     extra:
       input_cost_per_token: 0
       output_cost_per_token: 0
       supports_reasoning: true
       deleuze_profile: radiance
-      # What a client may choose: the levels the upstream Mini chat template
-      # accepts (none=0, minimal=0.1, low=0.2, medium=0.7, high=0.9 [the omitted
-      # default], xhigh=0.99, max=0.99 [an alias of xhigh]). None is minimum
-      # conditioning, NOT an off switch - the template always injects a
-      # "Thinking effort level: N" system message, without a hard-off control (see
-      # ../model-caps.yaml, curated from the template, with live corroboration
-      # recorded at plans/llm/artifacts/2026-11-27-inkling-effort/). Reads by the
-      # pi llm-proxy-refresh extension; clients should clamp to this list and
-      # never send anything else.
       thinking_levels:
       - none
       - minimal

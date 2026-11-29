@@ -26,19 +26,8 @@ spec:
         serviceAccount:
           name: opencode-reader
         annotations:
-          # Startup-only credentials can change without the Deployment
-          # template changing: LiteLLM keys are re-issued by the operator and
-          # the server password is regenerated if its ExternalSecret is
-          # recreated. A secretKeyRef is resolved once at container start, so
-          # without Reloader the running pod keeps presenting the old value.
-          # The file-read GitHub token Secret separately opts out of Reloader.
           reloader.stakater.com/auto: "true"
         pod:
-          # Pinned per the operator's request: kristeva is the ordinary
-          # high-CPU/high-memory host (40 cores, ~123 GiB allocatable) and is
-          # where the agent gets room to clone, build and test. It is also a
-          # control-plane node, so the requests below stay modest and only the
-          # memory ceiling is high.
           nodeSelector:
             kubernetes.io/hostname: kristeva
           hostUsers: false
@@ -66,7 +55,6 @@ spec:
               - --no-audit
               - --no-fund
               - --package-lock=false
-              # This adapter's core tool set matches the existing 1.8.0 REST API.
               - '@askjo/camofox-browser-mcp@1.13.0'
             securityContext:
               allowPrivilegeEscalation: false
@@ -93,7 +81,6 @@ spec:
             image: *image
             args:
               - serve
-              # Keep the existing browser dashboard; Paseo uses localhost.
               - --hostname
               - 0.0.0.0
               - --port
@@ -109,11 +96,6 @@ spec:
                 secretKeyRef:
                   name: camofox-secrets
                   key: CAMOFOX_API_KEY
-              # OpenCode always protects the server with HTTP basic auth: with
-              # no password configured it generates one at every start, which
-              # is useless across restarts. v2 reads OPENCODE_PASSWORD and
-              # still honours the v1 name, so both are set from one key and the
-              # server cannot come up on a generated secret nobody knows.
               OPENCODE_PASSWORD:
                 secretKeyRef:
                   name: opencode-server
@@ -122,31 +104,16 @@ spec:
                 secretKeyRef:
                   name: opencode-server
                   key: server-password
-              # Username is fixed to `opencode` by the server; spelled out so
-              # the credential shape is obvious next to the password.
               OPENCODE_SERVER_USERNAME: opencode
-              # The LiteLLM virtual key issued for this app (scope: the local
-              # chat aliases). The operator mints it and a PushSecret files it in
-              # 1Password.
               COGITO_LITELLM_API_KEY:
                 secretKeyRef:
                   name: litellm-key-opencode
                   key: api-key
-              # Second credential, second transport: the ChatGPT subscription
-              # aliases are `mode: responses` deployments on their own key, so
-              # OpenCode's `cogito-sub` provider block needs this one and the
-              # `cogito` block never sees it. Disjoint scopes are what keep an
-              # alias from appearing in both provider blocks. See
-              # litellm/app/virtualkeys/opencode-subscription.yaml.
               COGITO_LITELLM_SUBSCRIPTION_API_KEY:
                 secretKeyRef:
                   name: litellm-key-opencode-subscription
                   key: api-key
             probes:
-              # /api/info answers 401 without credentials and every unauthenticated
-              # path is the SPA catch-all, so an HTTP probe would either need the
-              # password in the manifest or prove nothing. TCP is the honest gate:
-              # the listener only exists once the server is up.
               liveness: &probes
                 enabled: true
                 custom: true
@@ -162,34 +129,17 @@ spec:
                 cpu: 500m
                 memory: 1Gi
               limits:
-                # Room for the agent to compile and test inside the workspace on
-                # the 128 GiB host. No CPU limit: the whole point of this node
-                # selection is the core count.
                 memory: 16Gi
             securityContext:
               allowPrivilegeEscalation: false
-              # Writable surfaces are the two PVCs plus /tmp; the binary and its
-              # provider packages live under $HOME on the home claim.
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
           paseo:
             image: *image
-            # Bypass the CLI's env -S shebang: Alpine ships BusyBox env.
             command: [node, /usr/local/lib/node_modules/@getpaseo/cli/bin/paseo, daemon, run]
             env:
               PASEO_HOME: /home/opencode/.paseo
               PASEO_LISTEN: 0.0.0.0:6767
-              # Vite-style Host allowlist (see the daemon's hostnames.js): always
-              # localhost, *.localhost and every IP literal, plus these names.
-              # The second entry exists so the ToolHive gateway can dial the
-              # Service instead of hairpinning through envoy-internal; it is the
-              # other half of the pair described in
-              # ../toolhive/paseo/mcpserverentry.yaml, and applying it is a pod
-              # restart (env on the paseo container) that ends every live agent
-              # session. Widening this list admits any client that can spoof that
-              # Host header, which in practice means anything inside the cluster
-              # that can reach 6767 -- the same clients the Service already
-              # routes, so this adds no new caller, only a new hostname.
               PASEO_HOSTNAMES: paseo.${DOMAIN_NAME},opencode-paseo.llm.svc.cluster.local
               PASEO_RELAY_ENABLED: "false"
               PASEO_PASSWORD:
@@ -262,7 +212,6 @@ spec:
         advancedMounts:
           opencode:
             main:
-              # Directory projection preserves kubelet's atomic rotation.
               - path: /var/run/secrets/github
                 readOnly: true
       camofox-mcp:
@@ -297,7 +246,6 @@ spec:
             main:
               - path: /etc/opencode/kube
                 readOnly: true
-              # Tool processes need working auth even without a login shell's env.
               - path: /home/opencode/.kube/config
                 subPath: config
                 readOnly: true
@@ -356,8 +304,6 @@ spec:
         advancedMounts:
           opencode:
             main:
-              # /etc/opencode is the managed system config directory, which
-              # outranks user and project config.
               - {path: /etc/opencode/opencode.json, subPath: opencode.json, readOnly: true}
       home:
         existingClaim: opencode-home

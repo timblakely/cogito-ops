@@ -1,18 +1,3 @@
-// Build-time helper for the opencode-cogito image: generates the official
-// Paseo v2 OpenCode bridge plugin into a target directory (the image uses
-// /opt/paseo-bridge) from the globally installed @getpaseo/cli, so the
-// image ships the real generated artifact instead of a machine-local copy.
-//
-// Usage: node materialize-bridge.mjs <cli-package-dir> <out-dir>
-//
-// The artifact is produced by the installed server package's own
-// materializeOpenCodeV2Plugin(paseoHome): it writes package.json,
-// state.mjs and server.js into
-// <paseoHome>/runtime/opencode/paseo-v2-<content-digest>/ and returns that
-// directory's file URL. This script points paseoHome at a fresh temporary
-// directory, copies the generated package out, and deletes the temporary
-// tree, leaving a content-addressed plugin ready for the container's
-// initContainer to seed into the OpenCode plugins directory.
 
 import { chmod, cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
@@ -27,10 +12,6 @@ if (!cliPkgDir || !outDir) {
     process.exit(2);
 }
 
-// Resolve @getpaseo/server the way the installed CLI sees it — npm nests it
-// under the CLI's own node_modules — so this script's own location never
-// matters. import.meta.resolve with the CLI package.json as parent is the
-// ESM-native path; createRequire is the fallback for older runtimes.
 function resolveServerEntry() {
     const parent = pathToFileURL(path.join(cliPkgDir, "package.json")).href;
     try {
@@ -44,7 +25,6 @@ function resolveServerEntry() {
     }
 }
 
-// Walk up from the resolved entry to the server package root.
 function findPackageRoot(entryFile) {
     let dir = path.dirname(entryFile);
     while (dir !== path.dirname(dir)) {
@@ -57,9 +37,6 @@ function findPackageRoot(entryFile) {
     throw new Error(`no package.json above ${entryFile}`);
 }
 
-// bridge.js is an internal module: the server's exports map does not list
-// it, so it is imported by absolute path (which bypasses the map). Prefer
-// the documented dist location, otherwise search the package tree for it.
 function findBridgeModule(pkgRoot) {
     const known = path.join(pkgRoot, "dist/server/server/agent/providers/opencode/bridge.js");
     if (existsSync(known)) {
@@ -82,8 +59,6 @@ function findBridgeModule(pkgRoot) {
     throw new Error(`no agent/providers/opencode/bridge.js under ${pkgRoot}`);
 }
 
-// The plugin files are world-readable so the uid-1000 initContainer can
-// copy them out of /opt regardless of which user generated them.
 async function chmodTree(root) {
     const pending = [root];
     while (pending.length > 0) {

@@ -25,22 +25,11 @@ spec:
     passwordSecretRef:
       name: ntfy-volsync-secret
       key: KOPIA_PASSWORD
-  # Adopt in place - never (re)initialize. The repository must already exist.
   create:
     enabled: false
   bootstrap:
     failurePolicy:
       activeDeadlineSeconds: 900
-  # Volsync's KopiaMaintenance CR was retired 2026-11-16 after the volsync
-  # parallel-run window closed (all 13 ReplicationSources paused; kopiur owns
-  # every snapshot). kopiur now owns maintenance: default quick-6h/full-daily.
-  # One physical repo (nuglab-storage:/volume1/nuglab/VolsyncKopia), one
-  # maintenance owner: storage/shared's managed Maintenance runs quick-6h /
-  # full-daily for every Repository CR pointed at this backend. Enabling it
-  # here too would fight - each CR derives a distinct lease string
-  # (kopiur/<ns>/<name>) and they can only yield to each other.
-  # (Volsync's KopiaMaintenance was retired 2026-11-16 when its 13
-  # ReplicationSources were all found paused.)
   maintenance:
     enabled: false
 ---
@@ -68,7 +57,6 @@ spec:
     maxParallelFileReads: 2
   mover:
     cache:
-      # Disposable Kopia cache; old local cache PVC is preserved for rollback.
       mode: Ephemeral
     podSecurityContext:
       runAsUser: 1000

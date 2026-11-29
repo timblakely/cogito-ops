@@ -7,12 +7,9 @@ configMapGenerator:
     literals:
       - APP=camofox
       - VOLSYNC_CAPACITY=5Gi
-      # Camofox writes browser profiles as root; preserve ownership in backups.
       - VOLSYNC_PUID=0
       - VOLSYNC_PGID=0
 components:
   - ../../../components/ks/app
-  # Ordering only: waits on the pocket-id instance and the envoy gateway before
-  # the OIDC client and SecurityPolicy in app/oidc.yaml are applied.
   - ../../../components/kustomize/pocket-id/deps
   - ../../../components/kustomize/volsync

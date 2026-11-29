@@ -1,15 +1,4 @@
 ---
-# Stage the single-card candidates into the NFS archive with the official HF
-# tooling (the cache-prime pattern; LLMKube cannot fetch multi-file HF repos
-# itself). ~41GB over the download link, never through the desktop.
-#
-# The mmproj companions are deliberately NOT staged: the cluster already
-# serves text-only (--language-model-only) and routes image traffic to
-# kristeva's CPU vision lane, so a vision tower on the degraded card would
-# spend VRAM that KV needs.
-#
-# Job pod templates are immutable and Flux prunes the old Job after applying
-# the new one: rotate metadata.name when changing this file.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -63,13 +52,6 @@ spec:
               cpu: "2"
               memory: 1Gi
             limits:
-              # 16Gi, not the 4Gi the sibling prime Jobs use. Those stage
-              # files of a few hundred MB; this one pulls a single 22.6GB
-              # shard, and hf_xet's concurrent range fetches scale their
-              # buffers with file size and worker count. v1 died on the 4Gi
-              # ceiling partway through that shard, after the small files had
-              # already landed - which is why a retry looks like it is
-              # "doing nothing" until it reaches the big file again.
               memory: 16Gi
           volumeMounts:
             - name: archive

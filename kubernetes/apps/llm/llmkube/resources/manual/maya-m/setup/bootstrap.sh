@@ -36,7 +36,6 @@ nvidia-smi --query-gpu=name,uuid,memory.total,power.limit --format=csv
 ./setup.sh --help > "$work/setup-help.txt"
 ./setup.sh --check --backend cuda --gpus 0,1 --yes --plain
 
-# The existing stager owns downloads and NAS preservation. Never start a second downloader.
 deadline=$((SECONDS + 21600))
 until [[ -f /model/Maya-M/.verified.json ]]; do
   (( SECONDS < deadline )) || { echo 'Timed out waiting for verified model staging' >&2; exit 1; }

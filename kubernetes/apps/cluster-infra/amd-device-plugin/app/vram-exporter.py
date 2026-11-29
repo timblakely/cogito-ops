@@ -29,15 +29,12 @@ import threading
 PORT = 9411
 DRM_ROOT = "/host-sys/class/drm"
 METRIC_PREFIX = "amdgpu"
-# sysfs attribute -> metric name. Missing attributes are skipped, not zeroed,
-# so a card that cannot report a sensor is visibly absent rather than lying.
 GAUGES = (
     ("mem_info_vram_used", "vram_used_bytes"),
     ("mem_info_vram_total", "vram_total_bytes"),
     ("mem_info_gtt_used", "gtt_used_bytes"),
     ("gpu_busy_percent", "busy_percent"),
 )
-# hwmon attribute -> metric name, resolved relative to <device>/hwmon/hwmon*.
 HWMON_GAUGES = (
     ("temp1_input", "temp_celsius", 1000),
     ("power1_average", "power_watts", 1000000),
@@ -54,7 +51,6 @@ TYPES = {
     "info": "gauge",
 }
 
-
 def read_text(path):
     try:
         with open(path, encoding="ascii") as handle:
@@ -62,17 +58,14 @@ def read_text(path):
     except OSError:
         return ""
 
-
 def read_int(path):
     text = read_text(path)
     if text.lstrip("-").isdigit():
         return int(text)
     return None
 
-
 def escape(value):
     return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-
 
 def cards():
     """Discrete GPUs: a cardN dir whose device/mem_info_vram_total reads positive.
@@ -100,14 +93,12 @@ def cards():
         })
     return found
 
-
 def hwmon_value(device, attribute):
     for hwmon in sorted(glob.glob(os.path.join(device, "hwmon", "hwmon*"))):
         value = read_int(os.path.join(hwmon, attribute))
         if value is not None:
             return value
     return None
-
 
 def sample():
     rows = []
@@ -128,7 +119,6 @@ def sample():
             rows.append((f"{METRIC_PREFIX}_{metric}", labels, text))
     return rows
 
-
 def render():
     rows = sample()
     lines = [f"# HELP {METRIC_PREFIX}_info GPU identity labels; value is always 1.",
@@ -140,7 +130,6 @@ def render():
             emitted.add(name)
         lines.append(f"{name}{{{labels}}} {value}")
     return ("\n".join(lines) + "\n").encode()
-
 
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -161,11 +150,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_args):
         return
 
-
 class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
-
 
 def main():
     available = cards()
@@ -174,7 +161,6 @@ def main():
     with Server(("0.0.0.0", PORT), Handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         threading.Event().wait()
-
 
 if __name__ == "__main__":
     main()

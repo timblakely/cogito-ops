@@ -139,3 +139,10 @@ Run helper regression checks with:
 ```sh
 python3 -m unittest discover -s scripts -p 'test_flate*.py' -v
 ```
+
+## `kubernetes/validation/flate-inputs.yaml`
+
+Synthetic render inputs only. Never apply generated fixture Secrets to a cluster.
+Public topology and Kubernetes version come from flux/meta/cluster-settings.yaml.
+These fill the fields that production obtains from outside the repository.
+

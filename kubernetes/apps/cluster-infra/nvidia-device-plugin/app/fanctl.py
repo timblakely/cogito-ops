@@ -11,19 +11,6 @@ import time
 
 NVML_LIB = "/host-libs/libnvidia-ml.so.1"
 HWMON_ROOT = "/sys/class/hwmon"  # host sysfs (privileged pod); hostPath subtree mounts break sysfs relative symlinks
-# Board headers: HELD AT FULL SPEED, ALWAYS. Two measured facts about this
-# MSI X570 / NCT6797D box drove this policy:
-#  - Writing pwm_enable=5 ("auto", which is what the previous version did on clean
-#    stop) parks pwm7 at duty 0 and the chassis exhaust fan stops outright:
-#    measured 2026-11-18, fan7 5133 RPM -> 0 RPM. AUTO is never safe here.
-#  - The old GPU-keyed curve could only reach ~87% (CEIL=100 needs an 85C GPU and
-#    the cards never pass ~77C) and never read CPU temperature, so iggy cooked
-#    itself at 93-95C CPU with these headers parked at 83% and tripped its internal
-#    thermal limit on 2026-11-17.
-# So every board header is written pwm=255 with pwm_enable=0 (no software control ->
-# fan runs full on) on every poll and on clean stop. The operator's BIOS profile runs
-# these headers at full speed, so this only ever matches that intent, never undercuts
-# it. pwm1 (AIO pump) and pwm2 are left exactly as firmware leaves them.
 BOARD_PWMS = [3, 4, 5, 6, 7]
 FLOOR, CEIL = 50, 100       # percent (GPU card-fan curve)
 T_LO, T_HI = 55.0, 85.0     # deg C (GPU card-fan curve)
@@ -64,7 +51,6 @@ def gpu_temp(h):
     return t.value if nvml.nvmlDeviceGetTemperature(h, 0, ctypes.byref(t)) == 0 else None
 
 def gpu_fan_percent(h):
-    # Legacy 1-arg read (what nvidia-smi uses); GetFanSpeed_v2 is rc=2 in this driver build.
     v = ctypes.c_uint()
     return v.value if nvml.nvmlDeviceGetFanSpeed(h, ctypes.byref(v)) == 0 else None
 
@@ -99,8 +85,6 @@ def cpu_hwmon():
     return None
 
 def cpu_temp(hwmon):
-    # k10temp exposes Tctl/Tdie as separate channels; the hottest one is what the
-    # package thermal limit trips on, so take the max rather than trusting a label.
     if not hwmon:
         return None
     best = None
@@ -154,7 +138,6 @@ def restore(handles, hwmon):
         rc = nvml.nvmlDeviceSetFanControlPolicy(h, 0)  # AUTO
         if rc != 0:
             print("WARN restore gpu%d policy rc=%d" % (gi, rc), flush=True)
-    # Deliberately not AUTO: full speed is the state we leave behind for firmware.
     board_fullspeed(hwmon)
 
 def board_temps(hwmon):
@@ -180,8 +163,6 @@ def board_temps(hwmon):
             v = int(val) / 1000.0
         except ValueError:
             continue
-        # nct6775 reports -128/-1 for unconnected channels and 0 for
-        # unused ones (PCH, DIMM); real board temps never run below 10C.
         if v < 10:
             continue
         out[label or "temp%s" % n] = v
@@ -273,8 +254,6 @@ def main():
                 duty = curve(max(live))
                 _last_duty = duty
                 gpu_set_fans(handles, duty)
-            # Independent of GPU telemetry: board headers stay pinned at full speed
-            # even when the cards stop answering.
             board_fullspeed(hwmon)
             ctemp = cpu_temp(_state["cpu_hwmon"])
             if i % LOG_EVERY == 0:

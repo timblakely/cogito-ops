@@ -35,25 +35,12 @@ spec:
   values:
     controllers:
       opencode-coding:
-        # NO serviceAccount block: the pod runs on the namespace `default` SA,
-        # and pod.automountServiceAccountToken below keeps even that identity
-        # off the filesystem. There is deliberately no Role anywhere in this
-        # namespace for a token to escalate through.
         annotations:
-          # Same reasoning as the admin agent: LiteLLM keys re-issue and server
-          # passwords regenerate without the Deployment template changing, and
-          # secretKeyRef is resolved once at container start.
           reloader.stakater.com/auto: "true"
         pod:
-          # Shares the big host with the admin agent: model serving is remote,
-          # and this is where the room to clone/build/test lives. The two pods
-          # share only a node, never a claim, Secret, or network path.
           nodeSelector:
             kubernetes.io/hostname: kristeva
           hostUsers: false
-          # The load-bearing line for "coding shell unattended, but not an
-          # cluster principal": no token is projected, so no process in this
-          # pod — including the unattended shell — holds any API identity.
           automountServiceAccountToken: false
           imagePullSecrets:
             - name: opencode-coding-registry-pull
@@ -85,16 +72,11 @@ spec:
             image: *image
             args:
               - serve
-              # Serve on all interfaces so the internal gateway can route it;
-              # the ingress NetworkPolicy admits only envoy-internal proxies.
               - --hostname
               - 0.0.0.0
               - --port
               - "4096"
             env:
-              # OpenCode always protects the server with HTTP basic auth; v2
-              # reads OPENCODE_PASSWORD and honours the v1 name, so both come
-              # from this app's own generated Secret.
               OPENCODE_PASSWORD:
                 secretKeyRef:
                   name: opencode-coding-server
@@ -103,12 +85,7 @@ spec:
                 secretKeyRef:
                   name: opencode-coding-server
                   key: server-password
-              # Username is fixed to `opencode` by the server; spelled out so
-              # the credential shape is obvious next to the password.
               OPENCODE_SERVER_USERNAME: opencode
-              # The coding agent's OWN LiteLLM keys (scopes mirror the admin
-              # agent's, credentials are disjoint — see the virtualkey files
-              # and litellm-keys-externalsecret.yaml for the routing note).
               COGITO_LITELLM_API_KEY:
                 secretKeyRef:
                   name: litellm-key-opencode-coding
@@ -118,9 +95,6 @@ spec:
                   name: litellm-key-opencode-coding-subscription
                   key: api-key
             probes:
-              # /api/info answers 401 without credentials, so an HTTP probe
-              # proves nothing without embedding the password. TCP is the honest
-              # gate: the listener only exists once the server is up.
               liveness: &probes
                 enabled: true
                 custom: true
@@ -136,34 +110,18 @@ spec:
                 cpu: 500m
                 memory: 1Gi
               limits:
-                # Lower ceiling than the admin agent's 16Gi: the coding track
-                # starts modest on the same 123 GiB host and raises only with
-                # demonstrated need. No CPU limit.
                 memory: 8Gi
             securityContext:
               allowPrivilegeEscalation: false
-              # Writable surfaces are the two claims plus /tmp; the binary and
-              # its provider packages live under $HOME on the home claim,
-              # seeded from the image (no runtime downloads).
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
           paseo:
             image: *image
-            # Bypass the CLI's env -S shebang: Alpine ships BusyBox env.
             command: [node, /usr/local/lib/node_modules/@getpaseo/cli/bin/paseo, daemon, run]
             env:
               PASEO_HOME: /home/opencode/.paseo
               PASEO_LISTEN: 0.0.0.0:6767
-              # Vite-style Host allowlist (the daemon's hostnames.js): localhost,
-              # *.localhost and IP literals are always in; this adds exactly the
-              # coding UI's hostname. The admin app additionally whitelisted an
-              # in-cluster svc name for the ToolHive fleet gateway to dial it —
-              # the coding daemon has NO in-cluster driver by design, so no
-              # second entry exists here.
               PASEO_HOSTNAMES: paseo-coding.${DOMAIN_NAME}
-              # No relay, no extra hosts: everything this catalog can start
-              # lands in this pod. (Same control as the admin daemon; the
-              # coding split means it also cannot inherit admin host state.)
               PASEO_RELAY_ENABLED: "false"
               PASEO_PASSWORD:
                 secretKeyRef:
@@ -235,11 +193,6 @@ spec:
         advancedMounts:
           opencode-coding:
             main:
-              # Directory projection preserves kubelet's atomic rotation, and
-              # this Secret opts out of Reloader (see github-app.yaml) so a
-              # 30-minute token refresh never restarts the agent. NOTE: this
-              # is the ONLY GitHub object the pod sees — the App private key
-              # Secret (opencode-coding-github-app-auth) stays ESO-side.
               - path: /var/run/secrets/github
                 readOnly: true
       paseo-config:
@@ -255,9 +208,6 @@ spec:
         advancedMounts:
           opencode-coding:
             main:
-              # /etc/opencode is the managed system config directory, which
-              # outranks user and project config — the project checkout in
-              # /workspace cannot talk the agent out of these settings.
               - {path: /etc/opencode/opencode.json, subPath: opencode.json, readOnly: true}
       home:
         existingClaim: opencode-coding-home

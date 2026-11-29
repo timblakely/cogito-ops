@@ -25,12 +25,6 @@ import json
 
 DS = {"type": "prometheus", "uid": "${datasource}"}
 
-# --- shared PromQL fragments -------------------------------------------------
-
-# Metric-family presence is the ONLY reliable engine discriminator: the
-# llmkube PodMonitor's `runtime` label says "generic" for both the llama.cpp
-# muse-glimmer-30b service and the radiance flashnext-iggy service, because
-# both are generic-args InferenceServices.
 LANE_MATCH = '{__name__=~"llamacpp:requests_processing|vllm:num_requests_running|radiance:http_queue_depth"}'
 ENGINE_TABLE = (
     '  label_replace(count by (service, model) (radiance:http_queue_depth), "engine", "radiance", "", "")\n'
@@ -47,7 +41,6 @@ ENGINE_TABLE = (
     '   ), "engine", "vllm", "", "")'
 )
 
-# node comes from kube_pod_info, joined on the pod that reports the metrics.
 NODE_JOIN = (
     'count by (service, node) (\n'
     '  (up{job="llmkube-inference"} == 1)\n'
@@ -55,16 +48,10 @@ NODE_JOIN = (
     ')'
 )
 
-# LiteLLM's requested_model only equals the llmkube service name for one lane
-# (flashnext-iggy); the others are catalogue aliases like google/gemma-4-12b-it.
-# The deployment-level metrics carry api_base, whose hostname IS the service,
-# so lane identity is label_replace'd from there. label_replace regexes are
-# RE2 full-match, hence the trailing .* .
 LANE_LABEL = (
     'label_replace({metric}, "lane", "$1", "api_base", "https?://([^./]+)[.:].*")'
 )
 LOCAL_ONLY = '{api_base=~".*svc.cluster.local.*"}'
-
 
 def lane(metric, rate=None, window=None, filtered=True):
     """LiteLLM deployment-level series relabelled to the serving lane name.
@@ -80,16 +67,9 @@ def lane(metric, rate=None, window=None, filtered=True):
         inner = f"rate({inner}[{window or '$__rate_interval'}])"
     return LANE_LABEL.replace("{metric}", inner)
 
-
 def lane_selector(metric, filtered=True):
-    # Raw string: PromQL processes escapes in its own string literals, so the
-    # emitted expression must carry `\\.` (which the selector then reads as
-    # the regex `\.`). A single `\.` is a PromQL parse error, not an RE2 one.
-    # The tail is `.*` not `[^/]*`: PromQL regexes are fully anchored and
-    # api_base continues with `:8080/v1`, which a slash-free class cannot span.
     host = "$lane" if filtered else ".*"
     return r'%s{api_base=~"https?://%s\\.[^/]*svc\\.cluster\\.local.*"}' % (metric, host)
-
 
 def lane_histogram(metric, q="0.95", filtered=True):
     """p95 of a LiteLLM histogram per serving lane.
@@ -108,16 +88,11 @@ def lane_histogram(metric, q="0.95", filtered=True):
             f'    "lane", "$1", "api_base", "https?://([^./]+)[.:].*")) > 0\n'
             f')')
 
-
-# --- panel builders ----------------------------------------------------------
-
 _id = [0]
-
 
 def nid():
     _id[0] += 1
     return _id[0]
-
 
 def row(title, y):
     return {
@@ -125,12 +100,7 @@ def row(title, y):
         "panels": [], "gridPos": {"h": 1, "w": 24, "x": 0, "y": y},
     }
 
-
-# Grafana keys query results per panel by refId: two targets sharing "A"
-# collide and the whole panel renders "No data" even though every expr
-# returns data on its own. Never reuse a refId inside one panel.
 RID = [chr(ord("A") + i) for i in range(26)]
-
 
 def timeseries(title, desc, targets, x, y, w=12, h=8, unit="short", legend="{{service}}"):
     return {
@@ -141,7 +111,6 @@ def timeseries(title, desc, targets, x, y, w=12, h=8, unit="short", legend="{{se
                     "tooltip": {"mode": "multi", "sort": "desc"}},
         "targets": [target(e, l or legend, refid=RID[i]) for i, (e, l) in enumerate(targets)],
     }
-
 
 def stat(title, desc, expr, x, y, w=6, h=4, unit="short", reduce="lastNotNull",
          color="value"):
@@ -156,7 +125,6 @@ def stat(title, desc, expr, x, y, w=6, h=4, unit="short", reduce="lastNotNull",
         "targets": [target(expr)],
     }
 
-
 def table(title, desc, targets, x, y, w=24, h=8, format="table", instant=True):
     return {
         "id": nid(), "type": "table", "title": title, "description": desc,
@@ -167,7 +135,6 @@ def table(title, desc, targets, x, y, w=24, h=8, format="table", instant=True):
                     "sortBy": []},
         "targets": [target(e, fmt=format, instant=instant, refid=RID[i]) for i, e in enumerate(targets)],
     }
-
 
 def histogram(metric_bucket, q="0.95", by=("le", "service"), gate_by=("service",)):
     """p-quantile per label set, for lanes that actually have observations.
@@ -185,7 +152,6 @@ def histogram(metric_bucket, q="0.95", by=("le", "service"), gate_by=("service",
             f'  rate({metric_bucket}[$__rate_interval])\n'
             f')){gate}')
 
-
 def target(expr, legend=None, fmt=None, instant=None, refid="A"):
     t = {"datasource": DS, "expr": expr, "refId": refid}
     if legend:
@@ -196,13 +162,9 @@ def target(expr, legend=None, fmt=None, instant=None, refid="A"):
         t["instant"] = instant
     return t
 
-
-# --- the dashboard -----------------------------------------------------------
-
 panels = []
 y = 0
 
-# ---- Row: Overview ----------------------------------------------------------
 panels.append(row("Overview", y)); y += 1
 panels.append(stat(
     "Serving lanes",
@@ -237,7 +199,6 @@ panels.append(table(
     0, y, h=8, format="table", instant=True))
 y += 8
 
-# ---- Row: Token throughput --------------------------------------------------
 panels.append(row("Token throughput by serving model", y)); y += 1
 panels.append(timeseries(
     "Prompt processing speed (tok/s)",
@@ -291,7 +252,6 @@ panels.append(timeseries(
     12, y, unit="none"))
 y += 8
 
-# ---- Row: Concurrency ------------------------------------------------------
 panels.append(row("Concurrency & queueing", y)); y += 1
 panels.append(timeseries(
     "Requests in flight (engine view)",
@@ -336,7 +296,6 @@ panels.append(timeseries(
     12, y))
 y += 8
 
-# ---- Row: KV cache ---------------------------------------------------------
 panels.append(row("KV cache: usage & hit rate", y)); y += 1
 panels.append(timeseries(
     "KV cache usage (% of pool)",
@@ -400,7 +359,6 @@ panels.append(timeseries(
     12, y))
 y += 8
 
-# ---- Row: Cache hit accounting at the router --------------------------------
 panels.append(row("Speculative decoding & router-side cache accounting", y)); y += 1
 panels.append(timeseries(
     "Speculative-decoding acceptance",
@@ -443,7 +401,6 @@ panels.append(timeseries(
     12, y, unit="none"))
 y += 8
 
-# ---- Row: Engine-side latency ------------------------------------------------
 panels.append(row("Engine-side latency (vLLM-compat surface: vLLM + Radiance)", y)); y += 1
 panels.append(timeseries(
     "Time to first token p95",
@@ -475,7 +432,6 @@ panels.append(timeseries(
     12, y, unit="s"))
 y += 8
 
-# ---- Row: Engine coverage notes ---------------------------------------------
 panels.append(row("Coverage: what each engine does NOT expose", y)); y += 1
 panels.append({
     "id": nid(), "type": "text", "title": "Engine metric coverage",
@@ -537,7 +493,6 @@ def layout(panels):
             x, line_h = 0, 0
     return panels
 
-
 panels = layout(panels)
 
 dash = {
@@ -559,8 +514,6 @@ dash = {
          "includeAll": True, "multi": True, "allValue": ".*",
          "current": {"text": "All", "value": "$__all"},
          "refresh": 2, "sort": 1, "hide": 0,
-         # Regex-anchored metric-family selector instead of a job+up selector:
-         # the engine detector has to match the panels' own definition of a lane.
          "query": "label_values(%s, service)" % LANE_MATCH},
     ]},
     "annotations": {"list": []},

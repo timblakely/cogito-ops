@@ -30,3 +30,16 @@ intentionally shares logged-in cookies with the browser at
 identity. OpenCode conversations share this browser identity and should close
 only their own tabs when done. Snapshot before clicking or typing, and take a
 new snapshot after navigation because element references change.
+
+## `kubernetes/apps/llm/opencode/kustomization.yaml`
+
+Both claims hold state that cannot be re-derived: the agent's HOME (model
+config, session history, the Paseo tool-bridge plugin) and the workspace that
+Paseo's x-opencode-directory paths resolve against. Multi-claim variant, so
+no phantom ${APP}-named claim is generated alongside the two real ones.
+
+The pod reads litellm-key-opencode, which the litellm-operator only creates
+after the LiteLLMVirtualKey in the litellm app has reconciled. Without this
+ordering the container starts first and parks in CreateContainerConfigError
+until a later retry happens to win — same reason open-webui declares it.
+

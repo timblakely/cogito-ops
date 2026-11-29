@@ -1,22 +1,3 @@
-# NOT in the Flux kustomization (same convention as radiance-21-preflight.yaml):
-# one-shot pre-flight for the radiance 2.1.0 -> 2.2.0 engine bump, applied
-# out-of-band with kubectl while the lane keeps serving, BEFORE the image pin is
-# pushed. A failed one-shot Job inside the prune+wait llmkube-resources KS would
-# stall its health check forever, so it lives here instead.
-#
-# Runs `radiance --check` against the LIVE radiance-fleet-config ConfigMap - which
-# this bump does not change - so it validates exactly the file the 2.2.0 pod will
-# read: every key against 2.2's schema (an unknown key is fatal at startup), and
-# every weight path and container format against the PVC (a format refusal names
-# the offending weight). CPU-only on purpose: the lane holds both amd.com/gpu
-# cards, and --check plans without loading them, so this never contends.
-#
-# Mirrors the lane's mount shape (whole ConfigMap at /etc/radiance) and its 48Gi
-# memory limit, because 2.x derives the pinned-host cap from the container limit
-# (75%) and host-pool-mib: 16384 has to fit under it the same way it does in the
-# lane. Inconclusive only if it fails on device enumeration without naming a
-# weight or a key; then the fallback is the startup FINDINGS gate plus a fast
-# jj revert of the pin.
 apiVersion: batch/v1
 kind: Job
 metadata:

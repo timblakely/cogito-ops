@@ -120,3 +120,77 @@ part of this identity from `coding`. It needs no cluster and no credentials.
 version via the release `sha256sum.txt`; talhelper 3.0.38 = `.mise.toml`;
 op 2.42.0 = vendor CDN zip). All tests use fake `op`/`secret-tool`/`curl`
 stubs — they pass with no credentials and no network.
+
+## `services/opencode/recovery/op-headless`
+
+Headless 1Password CLI wrapper shared by the cluster container and the
+laptop (AGENTS.md service-account contract, recovery track).
+
+Exactly one existing service-account source may supply the token; the first
+non-empty one wins, in this order:
+  1. OP_SERVICE_ACCOUNT_TOKEN                      exported environment
+  2. OP_SERVICE_ACCOUNT_TOKEN_FILE                 explicit file path
+  3. OP_HEADLESS_TOKEN_FILE, defaulting to
+     /var/run/secrets/opencode-1password/token     projected secret file
+  4. laptop Secret Service keyring via
+     secret-tool lookup service=1password-service-account account=codex
+     (host attribute intentionally omitted per AGENTS.md; requires
+     DBUS_SESSION_BUS_ADDRESS, so container sessions never hit it)
+
+op binary resolution, first existing: OP_HEADLESS_OP_BIN,
+/usr/local/bin/op (image pin), /usr/bin/op (laptop layout), then PATH `op`.
+
+Hard rules: the token travels only in the child process environment (never
+argv, never printed); biometric/desktop unlock is disabled; `op signin` is
+refused. If no source supplies a token the helper fails closed with exit 3
+and the exact remediation - it never falls back to interactive, desktop,
+or personal-account authentication.
+
+Exit codes: 2 usage error, 3 required source missing (fail closed),
+otherwise the op CLI's own status.
+
+Laptop path only: a Secret Service session bus plus the pinned keyring
+entry. The lookup writes the secret to stdout; capture, never echo.
+
+Token reaches op only through the child environment; OP_BIOMETRIC_UNLOCK_ENABLED
+keeps desktop prompts impossible even if op behaves unexpectedly.
+Use shell builtins: passing the token through `env NAME=value` would briefly
+expose it in that process's argv before exec.
+
+
+## `services/opencode/recovery/recovery-checkpoint.sh`
+
+Truthful recovery checkpoint for the cluster side of the OpenCode admin
+host. Run inside the OpenCode pod. It records what a future recovery or
+handoff could actually rely on RIGHT NOW - binaries, credential sources,
+daemons, storage - as one PASS/WARN/FAIL block plus a JSONL journal entry.
+
+Read-only by construction: it probes versions, parses a loopback Paseo
+host list, checks file presence, and writes only its own journal. It
+registers/pairs nothing, restarts nothing, and performs no cluster
+mutation. The laptop is operator-provisioned for recovery and is
+deliberately unreachable from here when the cluster is down; this tool
+does not pretend otherwise and offers no failover automation.
+
+--gate: exit 1 unless every section passed (fail closed). Default mode
+records the honest state and exits 0 even on FAIL.
+
+Env: RECOVERY_JOURNAL  journal path, default
+       $HOME/.local/state/opencode-recovery/recovery-journal.jsonl
+     OPENCODE_URL      default http://127.0.0.1:4096
+     PASEO_DAEMON_ENDPOINT default 127.0.0.1:6767
+
+2. Verify authentication, not just that a token-shaped value was supplied.
+Identity output is discarded: the journal records no account details.
+
+3. The OpenCode server this pod's agent stack depends on (auth may reject
+   an unauthenticated probe; any HTTP answer still proves it is serving).
+
+4. Paseo daemon (loopback) and its runner-host view. An empty list is the
+   expected steady state: the recovery laptop is operator-provisioned and
+   is not a connected cluster runner. Informational only.
+
+5. Reader identity and durable paths the journal itself relies on. The
+shell tool environment does not always inherit KUBECONFIG, so probe the
+documented locations instead of exporting anything here.
+

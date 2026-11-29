@@ -41,22 +41,16 @@ from pathlib import Path
 
 import yaml
 
-# core paths: must render cleanly; catalogue and backends live here
 RENDER_PATHS = [
     "kubernetes/apps/llm/litellm/app",
     "kubernetes/apps/llm/llmkube/resources",
 ]
-# consumer paths: parsed file-by-file (their kustomizations patch resources
-# injected by shared Flux components and cannot build standalone); they only
-# feed the env-reference check
 RAW_PATHS = [
     "kubernetes/apps/llm/open-webui/app",
 ]
 
-# env keys whose values are model names (comma-separated allowed)
 MODEL_ENV_KEYS = {"DEFAULT_MODELS", "MODEL", "MODELS", "TASK_MODEL",
                   "WIKI_MODEL", "RAG_EMBEDDING_MODEL", "RAG_RERANKING_MODEL"}
-
 
 def render(paths):
     """kustomize build each path, pre-substituting Flux's ${APP} var the way
@@ -78,7 +72,6 @@ def render(paths):
         docs += [d for d in yaml.safe_load_all(out.stdout) if d]
     return docs
 
-
 def parse_raw(paths):
     docs = []
     for p in paths:
@@ -88,7 +81,6 @@ def parse_raw(paths):
             except yaml.YAMLError:
                 pass  # templated files; env refs live in parseable manifests
     return docs
-
 
 def collect(docs):
     state = {"models": {}, "keys": {}, "key_roles": {}, "backends": {},
@@ -112,13 +104,6 @@ def collect(docs):
         elif kind == "LiteLLMVirtualKey":
             name = meta.get("name")
             state["keys"][name] = spec.get("models")
-            # The k8s object name carries rotation suffixes - reviewer.yaml is
-            # metadata.name reviewer-v2 after a credential rotation - while
-            # keyAlias is the stable role identity LiteLLM actually sees. Index
-            # roles off the alias so rotating a key does not read as a missing
-            # one. Consumer keys (Hermes, open-webui, pi) do not use the role-
-            # prefix and fall back to the object name, which is already their
-            # role identity.
             alias = spec.get("keyAlias") or ""
             role = alias[len("role-"):] if alias.startswith("role-") else name
             state["key_roles"][role] = name
@@ -130,7 +115,6 @@ def collect(docs):
             state["routers"].add(f"{meta.get('name')}-router-proxy")
         elif kind == "LiteLLMProxy":
             state["proxies"].append(spec)
-        # env-style model references anywhere in the doc
         def walk(node):
             if isinstance(node, dict):
                 if set(node) >= {"name", "value"} and node["name"] in MODEL_ENV_KEYS:
@@ -145,7 +129,6 @@ def collect(docs):
         walk(d)
     return state
 
-
 def fallback_map(proxies):
     fb = {}
     for spec in proxies:
@@ -156,26 +139,22 @@ def fallback_map(proxies):
                     fb.setdefault(primary, []).extend(targets or [])
     return fb
 
-
 def service_of(api_base):
     if not api_base or "svc" not in api_base and ".llm" not in api_base:
         return None
     host = api_base.split("//", 1)[-1].split("/", 1)[0].split(":", 1)[0]
     return host.split(".")[0]
 
-
 def check(state):
     errors, warnings = [], []
     names = set(state["models"])
     fb = fallback_map(state["proxies"])
 
-    # 1. key scopes resolve
     for key, scope in state["keys"].items():
         for m in scope or []:
             if m not in names:
                 errors.append(f"key '{key}' scope names unknown model '{m}'")
 
-    # 2. fallback names resolve
     for primary, targets in fb.items():
         if primary not in names:
             errors.append(f"fallback primary '{primary}' is not a modelName")
@@ -183,7 +162,6 @@ def check(state):
             if t not in names:
                 errors.append(f"fallback target '{t}' (of '{primary}') is not a modelName")
 
-    # 3 + 4. backends exist; context mirror
     known_svcs = set(state["backends"]) | state["routers"] | {"litellm"}
     for name, entries in state["models"].items():
         for e in entries:
@@ -217,17 +195,14 @@ def check(state):
                     f"model '{name}' routes via ModelRouter '{svc}' - context "
                     f"mirror not verifiable against a single backend")
 
-    # 5. coordinator has no fallback
     if "coordinator" in fb:
         errors.append("'coordinator' must not have a fallback entry "
                       "(cache-locality rule)")
 
-    # 6. preemptible-backed aliases need a fallback
     for name, entries in state["models"].items():
         if any(e["preemptible"] for e in entries) and name not in fb:
             errors.append(f"preemptible-backed model '{name}' has no fallback")
 
-    # 7. same-model fallbacks + scope closure
     def underlying(n):
         return {e["underlying"] for e in state["models"].get(n, [])}
     for primary, targets in fb.items():
@@ -247,16 +222,11 @@ def check(state):
                         f"key '{key}' scope holds '{m}' but not its fallback "
                         f"target '{t}' - the fallback path bypasses scope checks")
 
-    # 8. consumer env model refs resolve
     for env_key, value in state["env_refs"]:
         for m in [v.strip() for v in value.split(",") if v.strip()]:
             if m not in names:
                 errors.append(f"consumer env {env_key} names unknown model '{m}'")
 
-    # 9. Consumer services must not regain broad or cross-role credentials.
-    # The coordinator/planner/scout/reviewer/escalation workflow tiers were
-    # retired (October 2026 teardown); their replacement redesign must re-add
-    # its role keys here when the new topology lands.
     expected_role_scopes = {
         "coder": {"coder"},
         "worker": {"worker"},
@@ -277,11 +247,8 @@ def check(state):
 
     return errors, warnings
 
-
-# Check 10. manual/ one-shot pre-flight Jobs, and the fleet file they must gate.
 PREFLIGHT_GLOB = "kubernetes/apps/llm/llmkube/resources/manual/radiance-*-preflight.yaml"
 FLEET_CONFIGMAP = "radiance-fleet-config"
-
 
 def check_preflight_copies(root, docs):
     """A pre-flight that drifted from the lane's bytes gates a file nobody loads.
@@ -325,7 +292,6 @@ def check_preflight_copies(root, docs):
                 f"kubernetes/apps/llm/llmkube/resources/radiance-deleuze.yaml")
     return errors, warnings
 
-
 def main():
     root = Path(__file__).resolve().parent.parent
     docs = render([str(root / p) for p in RENDER_PATHS])
@@ -352,12 +318,6 @@ def main():
         else:
             print("self-test: broken scope correctly detected")
 
-        # Check 9 keyed off the k8s object name, so a rotated credential
-        # (reviewer -> reviewer-v2) read as a MISSING role key and the whole
-        # catalogue failed validation while being perfectly correct. That shape
-        # of bug is a false positive, which no "assert the error fires" case
-        # can catch - so assert the opposite here: a role whose object name
-        # differs from it must still resolve.
         rotated = {r: k for r, k in state["key_roles"].items() if r != k}
         if not rotated:
             print("self-test: no rotated role key present to exercise the role index")
@@ -372,7 +332,6 @@ def main():
                 pairs = ", ".join(f"{r} -> {k}" for r, k in sorted(rotated.items()))
                 print(f"self-test: rotated role key(s) resolve ({pairs})")
 
-        # Assert check 9 still fires when a role key is genuinely absent.
         broken = deepcopy(state)
         victim = next(iter(sorted(broken["key_roles"])))
         broken["key_roles"].pop(victim)
@@ -384,7 +343,6 @@ def main():
         else:
             print(f"self-test: absent role key '{victim}' correctly detected")
 
-        # The context mirror has two failure shapes now; assert both fire.
         for label, mutate, needle in (
             ("over-declared context",
              lambda e, backend: e.update(maxInputTokens=backend + 1),
@@ -413,11 +371,6 @@ def main():
             else:
                 print(f"self-test: {label} correctly detected")
 
-        # Check 10 is a byte comparison across two files, so its interesting
-        # failure is silence: a preflight that quietly stopped matching the lane
-        # would still "pass". Assert the drift is caught, and that a preflight
-        # which mounts the live ConfigMap instead of embedding a copy is not
-        # reported at all.
         broken_docs = deepcopy(docs)
         hit = 0
         for d in broken_docs:
@@ -441,7 +394,6 @@ def main():
         print(f"RESULT: {len(errors)} failure(s)")
         sys.exit(1)
     print("RESULT: catalogue valid")
-
 
 if __name__ == "__main__":
     main()

@@ -1,16 +1,4 @@
 ---
-# The preemptible Amnesia lane's passthrough alias (HF-style name, like the
-# Qwen one). Best-effort by design: a Fenrir game launch on Amnesia preempts
-# this backend (gaming-interactive 20000 vs llmkube-low 1000), so the proxy
-# may see the backend vanish mid-session. Deliberately NO fallback: the
-# validator's preemptible rule keys off the cogito.dev/preemptible annotation
-# and this lane has no same-model peer to fall back to; consumers choose it
-# knowingly.
-#
-# maxInputTokens mirrors contextSize in
-# llmkube/resources/gemma-4-12b-amnesia.yaml exactly (32768 = the measured
-# guaranteed fit of Q8_0 + q8 KV on the 16 GB card; the bench ladder up from
-# there is tracked in plans/llm/gemma-4-12b-amnesia-2026-10-07.md).
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMModel
 metadata:
@@ -26,16 +14,6 @@ spec:
       timeout: 1800
   info:
     supportsFunctionCalling: true
-    # Vision gate closed 2026-10-22. The lane mounts its matched projector
-    # (llmkube/resources/gemma-4-12b-amnesia.yaml: --mmproj mmproj-F16.gguf
-    # --no-mmproj-offload) and llama-server logs "loaded multimodal model".
-    # Round-trip through this alias with a generated PNG carrying a random
-    # colour from an 8-colour palette: 320x240 green -> "Green", purple ->
-    # "Purple" (1.6-3.3s each, prompt_tokens 113 with image vs 31 text-only,
-    # +82). The text-only control on the same prompt answered "please provide
-    # the image", so the correct colours are not guesses. The plan's
-    # supportsVision-absent gate (plans/llm/gemma-4-12b-amnesia-2026-10-07.md)
-    # required exactly this proof.
     supportsVision: true
     maxInputTokens: 65536
     maxOutputTokens: 8192

@@ -1,23 +1,4 @@
 #!/bin/sh
-# Truthful recovery checkpoint for the cluster side of the OpenCode admin
-# host. Run inside the OpenCode pod. It records what a future recovery or
-# handoff could actually rely on RIGHT NOW - binaries, credential sources,
-# daemons, storage - as one PASS/WARN/FAIL block plus a JSONL journal entry.
-#
-# Read-only by construction: it probes versions, parses a loopback Paseo
-# host list, checks file presence, and writes only its own journal. It
-# registers/pairs nothing, restarts nothing, and performs no cluster
-# mutation. The laptop is operator-provisioned for recovery and is
-# deliberately unreachable from here when the cluster is down; this tool
-# does not pretend otherwise and offers no failover automation.
-#
-# --gate: exit 1 unless every section passed (fail closed). Default mode
-# records the honest state and exits 0 even on FAIL.
-#
-# Env: RECOVERY_JOURNAL  journal path, default
-#        $HOME/.local/state/opencode-recovery/recovery-journal.jsonl
-#      OPENCODE_URL      default http://127.0.0.1:4096
-#      PASEO_DAEMON_ENDPOINT default 127.0.0.1:6767
 set -eu
 
 prog=${0##*/}
@@ -45,7 +26,6 @@ add() { # status name detail
         "$name" "$status" "$(printf '%s' "$detail" | tr -d '"\\\n')")"
 }
 
-# 1. Administration binaries this recipe is supposed to ship.
 missing_bins=
 for tool in talosctl talhelper op op-headless kubectl jj; do
     command -v "$tool" >/dev/null 2>&1 || missing_bins="$missing_bins $tool"
@@ -57,8 +37,6 @@ else
     printf '  PROVISION: rebuild/deploy the image with services/opencode/Dockerfile admin pins to provide:%s\n' "$missing_bins" >> "$provision"
 fi
 
-# 2. Verify authentication, not just that a token-shaped value was supplied.
-# Identity output is discarded: the journal records no account details.
 if command -v op-headless >/dev/null 2>&1; then
     op-headless whoami >/dev/null 2>&1 && rc=0 || rc=$?
     if [ "$rc" = 0 ]; then
@@ -79,8 +57,6 @@ else
     printf '  PROVISION: deploy the image containing recovery/op-headless at /usr/local/bin/op-headless\n' >> "$provision"
 fi
 
-# 3. The OpenCode server this pod's agent stack depends on (auth may reject
-#    an unauthenticated probe; any HTTP answer still proves it is serving).
 if code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$opencode_url/" 2>/dev/null) && \
    [ "$code" != 000 ]; then
     add PASS opencode-server "answered HTTP $code at $opencode_url"
@@ -89,9 +65,6 @@ else
     printf '  PROVISION: recover the OpenCode container in the pod before any handoff\n' >> "$provision"
 fi
 
-# 4. Paseo daemon (loopback) and its runner-host view. An empty list is the
-#    expected steady state: the recovery laptop is operator-provisioned and
-#    is not a connected cluster runner. Informational only.
 if command -v paseo >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 && \
    hosts=$(timeout 15 paseo --host "$paseo_endpoint" host ls --json 2>/dev/null) && \
    summary=$(printf '%s' "$hosts" | python3 -c '
@@ -110,9 +83,6 @@ else
     add WARN paseo-daemon "loopback daemon host list unavailable at $paseo_endpoint"
 fi
 
-# 5. Reader identity and durable paths the journal itself relies on. The
-# shell tool environment does not always inherit KUBECONFIG, so probe the
-# documented locations instead of exporting anything here.
 kc=${KUBECONFIG:-}
 for candidate in "$HOME/.kube/config" /etc/opencode/kube/config; do
     if [ -z "$kc" ] && [ -r "$candidate" ]; then
@@ -136,7 +106,6 @@ for path in "$HOME/.paseo" "${RECOVERY_WORKSPACE:-/workspace}"; do
     fi
 done
 
-# Journal: one honest line per run, append-only JSONL.
 overall=ok
 case "$sections" in *'"status":"FAIL"'*) overall=blocked ;; esac
 mkdir -p "${journal%/*}"

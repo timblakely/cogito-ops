@@ -563,3 +563,30 @@ curl -s -X POST http://localhost:4483/mcp \
 
 Known loosening for toy phase: `UNIFI_LOCAL_VERIFY_SSL=false` (self-signed
 console cert) — see upgrade note in `unifi-mcp/mcpserver.yaml`.
+
+## `kubernetes/apps/llm/toolhive/kustomization.yaml`
+
+Hand-written like ./flux-ops-ks.yaml rather than generated from RESOURCES:
+the app-resources component expands one resource name into one sibling
+Kustomization, and RESOURCES still names unifi-mcp.
+
+
+## `kubernetes/apps/llm/toolhive/paseo-ks.yaml`
+
+Deliberately nothing between this app and the opencode app, in either
+direction. The gateway's failureHandling is best_effort, so a missing Paseo
+backend costs search hits and nothing else; making the agent host depend on
+this Kustomization (or the reverse) would let a broken ToolHive app block the
+pod that runs every agent session.
+
+
+## `kubernetes/apps/llm/toolhive/vmcp-ks.yaml`
+
+The backend must exist before the gateway indexes it, otherwise the first
+reconcile reports an empty group.
+
+The pod consumes litellm-key-toolhive-optimizer, which the litellm-operator
+only creates once the LiteLLMVirtualKey has reconciled. Without this
+ordering the container starts first and parks in CreateContainerConfigError
+(same reason opencode declares it).
+

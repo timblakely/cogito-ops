@@ -2,7 +2,6 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/controlplaneio-fluxcd/charts/refs/heads/main/charts/flux-instance/values.schema.json
 instance:
   distribution:
-    # renovate: datasource=github-releases depName=controlplaneio-fluxcd/distribution
     version: 2.x
     registry: "ghcr.io/fluxcd"
     artifact: oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests:v0.40.0
@@ -53,7 +52,6 @@ instance:
           kind: Deployment
           name: (kustomize-controller|helm-controller|source-controller)
       - # Keep enough kustomize workers free for children while parent
-        # Kustomizations wait in health checks (ten workers all blocked there).
         patch: |
           - op: add
             path: /spec/template/spec/containers/0/args/-
@@ -71,8 +69,6 @@ instance:
           kind: Deployment
           name: kustomize-controller
       - # Give the busy controller room to serve probes during reconciliation.
-        # It was repeatedly killed by 1s liveness timeouts with one CPU and
-        # 1Gi of memory, leaving every GitOps app on an old revision.
         patch: |
           apiVersion: apps/v1
           kind: Deployment

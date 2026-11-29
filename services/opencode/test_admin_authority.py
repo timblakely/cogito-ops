@@ -16,10 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
 MCP = ROOT / "kubernetes/apps/llm/toolhive/flux-ops"
 
-
 def documents(path):
     return list(yaml.safe_load_all(path.read_text()))
-
 
 def cluster_admin_bindings():
     """Every ClusterRoleBinding across the owned manifests that points at
@@ -34,7 +32,6 @@ def cluster_admin_bindings():
                     bindings.setdefault(key, []).append(doc["metadata"]["name"])
     return bindings
 
-
 class AdminAuthorityTests(unittest.TestCase):
     def test_both_admin_identities_are_bound_to_cluster_admin(self):
         bindings = cluster_admin_bindings()
@@ -44,8 +41,6 @@ class AdminAuthorityTests(unittest.TestCase):
             self.assertEqual(len(bindings[key]), 1, f"{sa} bound more than once")
 
     def test_service_account_names_are_kept_to_avoid_pod_restart(self):
-        # Renaming would churn the HelmRelease and restart the admin pod, so
-        # compatibility names are load-bearing.
         sa_names = {d["metadata"]["name"] for d in documents(APP / "cluster-access.yaml")
                     if d["kind"] == "ServiceAccount"}
         self.assertIn("opencode-reader", sa_names)
@@ -58,8 +53,6 @@ class AdminAuthorityTests(unittest.TestCase):
                          "opencode-flux-operator")
 
     def test_admin_identity_stays_non_root(self):
-        # cluster-admin is the trust boundary; the container must not run as
-        # root or escalate.
         values = documents(APP / "helmrelease.yaml")[0]["spec"]["values"]
         controller = values["controllers"]["opencode"]
         pod = controller["pod"]["securityContext"]
@@ -69,8 +62,6 @@ class AdminAuthorityTests(unittest.TestCase):
             self.assertFalse(container["securityContext"]["allowPrivilegeEscalation"])
 
     def test_config_allows_unattended_shell_and_mcp(self):
-        # V2 MCP permission actions are `<server>_<tool>` with resource `*`;
-        # a bare `mcp` action matches nothing and must not be relied on.
         config = json.loads(documents(APP / "opencode-config.yaml")[0]["data"]["opencode.json"])
         rules = config["permissions"]
         shell = {r["resource"]: r["effect"] for r in rules if r["action"] == "shell"}
@@ -88,10 +79,6 @@ class AdminAuthorityTests(unittest.TestCase):
                 self.assertEqual(rule["resource"], "*")
 
     def test_config_keeps_policy_denials(self):
-        # Denied by repository policy (jj-only) and as accidental-disclosure
-        # hygiene for the read tool only. These are not containment: the fully
-        # trusted admin has unrestricted shell and cluster-admin and could
-        # reach the same bytes by other means.
         config = json.loads(documents(APP / "opencode-config.yaml")[0]["data"]["opencode.json"])
         rules = config["permissions"]
         self.assertEqual(next(r for r in rules if r["resource"] == "git push *")["effect"],
@@ -101,7 +88,6 @@ class AdminAuthorityTests(unittest.TestCase):
             self.assertEqual(rule["effect"], "deny")
 
     def test_model_catalogue_is_untouched_by_the_permission_change(self):
-        # The permission edit must not disturb the provider/model catalogue.
         config = json.loads(documents(APP / "opencode-config.yaml")[0]["data"]["opencode.json"])
         self.assertEqual(config["model"], "cogito/flashnext-deleuze")
         self.assertEqual(set(config["providers"]["cogito"]["models"]),
@@ -112,8 +98,6 @@ class AdminAuthorityTests(unittest.TestCase):
                           "gpt-6-sol", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra"})
 
     def test_toolhive_tunnel_denial_for_the_admin_identity_is_gone(self):
-        # Fully trusted admin: no ValidatingAdmissionPolicy may keep
-        # opencode-reader out of pod CONNECT (exec/attach/portforward).
         self.assertFalse((MCP / "tunnel-policy.yaml").exists())
         resources = yaml.safe_load((MCP / "kustomization.yaml").read_text())["resources"]
         self.assertNotIn("tunnel-policy.yaml", resources)
@@ -125,8 +109,6 @@ class AdminAuthorityTests(unittest.TestCase):
                                      f"{path.name} still restricts the admin identity")
 
     def test_toolhive_backend_network_guard_is_kept(self):
-        # The admin grant removes admin-targeted restrictions only; the
-        # backend ingress guard for every other pod must remain.
         policies = documents(MCP / "networkpolicy.yaml")
         names = {d["metadata"]["name"] for d in policies}
         self.assertIn("flux-ops-backend", names)
@@ -143,7 +125,6 @@ class AdminAuthorityTests(unittest.TestCase):
         self.assertEqual(server["authzConfig"]["inline"]["policies"], [
             'permit(principal == Client::"system:serviceaccount:llm:opencode-reader", action, resource);'
         ])
-
 
 if __name__ == "__main__":
     unittest.main()

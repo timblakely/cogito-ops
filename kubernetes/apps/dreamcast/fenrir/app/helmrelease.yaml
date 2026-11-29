@@ -26,7 +26,6 @@ spec:
               - --proxy-service-name=direwolf
             env:
               AGENT_IMAGE: docker.io/shrinedogg/wolf-agent@sha256:f51e52cee40645dd6a4cb8d216dcf94f9c35257e2a884be35eaceccc2bb966bc
-              # Original runtime/compositor with upstream wolf#459 backported.
               WOLF_IMAGE: ghcr.io/timblakely/wolf:5ee830a-held-modifiers-38847433409@sha256:4e5d97f7fedefd715143e10136655e12050389f7b632b55e4a11991b95c5e1ca
       moonlight_proxy:
         containers:
@@ -41,9 +40,6 @@ spec:
         annotations:
           lbipam.cilium.io/ips: "192.168.69.100"
           external-dns.alpha.kubernetes.io/hostname: ophelia.internal
-        # The proxy listens in plain HTTP on 47989 and HTTPS on 47984.
-        # The chart's default port names are reversed; the User controller
-        # selects the port named http for its public PIN URL.
         ports:
           http:
             port: 47989

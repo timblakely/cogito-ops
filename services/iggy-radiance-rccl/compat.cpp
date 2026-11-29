@@ -2,9 +2,6 @@
 #include <string>
 #include <unordered_map>
 
-// Radiance 0.9.3's PyTorch 2.11 links seven symbols that ROCm 7.1.1 RCCL
-// does not export. The collective path does not use the six APIs below.
-// Make an unexpected call fail visibly instead of silently pretending it ran.
 struct ncclComm;
 
 __attribute__((visibility("default")))

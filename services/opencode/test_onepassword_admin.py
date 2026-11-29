@@ -28,10 +28,8 @@ VAULT_REFERENCE = "op://kubernetes/opencode/COGITO-OPENCODE-ADMIN"
 MOUNT_PATH = "/var/run/secrets/opencode-1password"
 TOKEN_SHAPE = re.compile(r"\bops_[A-Za-z0-9_-]{10,}")
 
-
 def documents(path):
     return [d for d in yaml.safe_load_all(path.read_text()) if d]
-
 
 class IdentitySourceTests(unittest.TestCase):
     @classmethod
@@ -55,8 +53,6 @@ class IdentitySourceTests(unittest.TestCase):
             "secretKey": "token",
             "remoteRef": {"key": "opencode", "property": "COGITO-OPENCODE-ADMIN"},
         }])
-        # The documented reference resolves through this store: `opencode` is an
-        # item in the Kubernetes vault the ClusterSecretStore exposes as vault 1.
         store = documents(STORES / "onepassword.yaml")[0]
         self.assertEqual(store["spec"]["provider"]["onepassword"]["vaults"],
                          {"Kubernetes": 1})
@@ -65,8 +61,6 @@ class IdentitySourceTests(unittest.TestCase):
                                                     self.spec["data"][0]["remoteRef"]["property"]))
 
     def test_refresh_is_periodic_not_generated_once(self):
-        # A rotation must reach the pod: OnChange/CreatedOnce semantics would
-        # strand a revoked token until the next pod restart.
         self.assertEqual(self.spec["refreshInterval"], "1h")
         self.assertNotIn("refreshPolicy", self.spec)
 
@@ -78,8 +72,6 @@ class IdentitySourceTests(unittest.TestCase):
         self.assertEqual(target["template"]["type"], "Opaque")
 
     def test_projected_file_name_matches_the_helper_default(self):
-        # A Secret volume projects each key as a file name, so the key IS the
-        # path basename op-headless reads when nothing overrides it.
         template = self.spec["target"]["template"]
         self.assertEqual(list(template["data"]), ["token"])
         self.assertEqual(template["data"]["token"], "{{ .token }}")
@@ -95,7 +87,6 @@ class IdentitySourceTests(unittest.TestCase):
                    if p.name != "kustomization.yaml"}
         self.assertEqual(set(listed), on_disk)
 
-
 class RotationSafetyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -105,16 +96,11 @@ class RotationSafetyTests(unittest.TestCase):
         cls.persistence = values["persistence"]
 
     def test_reloader_opt_out_is_on_the_mounted_secret(self):
-        # The controller opts in wholesale, so without this annotation every
-        # hourly refresh would rehash the pod template and end active sessions.
         self.assertEqual(self.controller["annotations"]["reloader.stakater.com/auto"], "true")
         annotations = self.spec["target"]["template"]["metadata"]["annotations"]
         self.assertEqual(annotations["reloader.stakater.com/ignore"], "true")
 
     def test_mount_is_the_pre_existing_optional_projection(self):
-        # Unchanged by this task: the deployment already projected the Secret,
-        # it just had nothing behind it. `optional` keeps the pod schedulable
-        # while the ExternalSecret is still unprovisioned.
         volume = self.persistence["onepassword-identity"]
         self.assertEqual(volume["type"], "custom")
         secret = volume["volumeSpec"]["secret"]
@@ -128,10 +114,7 @@ class RotationSafetyTests(unittest.TestCase):
                 self.assertTrue(mount["readOnly"])
 
     def test_token_never_enters_the_pod_spec_as_an_environment_variable(self):
-        # File-read only: a secretKeyRef would pin the value at container start
-        # and make rotation a restart, which is what the annotation avoids.
         self.assertNotIn("opencode-1password", json.dumps(self.controller))
-
 
 class NoCommittedCredentialTests(unittest.TestCase):
     """The reference is a pointer, never a value: nothing under the checked-in
@@ -154,7 +137,6 @@ class NoCommittedCredentialTests(unittest.TestCase):
         text = ES.read_text()
         self.assertNotIn("stringData", text)
         self.assertIsNone(TOKEN_SHAPE.search(text))
-        # The name may exist only as this source and the pre-existing mount.
         holders = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "kubernetes").rglob("*.yaml")
                          if "opencode-1password" in p.read_text(errors="ignore"))
         self.assertEqual(holders, [
@@ -163,14 +145,10 @@ class NoCommittedCredentialTests(unittest.TestCase):
         ])
 
     def test_only_the_helper_reads_the_projected_token(self):
-        # Shipped runtime code, not docs or tests: the path stays behind
-        # op-headless (checkpoint only reports on it). This checks shipped
-        # recovery helpers, not containment against the trusted admin shell.
         readers = sorted(p.name for p in (ROOT / "services/opencode/recovery").iterdir()
                          if p.is_file() and p.suffix not in (".md", ".py")
                          and MOUNT_PATH in p.read_text())
         self.assertEqual(readers, ["op-headless", "recovery-checkpoint.sh"])
-
 
 class CodingIsolationTests(unittest.TestCase):
     def test_coding_holds_no_part_of_the_admin_identity(self):
@@ -188,9 +166,6 @@ class CodingIsolationTests(unittest.TestCase):
                 if doc["kind"] != "ExternalSecret":
                     continue
                 target = doc["spec"]["target"]["name"]
-                # Every credential the coding track mints is coding-scoped by
-                # name; none may reuse an admin Secret, least of all the vault
-                # identity.
                 self.assertIn("coding", target, f"{path}: {target} is not coding-scoped")
                 self.assertNotEqual(target, "opencode-1password", path)
                 for item in doc["spec"].get("data", []):
@@ -202,7 +177,6 @@ class CodingIsolationTests(unittest.TestCase):
         for volume in values["persistence"].values():
             self.assertNotIn("opencode-1password", json.dumps(volume))
         self.assertNotIn(MOUNT_PATH, json.dumps(values))
-
 
 if __name__ == "__main__":
     unittest.main()

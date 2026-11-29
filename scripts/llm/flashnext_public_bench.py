@@ -20,22 +20,18 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-
 CASES = [
     ("prose", "Write a detailed technical explanation of how a B-tree index works in a database.", 256),
     ("JSON", "Output a JSON array of 200 objects with fields id,name,category,price,in_stock. Only JSON.", 800),
     ("code", "Write a complete Python module implementing an LRU cache with TTL expiry, type hints and docstrings.", 600),
 ]
 
-
 def post(endpoint, path, payload, timeout=1800):
     req = urllib.request.Request(endpoint + path, data=json.dumps(payload).encode(),
                                  headers={"Content-Type": "application/json"})
     return urllib.request.urlopen(req, timeout=timeout)
 
-
 def tokens(endpoint, model, prompt):
-    # Radiance requires one input field; llama.cpp uses content.
     try:
         with post(endpoint, "/tokenize", {"model": model, "prompt": prompt}) as r:
             d = json.load(r)
@@ -48,7 +44,6 @@ def tokens(endpoint, model, prompt):
         with post(endpoint, "/tokenize", {"content": prompt}) as r:
             d = json.load(r)
     return int(d["count"]) if "count" in d else len(d["tokens"])
-
 
 def fit(endpoint, model, prefix, corpus, target):
     low, high = 1, len(corpus)
@@ -67,7 +62,6 @@ def fit(endpoint, model, prefix, corpus, target):
             high = mid - 1
     return best, best_count
 
-
 def counters(endpoint):
     result = {}
     for path in ("/stats", "/metrics"):
@@ -84,7 +78,6 @@ def counters(endpoint):
             pass
     return result
 
-
 def trial(endpoint, payload, label, barrier=None):
     before = counters(endpoint) if barrier is None else {}
     if barrier:
@@ -95,7 +88,6 @@ def trial(endpoint, payload, label, barrier=None):
     record = {"label": label, "prompt_sha256": hashlib.sha256(payload.get("prompt", json.dumps(payload.get("messages"))).encode()).hexdigest(),
               "payload_settings": {k: v for k, v in payload.items() if k not in ("prompt", "messages")}, "before": before}
     if barrier and "messages" in payload:
-        # Retain the variable part so a concurrent request can be replayed alone.
         record["concurrency_nonce"] = payload["messages"][-1]["content"].splitlines()[0]
     try:
         route = "/v1/chat/completions" if "messages" in payload else "/v1/completions"
@@ -114,7 +106,6 @@ def trial(endpoint, payload, label, barrier=None):
                     delta = c.get("delta") or {}
                     part = c.get("text", delta.get("content", ""))
                     thought = delta.get("reasoning_content") or delta.get("reasoning") or ""
-                    # For raw PP, an empty decoded token is still an output event.
                     if part or thought or "text" in c:
                         now = time.perf_counter()
                         if first is None:
@@ -139,7 +130,6 @@ def trial(endpoint, payload, label, barrier=None):
         record.update(ok=False, error=detail, wall_s=time.perf_counter()-start)
     record["after"] = counters(endpoint) if barrier is None else {}
     return record
-
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -194,8 +184,6 @@ def main():
             p.error("--corpus is required for publisher-pp")
         corpus = args.corpus.read_text()
         artifact["corpus_sha256"] = hashlib.sha256(args.corpus.read_bytes()).hexdigest()
-        # Radiance's fnpf.sh uses four bytes per target token, a warmup and
-        # three measured repetitions. Its published rate includes the response.
         for size in (8192, 32768, 65536):
             repeated = corpus * (size * 4 // len(corpus) + 1)
             for i in range(args.repetitions + 1):
@@ -245,7 +233,6 @@ def main():
                 results = [None]*n
                 workers = []
                 for i in range(n):
-                    # Leading nonce prevents sharing cached context across C2 requests.
                     user = prompt+f"\nSession {i}."
                     if args.protocol == "c2":
                         user = f"independent {i} {repetition} {time.time_ns()}\n"+user
@@ -264,7 +251,6 @@ def main():
     failed = [r for r in artifact["trials"] if not r["ok"]]
     if failed:
         raise SystemExit(1)
-
 
 if __name__ == "__main__":
     main()

@@ -172,3 +172,22 @@ health, completions and image ingestion with both GPU UUIDs and memory peaks.
 
 Local recipe validation alone does not prove native compilation, package-index
 availability or image publication. No workstation CUDA compilation is intended.
+
+## `kubernetes/apps/llm/llmkube/resources/manual/maya-m/image/Dockerfile`
+
+Keep the pinned devel base: no unverified runtime CUDA-library surgery.
+
+Preseed the upstream dependency at its pinned path, with an archive checksum gate.
+
+The /opt copy survives a future PVC mounted at /model. Copy it back to the
+exact build path through a nested emptyDir init; venv shebangs are absolute.
+
+
+## `kubernetes/apps/llm/llmkube/resources/manual/maya-m/image/build.sh`
+
+A privileged OCI worker otherwise creates host-root /buildkit cgroups and
+moves its daemon to /init, bypassing the Pod's CPU/memory limits on Talos.
+
+Set this at daemon level: putting the Pod UID in a frontend cgroup-parent
+option changes RUN cache keys and defeats cache reuse after Pod replacement.
+

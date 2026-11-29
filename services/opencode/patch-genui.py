@@ -15,13 +15,11 @@ PATCHED_HASHES = {
     "server/data-source.ts": "768b60a0360942d7c0bfdbc08337b5bd7c056ba1a8f8bbd9bdda5a99d3221f44",
 }
 
-
 def patch(root, check=False):
     package = json.loads((root / "package.json").read_text())
     if (package.get("name"), package.get("version")) != ("paseo-plugin-genui", "0.3.3"):
         raise ValueError("GenUI compatibility patch requires paseo-plugin-genui@0.3.3")
     sources = {}
-    # Check every input before writing anything; upgrades must be reviewed.
     for relative, expected in (PATCHED_HASHES if check else ORIGINAL_HASHES).items():
         data = (root / relative).read_bytes()
         if hashlib.sha256(data).hexdigest() != expected:
@@ -84,7 +82,6 @@ def patch(root, check=False):
     for relative, text in sources.items():
         (root / relative).write_text(text)
     print("Applied Cogito shared-OpenCode compatibility to GenUI 0.3.3")
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

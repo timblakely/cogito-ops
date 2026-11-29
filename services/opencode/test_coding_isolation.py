@@ -42,18 +42,14 @@ BUNDLED_PASEO_PROVIDERS = ["hermes", "claude", "codex", "copilot",
                            "antigravity", "pi", "omp", "muse"]
 IPV4_TOKEN = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?\b")
 
-
 def docs(path):
     return [d for d in yaml.safe_load_all(path.read_text()) if d]
-
 
 def by_kind(path, kind):
     return [d for d in docs(path) if d.get("kind") == kind]
 
-
 def embedded(path, key):
     return json.loads(yaml.safe_load(path.read_text())["data"][key])
-
 
 def settings_values():
     """data map of the ClusterExternalSecret template in cluster-settings.yaml
@@ -62,13 +58,11 @@ def settings_values():
     spec = yaml.safe_load(CLUSTER_SETTINGS.read_text())
     return spec["spec"]["externalSecretSpec"]["target"]["template"]["data"]
 
-
 def talos_subnets():
     text = TALOS_BASE.read_text()
     pod = re.search(r"podSubnets:\s*\n\s*- (\S+)", text).group(1)
     svc = re.search(r"serviceSubnets:\s*\n\s*- (\S+)", text).group(1)
     return pod, svc
-
 
 def key_specs(path):
     """{metadata.name: (LiteLLMVirtualKey spec, PushSecret property)} for one
@@ -79,7 +73,6 @@ def key_specs(path):
             if push_docs else None)
     return {key["metadata"]["name"]: (key["spec"], prop)}
 
-
 def all_key_specs():
     merged = {}
     for f in sorted(VK.glob("*.yaml")):
@@ -89,7 +82,6 @@ def all_key_specs():
             assert name not in merged, f"duplicate LiteLLMVirtualKey {name}"
             merged[name] = spec
     return merged
-
 
 class Registration(unittest.TestCase):
     def test_namespace_and_flux_registration(self):
@@ -119,7 +111,6 @@ class Registration(unittest.TestCase):
         depends = k["patches"][0]["patch"]
         self.assertIn("name: litellm", depends)
         self.assertIn("namespace: llm", depends)
-
 
 class Credentials(unittest.TestCase):
     @classmethod
@@ -180,7 +171,6 @@ class Credentials(unittest.TestCase):
             self.assertEqual(spec["target"]["name"], name)
             self.assertEqual(spec["data"][0]["remoteRef"]["key"], "litellm")
 
-
 class ModelCatalogue(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -226,16 +216,9 @@ class ModelCatalogue(unittest.TestCase):
     def test_permissions_match_the_structural_boundary(self):
         perms = {(p["action"], p["resource"]): p["effect"]
                  for p in self.coding["permissions"]}
-        # Unattended shell: the coding agent builds and tests without asking.
         self.assertEqual(perms[("shell", "*")], "allow")
-        # No kubectl rule: kubectl is structurally inert there (no token, no
-        # route), and an explicit deny only manufactures shell-scanner
-        # friction for build/test commands that merely mention kubectl.
         self.assertNotIn(("shell", "kubectl *"), perms)
         self.assertNotIn("kubectl", json.dumps(self.coding["permissions"]))
-        # git push DOES have a reachable (read-only) target, so the deny is a
-        # real second layer; it does not match `jj git push`, and coding has
-        # no write credential to publish with anyway.
         self.assertEqual(perms[("shell", "git push *")], "deny")
         self.assertEqual(perms[("read", "*.env")], "deny")
         self.assertEqual(perms[("read", "*.pem")], "deny")
@@ -273,7 +256,6 @@ class ModelCatalogue(unittest.TestCase):
             self.paseo["agents"]["providers"]["opencode"]["env"],
             {"PASEO_OPENCODE_SERVER_URL": "http://127.0.0.1:4096"})
 
-
 class PodCapability(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -287,7 +269,6 @@ class PodCapability(unittest.TestCase):
             ["initContainers"]["configure-paseo"]["image"]
         coding_image = self.controller["initContainers"]["configure-paseo"]["image"]
         self.assertEqual(coding_image["repository"], admin_image["repository"])
-        # Independent deployments may roll in stages, but never on mutable tags.
         for image in (admin_image, coding_image):
             self.assertRegex(image["tag"], r"@sha256:[a-f0-9]{64}$")
         for container in (self.controller["initContainers"]["configure-paseo"],
@@ -317,9 +298,6 @@ class PodCapability(unittest.TestCase):
                         refs.add(env["secretKeyRef"]["name"])
         self.assertTrue(refs)
         self.assertLessEqual(refs, allowed_env)
-        # File-projected Secrets the pod may mount: the read-only GitHub token
-        # only. The App private key Secret is ESO-side and must never appear
-        # in this HelmRelease at all (see GitHubReadOnly below).
         mounted = {v["name"] for v in self.values["persistence"].values()
                    if v.get("type") == "secret"}
         self.assertEqual(mounted, {"opencode-coding-github-token"})
@@ -332,7 +310,6 @@ class PodCapability(unittest.TestCase):
                         r"\blitellm-key-opencode(?!-coding)",
                         r"camofox-secrets", r"opencode-github-token\b",
                         r"opencode-github-app-auth\b",
-                        # The admin host's own 1Password service-account file.
                         r"opencode-1password\b"):
             self.assertIsNone(re.search(pattern, text), pattern)
 
@@ -348,15 +325,12 @@ class PodCapability(unittest.TestCase):
         self.assertFalse({n for n in env_names if "KUBE" in n or "CAMOFOX" in n})
 
     def test_no_admin_helper_scripts_beyond_the_github_helper(self):
-        # The admin app ships a flux MCP bridge (.mjs); none may be replicated
-        # here. The GitHub credential helper (.py) IS expected (read-only).
         for f in CODING.rglob("*.mjs"):
             self.fail(f"unexpected script mounted into the coding app: {f}")
         helpers = [f.name for f in CODING.rglob("*")
                    if f.suffix in (".py", ".gitconfig")]
         self.assertEqual(sorted(helpers),
                          ["github-credential-helper.py", "github.gitconfig"])
-
 
 class NetworkBoundary(unittest.TestCase):
     """Checks the REAL boundary, not its shape: substitute the policy's
@@ -404,9 +378,6 @@ class NetworkBoundary(unittest.TestCase):
         IPs, and the LAN/server/IoT/BGP/VPN/trusted/noads/link-local CIDRs —
         must be covered by the internet rule's except list."""
         tokens = set(IPV4_TOKEN.findall(CLUSTER_SETTINGS.read_text()))
-        # 18+ distinct IPv4/CIDR literals are published there today (set
-        # dedupes the VPN/WIREGUARD twins); a drop means the tokenizer or the
-        # file changed and this gate needs a look, not a silent pass.
         self.assertGreaterEqual(len(tokens), 18, "tokenizer regressed against the file")
         for token in tokens:
             with self.subTest(addr=token):
@@ -420,9 +391,6 @@ class NetworkBoundary(unittest.TestCase):
                                     f"{token} not inside the except set")
 
     def test_nodes_and_management_are_covered(self):
-        # Live-verified 2026-1629: every node InternalIP is 192.168.42.x with
-        # NO ExternalIP; SERVER_CIDR covers them. Tailnet/CGNAT (Tailscale
-        # management) and link-local (TB_RING, metadata) are excepted too.
         self.assertTrue(ipaddress.ip_network(self.values["SERVER_CIDR"]).subnet_of(
             ipaddress.ip_network(self.values["LAN_CIDR"])))
         for probe in ("192.168.42.10", "192.168.42.16"):  # live node range
@@ -439,17 +407,11 @@ class NetworkBoundary(unittest.TestCase):
                 self.assertTrue(self.covered(probe))
 
     def test_public_internet_is_allowed_for_web_work(self):
-        # Without this the agent cannot clone dependencies or build/test:
-        # separation must not defeat autonomy.
         self.assertEqual(self.internet["to"][0]["ipBlock"]["cidr"], "0.0.0.0/0")
         self.assertEqual({(p["port"], p["protocol"]) for p in self.internet["ports"]},
                          {(80, "TCP"), (443, "TCP")})
-        # No SSH: coding holds no SSH key (GitHub auth is the HTTPS App token),
-        # and 6443 must never ride the internet rule even as a port entry.
         for banned in (22, 6443, 10250):
             self.assertNotIn(banned, [p["port"] for p in self.internet["ports"]])
-        # GitHub's public range must stay OUTSIDE the except set, or the
-        # "clone/build/test" capability this rule exists for would be a lie.
         self.assertFalse(self.covered("140.82.112.0"))
 
     def test_egress_keeps_dns_and_narrow_litellm_allows(self):
@@ -465,7 +427,6 @@ class NetworkBoundary(unittest.TestCase):
                          {(53, "UDP"), (53, "TCP")})
         self.assertEqual(model["to"][0]["namespaceSelector"]["matchLabels"],
                          {"kubernetes.io/metadata.name": "llm"})
-        # The podSelector is what keeps this off "broad allow to llm".
         self.assertEqual(model["to"][0]["podSelector"]["matchLabels"],
                          {"app.kubernetes.io/name": "litellm"})
         self.assertEqual([(p["port"], p["protocol"]) for p in model["ports"]],
@@ -485,9 +446,7 @@ class NetworkBoundary(unittest.TestCase):
                           "gateway.envoyproxy.io/owning-gateway-name": "envoy-internal"})
         self.assertEqual({(p["port"], p["protocol"]) for p in rule["ports"]},
                          {(4096, "TCP"), (6767, "TCP")})
-        # Inbound never widens with the internet rule: no ipBlock on ingress.
         self.assertNotIn("ipBlock", json.dumps(ingress))
-
 
 class GitHubReadOnly(unittest.TestCase):
     """The dedicated read-only path: private clone of cogito-ops without any
@@ -508,8 +467,6 @@ class GitHubReadOnly(unittest.TestCase):
         self.assertEqual(self.gen["repositories"], self.admin_gen["repositories"])
 
     def test_token_is_read_only(self):
-        # Exact map equality: any key beyond contents:read (write scopes,
-        # workflows) fails here, even if the value were "read".
         self.assertEqual(self.gen["permissions"], {"contents": "read"})
 
     def test_private_key_source_shared_but_namespaced_separately(self):
@@ -531,8 +488,6 @@ class GitHubReadOnly(unittest.TestCase):
                          ["annotations"]["reloader.stakater.com/ignore"], "true")
 
     def test_private_key_never_reaches_the_pod(self):
-        # Structural check on the RENDERED values (comments may explain the
-        # boundary; values must not reference the key).
         hr = yaml.safe_load((CODING_APP / "helmrelease.yaml").read_text())
         blob = json.dumps(hr["spec"]["values"])
         self.assertNotIn("opencode-coding-github-app-auth", blob)
@@ -545,7 +500,6 @@ class GitHubReadOnly(unittest.TestCase):
         self.assertIn("github.com", helper)
         self.assertIn("useHttpPath = true", gitconfig)
         self.assertIn("/etc/opencode/github/github-credential-helper.py", gitconfig)
-
 
 class StateAndHostnames(unittest.TestCase):
     def test_claims_and_backup_identity_are_coding_scoped(self):
@@ -609,7 +563,6 @@ class StateAndHostnames(unittest.TestCase):
                 push = by_kind(CODING_APP / filename, "PushSecret")[0]
                 remote = push["spec"]["data"][0]["match"]["remoteRef"]
                 self.assertNotIn(remote["remoteKey"], {"opencode", "paseo"})
-
 
 if __name__ == "__main__":
     unittest.main()

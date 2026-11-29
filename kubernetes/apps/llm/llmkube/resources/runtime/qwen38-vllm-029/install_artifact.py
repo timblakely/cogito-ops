@@ -14,7 +14,6 @@ import sysconfig
 
 import torch
 
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tp", type=int, default=2)
@@ -59,7 +58,6 @@ def main():
             raise SystemExit(f"FA2 artifact path escapes its directory: {name}")
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise SystemExit(f"FA2 artifact checksum mismatch: {name}")
-    # Check the public interface used by the plugin, not unrelated source bytes.
     from vllm.v1.attention.backends import flash_attn
     from vllm.v1.kv_cache_layout import KVCacheLayout
     required = {"num_actual_tokens", "max_query_len", "query_start_loc", "seq_lens", "block_table", "slot_mapping", "causal"}
@@ -78,7 +76,6 @@ def main():
     temporary.write_text("".join(f"export {key}={shlex.quote(value)}\n" for key, value in exports.items()), encoding="utf-8")
     os.replace(temporary, runtime)
     print(f"[fa2] verified artifact={identity}; FLASH_ATTN plugin; runtime vLLM={importlib.metadata.version('vllm')}")
-
 
 if __name__ == "__main__":
     main()

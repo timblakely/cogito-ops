@@ -57,8 +57,6 @@ spec:
               NTFY_CACHE_DURATION: 168h
               NTFY_AUTH_FILE: /var/cache/ntfy/auth.db
               NTFY_AUTH_DEFAULT_ACCESS: deny-all
-              # UnifiedPush senders publish anonymously to random up* topics.
-              # Direct agent topics remain protected by the two native users.
               NTFY_AUTH_ACCESS: "*:up*:write-only,tim:up*:read-only,tim:tim-agent-*:read-write,agent:tim-agent-*:write-only"
               NTFY_AUTH_USERS:
                 valueFrom:

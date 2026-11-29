@@ -58,10 +58,8 @@ spec:
               PROXY_CSP_CONFIG_FILE_LOCATION: &cspPath /etc/opencloud/csp.yaml
               PROXY_OIDC_REWRITE_WELLKNOWN: true # mobile apps try to re-register via internal idp
               PROXY_HTTP_ADDR: 0.0.0.0:9200
-              # metrics
               PROXY_DEBUG_ADDR: 0.0.0.0:9205
 
-              # For collaboration to connect
               GATEWAY_GRPC_ADDR: 0.0.0.0:9142
               NATS_NATS_HOST: 0.0.0.0
               NATS_NATS_PORT: 9233
@@ -79,7 +77,6 @@ spec:
               GRAPH_USERNAME_MATCH: "none"
  
               WEB_OPTION_ACCOUNT_EDIT_LINK_HREF: https://pid.${DOMAIN_NAME}/settings/apps
-              # prevent nested mounts
               WEB_ASSET_APPS_PATH: /opt/extensions/usr/share/nginx/html/apps
 
               # TODO(blakely): enable
@@ -146,7 +143,6 @@ spec:
         pod:
           hostUsers: false
           securityContext:
-            # Upstream 'cool' group
             runAsUser: 1001
             runAsGroup: 1001
             seccompProfile:
@@ -339,7 +335,6 @@ spec:
                 subPath: cache
               - path: /opt/cool/child-roots
                 subPath: roots
-      # Web extensions
       unzip:
         type: image
         image: docker.io/opencloudeu/web-extensions:unzip-1.0.4

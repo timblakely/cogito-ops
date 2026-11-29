@@ -1,8 +1,4 @@
 ---
-# The `hermes` credential, kept after the in-cluster Hermes gateway was retired
-# in November 2026. Workstation Paseo and the laptop Hermes client consume the
-# generated Secret from 1Password; each keeps its provider entries in its own
-# client config.
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
 metadata:
@@ -12,35 +8,14 @@ spec:
   keyAlias: Hermes
   secretName: litellm-key-hermes
   secretKey: api-key
-  # Workstation Paseo and the laptop Hermes client share this key, and both
-  # consume it over a chat-completions provider that lists models from this
-  # key's scope. It therefore carries the LOCAL aliases only: the ChatGPT
-  # subscription aliases live on `hermes-subscription` so the Responses provider
-  # owns them and they do not show up twice in the picker (see
-  # hermes-subscription.yaml).
-  # Keep the list explicit so newly added models require a scope update.
   maxBudget: "50"
   budgetDuration: 30d
   models:
     - flashnext-deleuze
-    # Muse Glimmer on Deleuze's radiance fleet. It shares both R9700s with
-    # flashnext-deleuze in an exclusive fleet group, so a session that picks it
-    # displaces the agent lane until the entry's 15m ttl frees the cards.
     - glimmer-deleuze
-    # Gemma 4 31B heretic-ara (i8g) on the same Deleuze radiance process, same
-    # exclusive group and same displacement cost: tp 2 wants both R9700s.
     - heretic-deleuze
-    # Inkling 2 Mini (IQR-V4 + DFlash2) on that same process and in that same
-    # group, so picking it displaces flashnext-deleuze until its 15m ttl frees
-    # the cards. Cheapest reload of the three (14.43 GiB against heretic's
-    # 33.37 GiB), and it needs the fleet's 2.3.0 image to load at all. Text
-    # only until an image probe says otherwise - see models/inkling-deleuze.yaml.
     - inkling-deleuze
     - google/gemma-4-12b-it
-    # Retired 2026-11-20 with the Iggy lanes: Qwen/Qwen3.8-27B-INT8-W8A16,
-    # Muse-Glimmer-30B and Maya-M are deregistered; their weights are on NAS
-    # archive. Scope edits are NOT pushed to existing keys - push via
-    # /key/update after this lands (see open-webui.yaml note).
     - coder
     - embedder
     - reranker

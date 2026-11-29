@@ -1,9 +1,4 @@
 ---
-# For the workstation harnesses - the pi llm-proxy-refresh extension and Claude
-# Code - which reach litellm from outside the cluster. Nothing in the cluster
-# consumes this Secret; it exists so those clients stop sharing PROXY_MASTER_KEY,
-# whose compromise would grant unrestricted admin access rather than a bounded,
-# revocable, individually attributable budget.
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
 metadata:
@@ -13,10 +8,6 @@ spec:
   keyAlias: pi
   secretName: litellm-key-pi
   secretKey: api-key
-  # No models scope, deliberately: this consumer chooses the frontier tier
-  # explicitly and needs it. The budget is what bounds the damage instead - an
-  # unscoped key can reach planner-gpt-pro, which is the most expensive thing
-  # this proxy fronts.
   maxBudget: "50"
   budgetDuration: 30d
 ---

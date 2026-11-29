@@ -5,7 +5,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent
 
-
 class ImageRecipeTests(unittest.TestCase):
     def test_requested_tools_and_native_dependencies(self):
         packages = (ROOT / "packages.txt").read_text().splitlines()
@@ -27,9 +26,6 @@ class ImageRecipeTests(unittest.TestCase):
 
     def test_admin_clis_pinned_and_headless_helper_ships(self):
         dockerfile = (ROOT / "Dockerfile").read_text()
-        # Versions match the cluster (Talos 1.14.4) and the workstation
-        # (.mise.toml talhelper); op has no Alpine package so it is a
-        # checksum-verified vendor download.
         self.assertIn("TALOS_VERSION=1.14.4", dockerfile)
         self.assertIn("TALHELPER_VERSION=3.0.38", dockerfile)
         self.assertIn("OP_VERSION=2.42.0", dockerfile)
@@ -37,7 +33,6 @@ class ImageRecipeTests(unittest.TestCase):
             r"(?m)^ARG (?:TALOSCTL|TALHELPER|OP)_SHA256=[0-9a-f]{64}$", dockerfile)))
         self.assertIn("COPY op-headless /usr/local/bin/op-headless", dockerfile)
         self.assertTrue((ROOT / "recovery" / "op-headless").is_file())
-        # The bounded builder must still see the helper in its recipe hash.
         script = (ROOT / "build/build.sh").read_text()
         self.assertEqual(2, script.count("op-headless"))
         self.assertIn("recovery/op-headless", (ROOT / "kustomization.yaml").read_text())
@@ -67,7 +62,6 @@ class ImageRecipeTests(unittest.TestCase):
         for forbidden in ("docker push", "docker build", "packages: write", "docker login",
                           "ghcr.io/", "skopeo copy", "buildah push", "kaniko"):
             self.assertNotIn(forbidden, workflow)
-
 
 if __name__ == "__main__":
     unittest.main()

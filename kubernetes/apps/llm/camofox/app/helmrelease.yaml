@@ -23,10 +23,6 @@ spec:
     controllers:
       camofox:
         annotations:
-          # The noVNC landing page and clipboard bridge are mounted from the
-          # camofox-novnc ConfigMap by subPath, and subPath mounts never pick
-          # up ConfigMap updates in place. Reloader rolls the Deployment when
-          # the ConfigMap changes so edits actually reach the served files.
           reloader.stakater.com/auto: "true"
         containers:
           app:
@@ -35,21 +31,11 @@ spec:
               tag: 1.8.0
             env:
               CAMOFOX_CRASH_REPORT_ENABLED: "false"
-              # +1 slot permanently occupied by the seeder session (see vnc-tab-seeder below).
               MAX_SESSIONS: "11"
               MAX_TABS_PER_SESSION: "5"
               ENABLE_VNC: "1"
-              # The browser window is pinned to fill this framebuffer by the
-              # camofox-window Node preload, which reads the size back out of
-              # Camoufox's own config - so this is the only knob, with no second
-              # value to keep in sync. x11vnc costs ~8m CPU even at this size,
-              # so a larger desktop is close to free; 16:9 keeps the viewer from
-              # letterboxing on an ordinary monitor.
               VNC_RESOLUTION: "2560x1440"
               NODE_OPTIONS: "--require /app/window-patch.cjs"
-              # Locks the API down. Without these the whole API is open to
-              # anyone on the LAN who can resolve camofox.timblakely.com, which
-              # now means read access to a logged-in browser session's cookies.
               CAMOFOX_ACCESS_KEY:
                 valueFrom:
                   secretKeyRef:
@@ -61,7 +47,6 @@ spec:
                     name: camofox-secrets
                     key: CAMOFOX_API_KEY
               VNC_BIND: "0.0.0.0"
-              # Own the X clipboard immediately on first viewer connect (skip x11vnc's 45s DM grace period).
               X11VNC_AVOID_WINDOWS: "never"
             probes:
               liveness: &probes
@@ -82,21 +67,6 @@ spec:
                 memory: 1Gi
               limits:
                 memory: 8Gi
-          # With no active session the X desktop has no browser window and renders black,
-          # which looks identical to a failed VNC connection. This container seeds a default
-          # tab via the API whenever activeTabs drops to 0, so it never touches or recycles
-          # user tabs; it restores the visible window after the last session is closed and
-          # after a pod restart. Same image as the app container (already on the node, and
-          # it ships curl); containers share the pod netns, so localhost:9377 reaches the app.
-          #
-          # The userId here is load-bearing, not cosmetic. camofox keys sessions by userId
-          # alone (sessionKey is not part of the map key), so everything that passes the same
-          # userId shares one live browser context - the same cookies, in memory, right now.
-          # This is the whole point of the VNC desktop: logging into a site in the window this
-          # container seeds only helps the agent if the agent is on the same userId. It must
-          # therefore match `camofox.userId` in ~/.pi/agent/settings.json, which is "tim".
-          # If they drift apart, the desktop and the agent are two unrelated browsers and a
-          # manual login silently does nothing for the agent.
           vnc-tab-seeder:
             image:
               repository: ghcr.io/jo-inc/camofox-browser
@@ -131,22 +101,6 @@ spec:
                 memory: 32Mi
               limits:
                 memory: 64Mi
-          # Forces the session's cookies onto the ceph-block PVC on a timer.
-          #
-          # The profile has always been on Ceph (/root/.camofox is /dev/rbd0);
-          # what was missing is *when* it gets written. The persistence plugin
-          # checkpoints only on session close, cookie import, and server
-          # shutdown - there is no periodic save - so a login made in the VNC
-          # desktop and left open survives a graceful pod termination but not
-          # an OOM kill or a node crash.
-          #
-          # POST /sessions/<id>/cookies with an empty array adds nothing
-          # (addCookies([])) but still emits `session:cookies:import`, which is
-          # one of the plugin's checkpoint triggers. So this is a no-op write
-          # whose only effect is flushing the live cookie jar to Ceph.
-          #
-          # The userId must match the seeder's and the agent's - see the
-          # comment on vnc-tab-seeder above.
           state-checkpointer:
             image:
               repository: ghcr.io/jo-inc/camofox-browser
@@ -231,10 +185,6 @@ spec:
         advancedMounts:
           camofox:
             app:
-              # Both are *new* files - noVNC 1.3.0 ships no index.html, and
-              # clipboard-bridge.js does not exist upstream - so nothing in the
-              # image is shadowed and an image bump cannot be silently reverted
-              # to a stale copy of a file we replaced.
               - path: /usr/share/novnc/index.html
                 subPath: index.html
                 readOnly: true

@@ -24,8 +24,6 @@ spec:
     matchNames:
       - llm
   endpoints:
-    # Trailing slash is required - LiteLLM serves the Prometheus exposition at
-    # /metrics/ and 307s /metrics, which the scraper does not follow.
     - port: http
       path: /metrics/
       scheme: http

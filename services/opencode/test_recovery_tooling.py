@@ -21,7 +21,6 @@ DEFAULT_TOKEN = "ops_default_token_not_real_03"
 KEYRING_TOKEN = "ops_keyring_token_not_real_04"
 FAKE_BIN_DIR = str(Path(sys.executable).parent)
 
-
 class Harness(unittest.TestCase):
     """Per-test tmpdir with a fake op that records the token it received."""
 
@@ -80,7 +79,6 @@ class Harness(unittest.TestCase):
     def helper(self, *args, **kw):
         return self.spawn(HELPER, *args, **kw)
 
-
 class OpHeadlessTests(Harness):
     def test_environment_token_wins_and_reaches_only_child_env(self):
         self._token_file(FILE_TOKEN)  # lower-priority source must be ignored
@@ -99,8 +97,6 @@ class OpHeadlessTests(Harness):
         self.assertEqual(self.seen_token(), FILE_TOKEN)
 
     def test_default_token_file_discovered_via_override(self):
-        # /var/run is not writable in tests, so exercise the same branch by
-        # overriding the default location variable.
         proc = self.helper("--version", env={
             "OP_HEADLESS_TOKEN_FILE": str(self._token_file(DEFAULT_TOKEN)),
             "OP_HEADLESS_OP_BIN": str(self.bin / "op")})
@@ -177,7 +173,6 @@ class OpHeadlessTests(Harness):
         self.assertEqual(proc.returncode, 3)
         self.assertIn("op CLI not found", proc.stderr)
 
-
 class RecoveryCheckpointTests(Harness):
     def setUp(self):
         super().setUp()
@@ -207,8 +202,6 @@ class RecoveryCheckpointTests(Harness):
         self.assertEqual(proc.returncode, 0)  # record mode is honest, not gating
         self.assertIn("RECOVERY_CHECKPOINT blocked", proc.stdout)
         self.assertIn("/var/run/secrets/opencode-1password/token", proc.stdout)
-        # The remediation must name the declarative admin source, not tell
-        # anyone to hand-project a token file or log in interactively.
         self.assertIn("ExternalSecret/llm/opencode-1password", proc.stdout)
         self.assertNotIn("op signin", proc.stdout + proc.stderr)
         entries = self._entries()
@@ -241,7 +234,6 @@ class RecoveryCheckpointTests(Harness):
         self.assertEqual(len(self._entries()), 2)
         proc = self.spawn(CHECKPOINT, "--nonsense", env=self.checkpoint_env)
         self.assertEqual(proc.returncode, 2)
-
 
 if __name__ == "__main__":
     unittest.main()

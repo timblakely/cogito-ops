@@ -1,57 +1,22 @@
 ---
-# Credential boundary for the CODING agent (kubernetes/apps/coding/opencode-coding).
-# Same served models as the admin agent's `role-opencode` key — the point of the
-# split is the CREDENTIAL, not the catalogue — issued as a brand-new key so it
-# provisions fully declaratively (CR → Secret → PushSecret into 1Password, no
-# /key/update DB fix; see the cogito-ops key-scope note: the operator gap only
-# bites edits to ALREADY-ISSUED keys).
-#
-# Consumption route differs from the admin key on purpose: Secrets do not
-# cross namespaces, so the coding app pulls this key's 1Password copy via
-# kubernetes/apps/coding/opencode-coding/app/litellm-keys-externalsecret.yaml
-# rather than reading the llm-namespace Secret directly. Revoking this key
-# therefore cuts the coding agent only; `role-opencode` (admin) is untouched,
-# and vice versa.
-#
-# Scope rule the coding tests enforce: this list must equal the `models` keys of
-# the `cogito` provider block in kubernetes/apps/coding/opencode-coding/app/
-# opencode-config.yaml, which itself mirrors the admin file. Declared-but-
-# unscoped aliases 403 with key_model_access_denied; scoped-but-undeclared ones
-# are invisible. The ChatGPT subscription aliases stay off this key — they are
-# `mode: responses` deployments living on opencode-coding-subscription, and
-# overlapping scopes across the two provider blocks would surface each alias
-# twice and drop reasoning items on the chat transport.
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
 metadata:
   name: opencode-coding
 spec:
   proxyRef: litellm
-  # Aliases are globally unique in LiteLLM; reusing an existing one makes
-  # /key/generate return 400 and the resource never reconciles.
   keyAlias: role-opencode-coding
   secretName: litellm-key-opencode-coding
   secretKey: api-key
-  # Tripwire, not allowance: these local aliases cost 0, so a nonzero 30-day
-  # budget means a runaway loop, same role as the admin key's cap.
   maxBudget: "1"
   budgetDuration: 30d
-  # Half the admin key's ceiling. The five aliases below sit on the exclusive
-  # radiance fleet group; two agents driving one lane need a queue that fails
-  # closed per key (clean 429s) rather than one that starves the other. The
-  # admin agent keeps the higher 8 so administration never loses to coding
-  # load.
   maxParallelRequests: 4
   models:
-    # Byte-for-byte the admin `role-opencode` scope (see virtualkeys/opencode.yaml
-    # for why each entry is here and what displaced-model caveat applies).
     - flashnext-deleuze
     - glimmer-deleuze
     - heretic-deleuze
     - inkling-deleuze
     - google/gemma-4-12b-it
-    # embedder / reranker / worker stay out: not chat models, nothing for
-    # OpenCode's picker to offer.
 ---
 apiVersion: external-secrets.io/v1alpha1
 kind: PushSecret
@@ -65,12 +30,7 @@ spec:
   selector:
     secret:
       name: litellm-key-opencode-coding
-  # The proxy's database is the authority on whether a key is valid, so the
-  # vault must track the key the operator actually issued. The coding app
-  # reads THIS copy — a stale vault value would strand its first deploy.
   updatePolicy: Replace
-  # Deleting the PushSecret must not delete the vault entry; recovering the key
-  # after a cluster rebuild is the entire point of pushing it there.
   deletionPolicy: None
   data:
     - match:

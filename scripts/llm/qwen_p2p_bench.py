@@ -15,7 +15,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-
 def request_json(url: str, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
     request = urllib.request.Request(
         url,
@@ -24,7 +23,6 @@ def request_json(url: str, payload: dict[str, Any], timeout: float) -> dict[str,
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)
-
 
 def prompt_tokens(endpoint: str, model: str, content: str) -> int:
     result = request_json(
@@ -39,10 +37,7 @@ def prompt_tokens(endpoint: str, model: str, content: str) -> int:
         ]
     return len(tokens)
 
-
 def build_prompt(endpoint: str, model: str, target: int) -> tuple[str, int]:
-    # One shared prefix across requests exercises the same cache path as a
-    # concurrent agent round. Numbered lines keep the synthetic context varied.
     block = "".join(
         f"Record {i:03d}: Describe compute scheduling, memory pressure, network "
         "latency, failure recovery, and evidence collection in a GPU service.\n"
@@ -64,7 +59,6 @@ def build_prompt(endpoint: str, model: str, target: int) -> tuple[str, int]:
             return content, measured
         count = max(1, round(count * target / measured))
     return content, measured
-
 
 def run_request(
     endpoint: str,
@@ -148,13 +142,11 @@ def run_request(
             "total_seconds": time.monotonic() - started,
         }
 
-
 def percentile(values: list[float], fraction: float) -> float | None:
     if not values:
         return None
     ordered = sorted(values)
     return ordered[round((len(ordered) - 1) * fraction)]
-
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -234,7 +226,6 @@ def main() -> None:
     print(json.dumps(summary, indent=2), flush=True)
     if len(good) != len(requests):
         raise SystemExit(1)
-
 
 if __name__ == "__main__":
     main()

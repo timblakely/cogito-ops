@@ -1,18 +1,4 @@
 ---
-# Node-local hot claim for the Muse Glimmer lane ON IGGY.
-#
-# The lane used to live on Kristeva's 3090 and its weights on the
-# muse-kristeva claim. That card now lives inside Iggy and Kristeva advertises
-# nvidia.com/gpu=0, so the old claim can no longer serve the lane: its PV is
-# hostpath, therefore pinned to a node with no NVIDIA GPU to run on.
-#
-# openebs-hostpath-retain + the selected-node annotation keep the staged GGUFs
-# on Iggy's NVMe across pod restarts, exactly like muse-kristeva did on
-# Kristeva. Retain matters: re-pulling ~20 GiB from Hugging Face is the
-# expensive path, and the NFS cold tier is the fallback, not the fast one.
-#
-# The Job that fills this claim lives in muse-iggy-staging-job.yaml, which is
-# currently held back from the kustomization (that file's header explains why).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

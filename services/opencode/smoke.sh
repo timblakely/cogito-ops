@@ -7,11 +7,9 @@ for tool in git jj bash rg curl jq yq yamlfmt yamllint shellcheck shfmt \
     talosctl talhelper op op-headless; do
     command -v "$tool" >/dev/null
 done
-# Catch the BusyBox env -S failure before a Paseo rollout.
 env -S true
 opencode --version
 paseo --version
-# The managed Flux relay imports these transports from Paseo's dependency tree.
 node -e 'const r=require("node:module").createRequire("/usr/local/lib/node_modules/@getpaseo/cli/package.json"); for(const p of ["client/streamableHttp.js", "client/stdio.js", "server/stdio.js"]) r.resolve("@modelcontextprotocol/sdk/"+p)'
 mise --version
 kubectl version --client -o json | jq -e '.clientVersion.gitVersion == "v1.34.2"'
@@ -21,8 +19,6 @@ flate --version | grep -Fx 'flate version 0.8.0'
 talosctl version --client --short | grep -F 'Talos v1.14.4'
 talhelper --version | grep -Fx 'talhelper version 3.0.38'
 op --version | grep -Fx '2.42.0'
-# op-headless must fail closed with no token source (no prompts, no fallback),
-# and pass a dummy test token through to op with the biometric gate disabled.
 err=$(env -i PATH="$PATH" HOME="$HOME" \
       OP_SERVICE_ACCOUNT_TOKEN_FILE=/nonexistent-token-file \
       op-headless --version 2>&1 >/dev/null) && rc=0 || rc=$?

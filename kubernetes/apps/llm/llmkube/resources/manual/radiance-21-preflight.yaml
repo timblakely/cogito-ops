@@ -1,20 +1,3 @@
-# NOT in the Flux kustomization (convention per manual/iggy-r9700-smoke.yaml):
-# one-shot pre-flight for the radiance 1.16.0 -> 2.1.0 bump, applied out-of-band
-# with kubectl AFTER the radiance-fleet-config ConfigMap has synced. A failed
-# one-shot Job inside the prune+wait llmkube-resources KS stalls its health
-# check (see the stalled cache-prime-muse Job), so it lives here instead.
-#
-# Runs `radiance --check` (parse, validate, plan, serve nothing -
-# docs/MULTIMODEL.md §4 at tag v2.1.0) against the real container on the PVC in
-# a CPU-only pod: the live lane holds both amd.com/gpu cards. A format refusal
-# names the offending weight; a device-enumeration failure WITHOUT a refusal is
-# inconclusive - doc evidence (GUIDE.md benchmarks this exact container type on
-# v2.1.0) plus a fast jj revert is the primary fallback.
-#
-# Mirrors the lane: the 2.x pinned-host cap derives from the container memory
-# limit (75%), so the limit must cover host-pool-mib: 16384 like the lane's
-# 48Gi. Mount shape (whole ConfigMap at /etc/radiance) mirrors commit 2 so the
-# check exercises the exact mount the lane will use.
 apiVersion: batch/v1
 kind: Job
 metadata:

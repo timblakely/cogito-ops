@@ -18,19 +18,15 @@ spec:
         mergePolicy: Merge
         data:
           TZ: "America/Denver"
-          # renovate: datasource=github-releases depName=siderolabs/talos
           TALOS_VERSION: "v1.13.5"
-          # renovate: datasource=docker depName=ghcr.io/siderolabs/kubelet
           KUBE_VERSION: "v1.34.2"
 
           DOMAIN_NAME_DASHED: '{{ regexReplaceAll "\\." .DOMAIN_NAME "-" }}'
 
-          # Unifi config
           UNIFI_ROUTER_IP: "192.168.1.1"
           IOT_GATEWAY_IP: "192.168.70.1"
           VPN_GATEWAY_IP: "192.168.90.1"
 
-          # CIDRs
           CLUSTER_CIDR: "10.42.0.0/16"
           LAN_CIDR: "192.168.0.0/16"
           SERVER_CIDR: "192.168.42.0/24"
@@ -42,12 +38,10 @@ spec:
           TRUSTED_CIDR: "192.168.10.0/24"
           NOADS_CIDR: "192.168.11.0/24"
 
-          # DNS
           UNIFI_DNS_IP: 192.168.42.1
           COREDNS_CLUSTER_IP: "10.43.0.10"
           BLOCKY_CLUSTER_IP: "10.43.0.11"
 
-          # BGP LB IPs
           BLOCKY_LB_IP: 192.168.69.25
           KUBE_API_LB_IP: "192.168.69.120"
           GATEWAY_INTERNAL_LB_IP: "192.168.69.121"

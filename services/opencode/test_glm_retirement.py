@@ -26,10 +26,8 @@ APP = ROOT / "kubernetes/apps/llm/opencode/app"
 FIVE_ALIASES = ["flashnext-deleuze", "glimmer-deleuze", "heretic-deleuze",
                 "inkling-deleuze", "gemma-4-12b"]
 
-
 def embedded(filename, key):
     return json.loads(yaml.safe_load((APP / filename).read_text())["data"][key])
-
 
 class GlmRetirementGuards(unittest.TestCase):
     @classmethod
@@ -53,8 +51,6 @@ class GlmRetirementGuards(unittest.TestCase):
                 defaults = [m["id"] for m in providers[provider_id]["models"]
                             if m.get("isDefault")]
                 self.assertEqual(defaults, ["cogito/flashnext-deleuze"])
-        # The worker still derives from the lead, so it inherits the same
-        # catalogue minus OpenCode's own tool row.
         self.assertEqual(providers["opencode-worker"]["extends"], "opencode")
         self.assertEqual(providers["opencode-worker"]["paseoTools"],
                          {"enabled": False})
@@ -62,7 +58,6 @@ class GlmRetirementGuards(unittest.TestCase):
     def test_docs_are_clean_of_the_retired_route(self):
         self.assertNotIn("glm",
                          (ROOT / "services/opencode/README.md").read_text().lower())
-
 
 if __name__ == "__main__":
     unittest.main()

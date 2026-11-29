@@ -16,8 +16,6 @@ cmake --build build --target llama-server llama-bench -j 4
 export LD_LIBRARY_PATH=/opt/rocm/core-7.14/lib:/opt/rocm/lib
 build/bin/llama-server --version
 sha256sum build/bin/llama-server build/bin/lib*.so* > build.sha256
-# The planner loads metadata and reserves a graph with no_alloc; it does not
-# load model weights or run a second inference server.
 /opt/rocm/llvm/bin/clang++ -std=c++17 "$script_dir/memory-probe.cpp" \
   -I src/common -I src/include -I src/ggml/include -L build/bin \
   -Wl,-rpath,/workspace/flashnext-iggy/build/bin \

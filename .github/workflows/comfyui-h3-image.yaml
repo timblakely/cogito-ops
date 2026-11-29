@@ -26,10 +26,6 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
         run: echo "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
 
-      # The tag carries the ComfyUI pin, not just the git revision: the image is
-      # only meaningful as "ComfyUI X + nunchaku Y", and a bare sha tag hides
-      # which stack a pod is actually running. The immutable revision tag is
-      # pushed too; the cluster manifest pins THAT by digest.
       - name: Build and publish
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/comfyui-h3

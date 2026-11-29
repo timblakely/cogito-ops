@@ -9,7 +9,6 @@ SOURCE_COMMIT = "d93d1499021b98a39bede20d33368907f1ea4ad8"
 
 GLM_ENV_PREFIX = "COGITO_MAYA_GLM_"
 
-
 def prepare(seed, runtime, retained_config, context_size=None, parallel=None, glm_env=None):
     assert (seed / ".cogito-source-commit").read_text().strip() == SOURCE_COMMIT
     assert retained_config.is_file(), "retained upstream setup config missing"
@@ -46,7 +45,6 @@ def prepare(seed, runtime, retained_config, context_size=None, parallel=None, gl
         for name in names:
             src = source / name
             dst = runtime / source.relative_to(seed) / name
-            # copytree does not overwrite existing symlinks on container restart.
             if src.is_symlink() and dst.is_symlink() and os.readlink(src) == os.readlink(dst):
                 ignored.append(name)
         return ignored
@@ -57,7 +55,6 @@ def prepare(seed, runtime, retained_config, context_size=None, parallel=None, gl
         shutil.copy2(retained_config, target)
     else:
         target.write_text(json.dumps(config, indent=2) + "\n")
-
 
 if __name__ == "__main__":
     glm_env = {}

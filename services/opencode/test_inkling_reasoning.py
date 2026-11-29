@@ -30,10 +30,8 @@ APP = ROOT / "kubernetes/apps/llm/opencode/app"
 
 EXPECTED_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
-
 def embedded(filename, key):
     return json.loads(yaml.safe_load((APP / filename).read_text())["data"][key])
-
 
 class InklingReasoningTests(unittest.TestCase):
     @classmethod
@@ -52,8 +50,6 @@ class InklingReasoningTests(unittest.TestCase):
             with self.subTest(variant=variant["id"]):
                 self.assertEqual(
                     variant["settings"]["reasoningEffort"], variant["id"])
-                # Only id + settings.reasoningEffort: headers/body/extras would
-                # carry meaning we cannot honestly describe.
                 self.assertEqual(
                     set(variant), {"id", "settings"})
 
@@ -70,8 +66,6 @@ class InklingReasoningTests(unittest.TestCase):
         self.assertNotIn("effort", self.inkling["capabilities"]["reasoning"])
 
     def test_none_is_a_minimum_effort_not_a_hard_off(self):
-        # The none variant carries the level, never the word "off" as a
-        # separate mechanism.
         forbidden = {"enable_thinking", "thinking", "enabled", "effort"}
         for variant in self.inkling["variants"]:
             for key in variant.get("settings", {}):
@@ -79,7 +73,6 @@ class InklingReasoningTests(unittest.TestCase):
         self.assertEqual(self.inkling["variants"][0]["settings"]["reasoningEffort"], "none")
 
     def test_no_effort_capability_is_advertised_in_capabilities(self):
-        # Keep a single explicit declaration of the selectable variants.
         self.assertNotIn("effort", self.inkling["capabilities"]["reasoning"])
         self.assertTrue(self.inkling["capabilities"]["reasoning"]["supported"])
 
@@ -94,7 +87,6 @@ class InklingReasoningTests(unittest.TestCase):
                     [o["id"] for o in options], EXPECTED_LEVELS)
                 self.assertTrue(all(o["label"].strip() for o in options))
                 none = [o for o in options if o["id"] == "none"][0]
-                # The minimum-effort label must not read as an Off switch.
                 self.assertIn("minimum", none["label"].lower())
 
     def test_unrelated_rows_are_untouched(self):
@@ -108,7 +100,6 @@ class InklingReasoningTests(unittest.TestCase):
             ["low", "medium", "high", "xhigh", "max"])
         self.assertFalse(cogito["glimmer-deleuze"]["capabilities"]["reasoning"].get("effort", []))
         self.assertIn("toggle", cogito["gemma-4-12b"]["capabilities"]["reasoning"])
-
 
 if __name__ == "__main__":
     unittest.main()

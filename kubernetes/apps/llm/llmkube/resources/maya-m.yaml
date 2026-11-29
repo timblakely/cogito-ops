@@ -26,7 +26,6 @@ spec:
   imagePullSecrets:
     - name: registry-pull-auth
   replicas: 1
-  # Parked for the Iggy/Deleuze RAM swap; retain weights and runtime data.
   suspend: true
   skipModelInit: true
   runtimeClassName: nvidia
@@ -54,7 +53,6 @@ spec:
       value: '1048576'
     - name: COGITO_MAYA_PARALLEL
       value: '2'
-    # Rewritten into MAYA_GLM_* config-env pairs by prepare.py.
     - name: COGITO_MAYA_GLM_SPLIT_ROWS
       value: '2'
     - name: COGITO_MAYA_GLM_EVEN_GROUPS
@@ -72,9 +70,6 @@ spec:
     memory: 112Gi
     gpu: 2
     ephemeralStorage: 8Gi
-  # GLM-5.3-Flash's native 1048576-token window; both parallel seats size to
-  # it (streamed KV ~6.5 KB/token/seat), absorbed by the RAM tier at start.
-  # Mirrored to the runtime config copy by COGITO_MAYA_CONTEXT_SIZE.
   contextSize: 1048576
   endpoint:
     port: 8080
@@ -126,7 +121,6 @@ spec:
       mountPath: /etc/maya/retained-config.json
       subPath: maya-work/project-maya/maya-maya-m.json
       readOnly: true
-    # Calibration survives Pod replacement; the image seed never overwrites it.
     - name: model
       mountPath: /model/maya-work/project-maya/data
       subPath: maya-work/project-maya/data
