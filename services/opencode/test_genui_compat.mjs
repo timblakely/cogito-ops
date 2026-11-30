@@ -136,3 +136,125 @@ test('storage is shared and agent IDs cannot escape its directory', async () => 
   assert.equal(storage('agent-a'), '/home/opencode/.paseo/genui-storage/agent-a');
   assert.equal(storage('../../agent-b'), '/home/opencode/.paseo/genui-storage/.._.._agent-b');
 });
+
+const contentSource = await readFile(path.join(root, 'client/components/content.tsx'), 'utf8');
+
+function fileSource() {
+  const start = contentSource.indexOf('export function File(');
+  assert.ok(start > 0, 'installed GenUI must export the File component');
+  return contentSource.slice(start, contentSource.indexOf('\nexport ', start + 1));
+}
+
+test('File chip carries the corrected web click handler and keeps the anchor fallback', () => {
+  const source = fileSource();
+  assert.equal(source.split('if (!onWeb && openFile)').length - 1, 0);
+  assert.equal(source.split('if (onWeb) event.preventDefault();').length - 1, 1);
+  assert.equal(source.split('if (openFile) void openFile(filePath, line ?? undefined);').length - 1, 2);
+});
+
+const esbuildCandidates = [
+  process.env.GENUI_ESBUILD_ENTRY,
+  '/usr/local/lib/node_modules/@getpaseo/cli/node_modules/esbuild/lib/main.js',
+].filter(Boolean);
+let esbuild = null;
+for (const candidate of esbuildCandidates) {
+  try {
+    const loaded = await import(pathToFileURL(candidate).href);
+    const resolved = typeof loaded.transformSync === 'function' ? loaded : loaded.default;
+    if (typeof resolved?.transformSync === 'function') {
+      esbuild = resolved;
+      break;
+    }
+  } catch {}
+}
+
+function renderFile({ os, openFile, props = { path: '/workspace/docs/plans/report.html', line: 7 } }) {
+  const compiled = esbuild.transformSync(fileSource().replace('export function', 'function'), { loader: 'tsx', jsx: 'transform' }).code;
+  const elements = [];
+  const React = {
+    createElement: (type, elementProps, ...children) => {
+      const element = { type, props: elementProps ?? {}, children: children.flat() };
+      elements.push(element);
+      return element;
+    },
+  };
+  const Pressable = { componentName: 'Pressable' };
+  const theme = { colors: { surface2: '#101010', border: '#444', foreground: '#eee', accent: '#4af' } };
+  const built = new Function(
+    'React', 'Pressable', 'RNText', 'PaseoIcon', 'StyleSheet', 'Platform', 'useUiRuntime', 'text', 'finiteNumber',
+    `${compiled}; return File;`,
+  )(
+    React,
+    Pressable,
+    { componentName: 'RNText' },
+    { componentName: 'PaseoIcon' },
+    { hairlineWidth: 1 },
+    { OS: os },
+    () => ({ theme, openFile }),
+    (value) => (typeof value === 'string' ? value : String(value ?? '')),
+    (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null),
+  );
+  return { rendered: built({ props }), elements };
+}
+
+function chipOf(elements) {
+  return elements.find((element) => typeof element.props.onPress === 'function' && element.props.accessibilityRole === 'button');
+}
+
+function fakeActivation() {
+  const activation = { prevented: 0, event: null };
+  activation.event = { preventDefault: () => { activation.prevented += 1; } };
+  return activation;
+}
+
+test('web file chip activation prevents default navigation and opens the file exactly once', {
+  skip: esbuild ? false : 'Set GENUI_ESBUILD_ENTRY to the installed esbuild entry to execute the compiled component',
+}, () => {
+  const opens = [];
+  const openFile = async (filePath, line) => { opens.push([filePath, line]); };
+  const { rendered, elements } = renderFile({ os: 'web', openFile });
+  const anchor = elements.find((element) => element.type === 'a');
+  const chip = chipOf(elements);
+  assert.ok(anchor, 'web File must keep the guarded anchor fallback');
+  assert.ok(chip, 'web File must render the clickable chip');
+  assert.equal(anchor.props.style.display, 'contents');
+  assert.equal(anchor.props.href, '/workspace/docs/plans/report.html:7');
+  assert.equal(rendered, anchor);
+
+  const inner = fakeActivation();
+  chip.props.onPress(inner.event);
+  assert.equal(inner.prevented, 1, 'inner web activation must cancel default navigation');
+  assert.deepEqual(opens, [['/workspace/docs/plans/report.html', 7]], 'inner activation opens exactly once');
+
+  const outer = fakeActivation();
+  anchor.props.onClick(outer.event);
+  assert.equal(outer.prevented, 1);
+  assert.deepEqual(opens, [
+    ['/workspace/docs/plans/report.html', 7],
+    ['/workspace/docs/plans/report.html', 7],
+  ], 'direct outer activation keeps its guarded fallback');
+});
+
+test('web file chip still cancels navigation when no opener is available', {
+  skip: esbuild ? false : 'Set GENUI_ESBUILD_ENTRY to the installed esbuild entry to execute the compiled component',
+}, () => {
+  const { elements } = renderFile({ os: 'web', openFile: undefined });
+  const chip = chipOf(elements);
+  const activation = fakeActivation();
+  assert.doesNotThrow(() => chip.props.onPress(activation.event));
+  assert.equal(activation.prevented, 1);
+});
+
+test('native file chip opens without preventDefault and without the anchor', {
+  skip: esbuild ? false : 'Set GENUI_ESBUILD_ENTRY to the installed esbuild entry to execute the compiled component',
+}, () => {
+  const opens = [];
+  const openFile = async (filePath, line) => { opens.push([filePath, line]); };
+  const { rendered, elements } = renderFile({ os: 'macos', openFile });
+  assert.equal(elements.find((element) => element.type === 'a'), undefined);
+  assert.equal(rendered.props.accessibilityRole, 'button');
+  const activation = fakeActivation();
+  rendered.props.onPress(activation.event);
+  assert.equal(activation.prevented, 0, 'native activation must not call preventDefault');
+  assert.deepEqual(opens, [['/workspace/docs/plans/report.html', 7]]);
+});

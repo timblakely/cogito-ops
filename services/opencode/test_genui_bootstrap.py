@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -207,23 +208,77 @@ class PaseoProfilePersistenceTests(unittest.TestCase):
 
 
 class GenuiPatchTests(unittest.TestCase):
+    PATCHED = [
+        "index.server.ts",
+        "server/data-source.ts",
+        "client/components/content.tsx",
+    ]
+    CHIP_FIXED = """      onPress={(event) => {
+        if (onWeb) event.preventDefault();
+        if (openFile) void openFile(filePath, line ?? undefined);
+      }}"""
+    CHIP_DEFECTIVE = """      onPress={() => {
+        if (!onWeb && openFile) void openFile(filePath, line ?? undefined);
+      }}"""
+
+    def run_helper(self, *args):
+        return subprocess.run([sys.executable, str(HERE / "patch-genui.py"), *args], capture_output=True, text=True)
+
     def test_upstream_drift_fails_before_any_file_is_modified(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "server").mkdir()
+            (root / "client" / "components").mkdir(parents=True)
             (root / "package.json").write_text('{"name": "paseo-plugin-genui", "version": "0.3.3"}')
-            for relative in ["index.server.ts", "server/data-source.ts"]:
+            for relative in self.PATCHED:
                 (root / relative).write_text('unrecognized upstream source')
-            result = subprocess.run([sys.executable, str(HERE / "patch-genui.py"), str(root)], capture_output=True, text=True)
+            result = self.run_helper(str(root))
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('Unexpected upstream GenUI source', result.stderr)
-            for relative in ["index.server.ts", "server/data-source.ts"]:
+            for relative in self.PATCHED:
                 self.assertEqual((root / relative).read_text(), 'unrecognized upstream source')
 
     @unittest.skipUnless(os.environ.get('GENUI_PACKAGE_ROOT'), 'Requires the installed patched package')
     def test_read_only_check_accepts_exact_patched_artifact(self):
-        result = subprocess.run([sys.executable, str(HERE / "patch-genui.py"), '--check', os.environ['GENUI_PACKAGE_ROOT']], capture_output=True, text=True)
+        result = self.run_helper('--check', os.environ['GENUI_PACKAGE_ROOT'])
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(os.environ.get('GENUI_PACKAGE_ROOT'), 'Requires the installed patched package')
+    def test_check_rejects_the_unpatched_file_chip_handler(self):
+        installed = Path(os.environ['GENUI_PACKAGE_ROOT']) / "client" / "components" / "content.tsx"
+        self.assertIn(self.CHIP_FIXED, installed.read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(os.environ['GENUI_PACKAGE_ROOT'], root, dirs_exist_ok=True)
+            chip = root / "client" / "components" / "content.tsx"
+            chip.write_text(chip.read_text().replace(self.CHIP_FIXED, self.CHIP_DEFECTIVE))
+            result = self.run_helper('--check', str(root))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('Unexpected patched GenUI source: client/components/content.tsx', result.stderr)
+
+    @unittest.skipUnless(os.environ.get('GENUI_PACKAGE_ROOT'), 'Requires the installed patched package')
+    def test_staged_repair_patches_only_the_pending_file_and_is_idempotent(self):
+        installed = Path(os.environ['GENUI_PACKAGE_ROOT'])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "package"
+            shutil.copytree(installed, root)
+            chip = root / "client" / "components" / "content.tsx"
+            chip.write_text(chip.read_text().replace(self.CHIP_FIXED, self.CHIP_DEFECTIVE))
+            for relative in self.PATCHED[:-1]:
+                (root / relative).write_bytes((installed / relative).read_bytes())
+            result = self.run_helper(str(root))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(self.CHIP_FIXED, chip.read_text())
+            self.assertNotIn(self.CHIP_DEFECTIVE, chip.read_text())
+            for relative in self.PATCHED[:-1]:
+                self.assertEqual((root / relative).read_text(), (installed / relative).read_text())
+            result = self.run_helper('--check', str(root))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            digests = {relative: hashlib.sha256((root / relative).read_bytes()).hexdigest() for relative in self.PATCHED}
+            result = self.run_helper(str(root))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('already carries the Cogito compatibility patches', result.stdout)
+            self.assertEqual(digests, {relative: hashlib.sha256((root / relative).read_bytes()).hexdigest() for relative in self.PATCHED})
 
 
 if __name__ == "__main__":

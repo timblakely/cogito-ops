@@ -88,6 +88,27 @@ retain upstream storage env variables. File-backed UI uses shared
 `$HOME/.paseo/genui-storage/<agent-id>`, not either container's private `/tmp`;
 symbolic Load/Snippet/Image storage prefixes still resolve there.
 
+The patch also repairs the GenUI `File` chip click handler in
+`client/components/content.tsx`. Upstream wraps the chip in a raw-path anchor
+whose guard never runs on web: the inner React Native Web `Pressable` stops
+click propagation, and its web-mode handler does nothing, so the browser
+follows the remote filesystem path as a top-level app URL. In the laptop
+Electron client that becomes a `paseo://app/...` packaged-asset lookup and
+`ERR_FILE_NOT_FOUND` replaces the whole app. The corrected inner handler calls
+`preventDefault` on web and opens the file through the runtime on every
+platform; the guarded anchor stays as the fallback for direct programmatic
+activation, and native behavior is unchanged. Removing the inner `onPress`
+would not fix it — an enabled `Pressable` still stops propagation.
+
+`patch-genui.py` gates every managed file on exact upstream or exact patched
+SHA-256 values, verifies all inputs before writing, and fails closed on any
+other content. Applying to a tree where some files already carry the patch
+repairs only the remaining originals and reports already-patched trees as
+success, so a staged copy can be completed without re-running replacements
+over patched files; `--check` remains strict and still requires every patched
+hash plus the version pin. Upgrade GenUI through the image recipe and review
+the patch rather than editing the installed package.
+
 At startup `configure-paseo.py` atomically seeds managed settings with mode
 0600. The entire saved `daemon.agentProfiles` list is user-owned: model,
 thinking level, mode, options, notes, system prompts, custom fields and custom
