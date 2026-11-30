@@ -12,14 +12,23 @@ CNPG archives database backups and WAL to the `immich` Barman ObjectStore.
 Immich also writes scheduled SQL backups under `/photos/backups`.
 Neither database backup mechanism backs up original photographs.
 
-Before an upgrade, verify a current, restorable database backup and a matching
-NAS snapshot or independent file backup. Prefer stopping server writers while
-capturing both. If the application remains active, capture the database before
-the filesystem backup. Protect the entire media root, including `library`,
-`upload`, `profile`, `encoded-video`, `thumbs`, and `backups`, plus any external
-libraries. The pre-upgrade database contains 2,784 assets whose `originalPath`
-points into `encoded-video`; do not treat that directory as disposable derived
-data. Preserve mount-marker files and the configuration as well.
+Before an upgrade, verify a current, restorable database backup. Prefer stopping
+server writers while capturing it. Photograph and video coverage is the
+operator's own 3-2-1 arrangement outside this repository, so nothing here
+re-verifies it, obtains NAS credentials, or creates a second media copy: the
+fresh database-only recovery point is the upgrade gate, because the database is
+the state an irreversible migration changes. The media root is still the thing
+that matters most, including `library`, `upload`, `profile`, `encoded-video`,
+`thumbs`, and `backups`, plus any external libraries. The pre-upgrade database
+contains 2,784 assets whose `originalPath` points into `encoded-video`; do not
+treat that directory as disposable derived data. Preserve mount-marker files and
+the configuration as well.
+
+Record asset and association counts and hashes of a sample of original files
+from every original directory before an upgrade, and repeat the same reads
+afterwards. Matching digests show the upgrade left identities, memberships and
+original bytes intact, which is the outcome that makes a media restore
+unnecessary.
 
 Database migrations can be irreversible. Rolling an image back against an
 already-migrated database is not a recovery procedure. Restore the pre-upgrade
