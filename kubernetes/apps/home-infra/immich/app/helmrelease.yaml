@@ -16,12 +16,15 @@ spec:
     remediation:
       retries: -1
   upgrade:
+    timeout: 35m
     cleanupOnFail: true
-    remediation:
-      retries: 3
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
   values:
     controllers:
       server:
+        strategy: Recreate
         initContainers:
           init-config:
             image:
@@ -58,7 +61,7 @@ spec:
           immich-server:
             image:
               repository: ghcr.io/immich-app/immich-server
-              tag: v3.1.0
+              tag: v3.4.2
             env:
               IMMICH_LOG_LEVEL: log
               REDIS_HOSTNAME: dragonfly-db.database.svc.cluster.local
@@ -101,8 +104,8 @@ spec:
                   httpGet:
                     path: /api/server/ping
                     port: *port
-                  periodSeconds: 5
-                  failureThreshold: 18
+                  periodSeconds: 10
+                  failureThreshold: 180
                   initialDelaySeconds: 2
                   timeoutSeconds: 1
             securityContext: &contSec
@@ -124,7 +127,7 @@ spec:
           immich-ml:
             image:
               repository: ghcr.io/immich-app/immich-machine-learning
-              tag: v3.1.0-openvino
+              tag: v3.4.1-openvino
             env:
               HF_HOME: /cache/hf
               MACHINE_LEARNING_MODEL_TTL: 0

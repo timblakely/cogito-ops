@@ -27,3 +27,15 @@ spec:
                   - /usr/share/postgresql/18/
       target:
         kind: Cluster
+    - patch: |-
+        apiVersion: helm.toolkit.fluxcd.io/v2
+        kind: HelmRelease
+        metadata:
+          name: immich
+        spec:
+          upgrade:
+            strategy:
+              name: RetryOnFailure
+      target:
+        kind: HelmRelease
+        name: immich
