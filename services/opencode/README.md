@@ -89,12 +89,36 @@ retain upstream storage env variables. File-backed UI uses shared
 symbolic Load/Snippet/Image storage prefixes still resolve there.
 
 At startup `configure-paseo.py` atomically seeds managed settings with mode
-0600. It preserves user-installed plugin entries such as Better Paseo and
-Progress, but managed GenUI wins over old/disabled PVC installations. It does
-not preserve provider/model overrides or erase sessions, plugin settings, or
-UI data. A deliberate plugin reinstall can repoint runtime config; startup
-reasserts the managed image path. Upgrade GenUI through the image recipe and
-review the patch rather than editing the installed package.
+0600. The entire saved `daemon.agentProfiles` list is user-owned: model,
+thinking level, mode, options, notes, system prompts, custom fields and custom
+profiles survive updates unchanged. Explicitly empty lists and deleted profiles
+stay that way. Repository profiles are defaults for homes without that key,
+not a replacement for saved profiles. Provider catalogues and other managed
+settings still follow the template. User-installed plugin entries such as Better
+Paseo and Progress survive, but managed GenUI wins over old/disabled PVC entries.
+
+Before replacing an existing config, startup saves its exact original bytes to
+`$PASEO_HOME/config-backups/config.json.<sha256>.json` with mode 0600 in a mode
+0700 directory. Identical snapshots are deduplicated; historical versions are
+not automatically pruned. A backup failure, malformed saved JSON or detected
+concurrent edit aborts startup without replacing the config. These snapshots
+contain the full config and must not be committed or published. Preserve the
+home PVC and include it in external backups; local snapshots do not protect
+against loss of that volume.
+
+For profile recovery, preserve the current config first, restore only
+`daemon.agentProfiles` from a known-good backup, then run
+`paseo reload --json --host 127.0.0.1:6767`. Require
+`appliedPaths: ["daemon.agentProfiles"]` with no restart-required paths and
+verify the saved profiles and daemon registry. Existing sessions keep the prompt
+they received at creation; restored profiles apply to new sessions. Do not
+restore the entire old config over newer managed provider/plugin settings.
+
+Startup does not erase sessions, plugin settings or UI data. A deliberate plugin
+reinstall can repoint runtime config; startup reasserts the managed image path.
+Upgrade GenUI through the image recipe and review the patch rather than editing
+the installed package. `test_genui_bootstrap.py` exercises fresh boot, upgrades,
+deleted/custom profiles, exact prompt preservation, repeated startup and backups.
 
 Run hook tests against a patched installation with
 `GENUI_PACKAGE_ROOT=<package-dir> node --test services/opencode/test_genui_compat.mjs`.
@@ -163,7 +187,9 @@ A fresh uid-1000 Pod should pull that digest with `opencode-registry-pull`, a
 read-only root filesystem and writable HOME/tmp/workspace, then run
 `opencode-image-check`. The pull Secret is supplied by External Secrets from
 `registry-template/PULL_PASSWORD`; the builder credential is never mounted into
-OpenCode. The shared HelmRelease image anchor covers init, OpenCode and Paseo.
+OpenCode. The HelmRelease pins the startup helper independently from the shared
+OpenCode/Paseo image anchor, so startup data-preservation fixes can ship without
+upgrading either running application. Check both pins when updating the image.
 Validate its change with `flux build kustomization opencode -n llm --path
 ./kubernetes/apps/llm/opencode/app`, server dry-run, Helm render and the full
 `scripts/flate.sh test` gate (Flate's native namespace selection is not
@@ -527,4 +553,3 @@ The controller opts in wholesale, so without this annotation every
 ## `services/opencode/test_paseo_catalog.py`
 
 explicit `true` the schema never needs.
-

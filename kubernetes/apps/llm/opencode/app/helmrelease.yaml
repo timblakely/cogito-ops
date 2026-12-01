@@ -61,9 +61,9 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
           configure-paseo:
-            image: &image
+            image:
               repository: registry.timblakely.com/timblakely/opencode-cogito
-              tag: homeops-bf2073f4772092a3@sha256:0903c069d2331c72828ed6491005f102b6630fe48615a54c7a192479898ff7d0
+              tag: homeops-8cfe0836d01062e1@sha256:3123673ee308b9044bfe133e8159aa32ee9ba91d33f60d97a10874b4df7f9cf2
             command: [/bin/sh, -ec]
             args:
               - |
@@ -78,7 +78,9 @@ spec:
               capabilities: { drop: ["ALL"] }
         containers:
           main:
-            image: *image
+            image: &image
+              repository: registry.timblakely.com/timblakely/opencode-cogito
+              tag: homeops-bf2073f4772092a3@sha256:0903c069d2331c72828ed6491005f102b6630fe48615a54c7a192479898ff7d0
             args:
               - serve
               - --hostname
