@@ -7,7 +7,7 @@ metadata:
 data:
   radiance.yaml: |
     # Radiance fleet config for the deleuze lane: five entries in one process,
-    # mounted by InferenceService/radiance at engine 2.3.0. The key names come
+    # mounted by InferenceService/radiance at engine 2.4.1. The key names come
     # from the 1.16.0 -> 2.1.0 translation per docs/MULTIMODEL.md §4.1 (tag
     # v2.1.0): every former flag is a same-named YAML key at its level; unknown
     # keys are fatal. The
@@ -170,7 +170,7 @@ data:
         # the bf16 vision tower. 35,835,154,432 B (33.37 GiB), staged by
         # manual/radiance-deleuze-stage-gemma-heretic.yaml and sha256-gated on
         # 405dd2a8f71a16af578c7e8cb1645fa49573bd2f52554b7d94d2d0f75fa9243c.
-        # Its card: radiance >= 2.0.0 (this lane is on 2.3.0), "does not fit one
+        # Its card: radiance >= 2.0.0 (this lane is on 2.4.1), "does not fit one
         # card", tested on two AND four Radeon AI PRO R9700. Quality against the
         # bf16 original over 42,283 MT-Bench answer tokens: mean KL 0.00249,
         # 98.7% same top token, perplexity x1.006 - twenty times closer than the
@@ -244,7 +244,7 @@ data:
         # when mm-max-patches is 0 - "--vision-tower-placement ram:
         # --mm-max-patches 0 asked for no media, so this server declares no
         # encoder tower to place" (engine_bringup.cpp: Ram && tower_max == 0 ->
-        # RAD_E_INVAL). `radiance --check` does not catch it: at 2.3.0 it stops
+        # RAD_E_INVAL). `radiance --check` does not catch it: at 2.4.1 it stops
         # after key acceptance and the entry list, so it builds no server plan and
         # opens no container (core/main.cpp). The lane's warm-up lines are the gate.
         vision-tower-placement: vram

@@ -142,6 +142,45 @@ sits in (docs/MULTIMODEL.md 6.5), so anyone who later runs a mode that
 does allocate gets the lane's answer here, not some other box's.
 
 
+## `kubernetes/apps/llm/llmkube/resources/manual/radiance-241-preflight.yaml`
+
+NOT in the Flux kustomization (same convention as radiance-21/22/23-preflight.yaml):
+a one-shot pre-flight for the radiance 2.3.0 -> 2.4.1 engine bump, applied
+out-of-band with kubectl while the lane keeps serving, BEFORE the pin is pushed.
+
+WHY IT CARRIES ITS OWN COPY OF THE FLEET BYTES. The pin itself changes no serve
+key, but it re-anchors three version comments inside the fleet ConfigMap
+("at engine 2.4.1", "this lane is on 2.4.1", "at 2.4.1 it stops"), and a fleet
+byte change means the live-ConfigMap mount pattern of radiance-21/22 does not
+apply: writing the new bytes to gate them would itself roll the lane. So this
+Job checks the bytes as they will be pushed, exactly as radiance-23 does, and
+scripts/validate-llm-catalogue.py fails the repo if its copy drifts from the
+lane's ConfigMap (as it does for the 2.3 copy, regenerated in the same change):
+  sha256 f47d637f98918cea980fa23e16df7fa67aa6548aa6e40e77dc8cfe01517f860a
+  22642 bytes, 5 entries: qwen3.8-flash-next, muse-glimmer, flux-3-klein,
+  gemma4-heretic, inkling-2-mini
+
+WHAT `radiance --check` PROVES at 2.4.1: core/main.cpp is byte-identical from
+v2.3.0 to v2.4.1, so the same contract holds - the file parses, every key is
+one this build accepts (unknown and not-yet-acted-on keys exit 2 before the
+fleet runs), and one line prints per entry. WHAT IT DOES NOT PROVE is
+unchanged either: no container opens, no path resolves, so weight presence,
+container format acceptance by the 2.4.1 arch plugins, and the
+mm-max-patches/placement pairing rule stay gated by the lane's startup report.
+
+  kubectl apply -f manual/radiance-241-preflight.yaml
+  kubectl -n llm logs job/radiance-241-preflight -f
+
+Expect five `model <name> = /models/radiance/..., tp N` lines, exit 0, in
+seconds: this bump adds no weight, so there is no hash probe and the deadline
+is 30 min instead of the 2.3 Job's 2 h. Delete the Job afterwards: a finished
+or failed one-shot inside the namespace can hold health checks red.
+
+Image under test (the same string the InferenceService pins):
+  docker.io/stilldeadcode/radiance:2.4.1
+  sha256:31011253951c17a48e75dffa45fe48db4ef58768ca2b9ff83e6abb2770ad831f
+
+
 ## `kubernetes/apps/llm/llmkube/resources/manual/radiance-deleuze-stage-gemma-heretic.yaml`
 
 NOT in the Flux kustomization (same convention as the other manual/ Jobs): a

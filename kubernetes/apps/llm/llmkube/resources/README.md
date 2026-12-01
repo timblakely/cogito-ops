@@ -809,6 +809,55 @@ and a capped vision tower on the agent lane (see mm-max-patches below).
 
 Retained node-local model cache; do not move to Ceph or add Kopia/VolSync.
 
+2.4.1 (published 2026-11-29T23:23:38Z, upstream tag v2.4.1 = commit
+fe12b49a610b6b7f57f747a84369441a258fabe3; amd64 child digest
+sha256:31011253951c17a48e75dffa45fe48db4ef58768ca2b9ff83e6abb2770ad831f of index
+sha256:35eeee1966e4f6e04173922e0acbe277ec6f3dc63f123adf43943273b7247db7, read
+from Docker Hub's tag object, the same two-digest convention as every pin in
+this file) is an engine-only bump: no serve key changes, and the only non-comment
+fleet edits are three version anchors re-read at v2.4.1, which is why the 2.3
+preflight copy is regenerated and manual/radiance-241-preflight.yaml exists.
+Why this pin and not 2.4.0 (published six hours earlier): v2.4.1 fixes
+Engine::page_back_in (core/engine.cpp) to re-initialise the kvstream residency
+maps after a park discarded the elastic KV pool - 2.4.0 restored a parked model
+against fresh, uninitialised pages. Park/restore is this lane's hot path: all
+five entries displace each other through the one-at-a-time exclusive group on
+every cacheable swap. The audit over v2.3.0..v2.4.1 (112 commits) that lets the
+lane move without a single serve-key edit:
+  - RAD_FORMAT_VER is still 2 (abi/rad_format.h, both tags), so the five
+    containers on the PVC load under the same format gate; RAD_ABI_VERSION
+    44 -> 46 is the plugin ABI (abi/rad_abi.h) and the plugins ship inside the
+    image - cogito carries no out-of-tree plugin, so nothing is rebuilt.
+  - core/fleet/config.cpp is a strict superset of 2.3's parser: it ADDS model
+    `pool:` virtual ids and scheduler.swap-hold / scheduler.max-in-flight
+    (defaults 0: off) and removes nothing, so every key this fleet sets is
+    still accepted; scheduler.swap-hold and max-in-flight are deliberately
+    UNSET here, keeping the lane's scheduling arithmetic on 2.3's path.
+  - core/config.cpp's option table adds --control-vector-slots and
+    --kv-host-tokens and extends --kv-cache-dtype with i6r and i4r (rotated
+    int6/int4, "Qwen3.8-Flash-Next only"); nothing is removed. The fleet stays
+    on i8 by choice - switching the agent entry to a rotated cache is a quant
+    decision with its own KV-arithmetic and quality gates, not a pin bump.
+  - The only new startup refusal on any arch this lane serves is in
+    qwen4exp_fp8: i4r/i6r at head_dim != 256 - the lane's i8 path never
+    reaches it. core/main.cpp is byte-identical across the range, so
+    `radiance --check` (manual/radiance-241-preflight.yaml) still proves key
+    acceptance only; container-format acceptance by the 2.4.1 plugins, weight
+    presence and the pairing rule stay gated by the startup report on the roll.
+  - Per entry: muse's plugin files are untouched in this range; gemma4 lands
+    MTP-drafter and IQR-expert arms for Gemma 4 MoE (heretic-ara is dense, and
+    the probe's refuse-by-name list for retired linear forms is documented the
+    same way at both tags); inkling2 gains its content-close fix (no more
+    recovery warning per answer) and opt-in control vectors (default
+    `disabled`); the qwen35/qwen4exp kernels gain prefill arms; arch/common/exl3
+    moved out (this lane serves no exl3 container).
+  - Upstream trimmed its docs at 2.4.1 (docs/MULTIMODEL.md 987 -> 104 lines;
+    OPS.md, KERNELS.md and friends likewise, content folded into
+    ARCHITECTURES.md/spec.md). The section-number citations in this lane's
+    fleet comments (§4.1, 6.4, 6.5, 7.1...) are provenance anchors naming the
+    tag each claim was read at - as the "tag v2.1.0" stamp already is - not
+    live pointers into upstream main's docs tree.
+
 2.3.0 (published 2026-11-26T15:17:16Z, upstream tag v2.3.0 = commit
 3b13fd32663ef52252a7f0be255523480aa22ffe; amd64 child digest read from
 Docker Hub's tag object, the same two-digest convention as every pin in this

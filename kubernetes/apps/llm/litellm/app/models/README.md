@@ -397,7 +397,7 @@ Mini in the only container that engine serves:
 experts, rotated int8 attention/head/embedding, incoai's DFlash2 drafter, bf16
 vision tower; sha256
 1522e6d7e0432cd8308ba0478a969d678648d0245983d05e964caecb4b03dcc9).
-It needs the fleet's 2.3.0 image: arch/inkling2 does not exist before it.
+It needs radiance 2.3.0 or newer on the fleet: arch/inkling2 does not exist before it.
 
 apiBase is the SAME Service as flashnext-, glimmer- and heretic-deleuze, and
 the same consequence applies: this entry is in the fleet's `one-at-a-time`

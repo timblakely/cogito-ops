@@ -257,7 +257,7 @@ inkling-deleuze is the fifth entry on that same process and in the same
 exclusive group: selecting it displaces flashnext-deleuze (the model this
 very agent runs on) until its ttl or the next flashnext request swaps it
 back. It is the cheapest such switch on the lane, and it only exists once
-the fleet is on radiance 2.3.0 - arch/inkling2 is new there.
+the fleet is on radiance 2.3.0 or newer - arch/inkling2 is new there.
 
 embedder / reranker / worker stay out: they are not chat models, so
 OpenCode's picker could offer nothing useful with them.
