@@ -137,7 +137,9 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
           paseo:
-            image: *image
+            image:
+              repository: registry.timblakely.com/timblakely/opencode-cogito
+              tag: homeops-ec3f53363351ecfc@sha256:b4f4d16eff586e16944fb9f81158e9db0cf56b98e75fbdcb56784c1fddee96a2
             command: [node, /usr/local/lib/node_modules/@getpaseo/cli/bin/paseo, daemon, run]
             env:
               PASEO_HOME: /home/opencode/.paseo
