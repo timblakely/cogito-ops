@@ -43,6 +43,58 @@ spec:
             resources:
               requests: { cpu: 10m, memory: 32Mi }
               limits: { memory: 64Mi }
+          migrate-auth:
+            image:
+              repository: ghcr.io/blakeblackshear/frigate
+              tag: 0.18.3@sha256:d1a3e0008557bb3f3314d442ecd4ba68e9b16ab7872d64612649f7a6e5156635
+            dependsOn: seed-config
+            command: ["python3", "/migrate/migrate.py"]
+            env:
+              AUTH_SCHEMA_REVISION: frigate-sso-1
+              SSO_LOGOUT_URL: https://${APP_URL}/oauth2/sign_out
+              FRIGATE_PROXY_AUTH_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-proxy-trust
+                    key: trust-secret
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+              seccompProfile: { type: RuntimeDefault }
+            resources:
+              requests: { cpu: 10m, memory: 64Mi }
+              limits: { memory: 128Mi }
+          proxy-config-test:
+            image:
+              repository: quay.io/oauth2-proxy/oauth2-proxy
+              tag: v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+            dependsOn: migrate-auth
+            args:
+              - --config=/etc/oauth2-proxy/oauth2-proxy.cfg
+              - --alpha-config=/etc/oauth2-proxy/alpha.yaml
+              - --config-test
+            env:
+              CLIENT_ID:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-oidc
+                    key: client-id
+              CLIENT_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-oidc
+                    key: client-secret
+            resources:
+              requests: { cpu: 10m, memory: 32Mi }
+              limits: { memory: 64Mi }
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 65532
+              runAsGroup: 65532
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+              seccompProfile: { type: RuntimeDefault }
         containers:
           main:
             image:
@@ -50,6 +102,11 @@ spec:
               tag: 0.18.3@sha256:d1a3e0008557bb3f3314d442ecd4ba68e9b16ab7872d64612649f7a6e5156635
             env:
               TZ: ${TZ}
+              FRIGATE_PROXY_AUTH_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-proxy-trust
+                    key: trust-secret
             probes:
               liveness: &probes
                 enabled: true
@@ -93,6 +150,62 @@ spec:
                   - SETUID
                   - SETPCAP
               seccompProfile: { type: RuntimeDefault }
+          proxy:
+            image:
+              repository: quay.io/oauth2-proxy/oauth2-proxy
+              tag: v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+            args:
+              - --config=/etc/oauth2-proxy/oauth2-proxy.cfg
+              - --alpha-config=/etc/oauth2-proxy/alpha.yaml
+            env:
+              CLIENT_ID:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-oidc
+                    key: client-id
+              CLIENT_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-oidc
+                    key: client-secret
+            ports:
+              - name: http
+                containerPort: &proxy-port 4180
+                protocol: TCP
+            probes:
+              liveness: &proxy-probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ping
+                    port: *proxy-port
+                  initialDelaySeconds: 5
+                  periodSeconds: 20
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              readiness: *proxy-probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ping
+                    port: *proxy-port
+                  periodSeconds: 3
+                  timeoutSeconds: 2
+                  failureThreshold: 20
+            resources:
+              requests: { cpu: 10m, memory: 32Mi }
+              limits: { memory: 64Mi }
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 65532
+              runAsGroup: 65532
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+              seccompProfile: { type: RuntimeDefault }
     defaultPodOptions:
       securityContext:
         runAsUser: 0
@@ -103,7 +216,7 @@ spec:
         controller: frigate
         ports:
           http:
-            port: &port 8971
+            port: *proxy-port
     route:
       main:
         hostnames:
@@ -113,15 +226,37 @@ spec:
             namespace: envoy-system
             sectionName: https
         rules:
-          - backendRefs:
+          - filters:
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Proxy-Secret
+                    - Remote-User
+                    - Remote-Groups
+                    - Remote-Email
+                    - Remote-Name
+                    - Remote-Role
+                    - X-Forwarded-Groups
+                    - X-Auth-Request-User
+                    - X-Auth-Request-Groups
+                    - X-Auth-Request-Email
+                    - X-Auth-Request-Preferred-Username
+                    - X-authentik-username
+                    - X-authentik-groups
+                    - X-authentik-email
+                    - X-authentik-name
+                    - X-authentik-uid
+            backendRefs:
               - identifier: main
-                port: *port
+                port: *proxy-port
     persistence:
       config:
         existingClaim: ${APP}
         advancedMounts:
           frigate:
             main:
+              - path: /config
+            migrate-auth:
               - path: /config
             seed-config:
               - path: /config
@@ -133,6 +268,61 @@ spec:
             seed-config:
               - path: /seed
                 readOnly: true
+      migrate-script:
+        type: configMap
+        name: ${APP}-auth-migrate
+        advancedMounts:
+          frigate:
+            migrate-auth:
+              - path: /migrate
+                readOnly: true
+      proxy-config:
+        type: configMap
+        name: ${APP}-proxy
+        advancedMounts:
+          frigate:
+            proxy:
+              - path: /etc/oauth2-proxy
+                readOnly: true
+            proxy-config-test:
+              - path: /etc/oauth2-proxy
+                readOnly: true
+      proxy-cookie:
+        type: secret
+        name: ${APP}-proxy-cookie
+        advancedMounts:
+          frigate:
+            proxy:
+              - path: /etc/oauth2-proxy/cookie
+                readOnly: true
+            proxy-config-test:
+              - path: /etc/oauth2-proxy/cookie
+                readOnly: true
+            migrate-auth:
+              - path: /etc/oauth2-proxy/cookie
+                readOnly: true
+      proxy-trust:
+        type: secret
+        name: ${APP}-proxy-trust
+        advancedMounts:
+          frigate:
+            proxy:
+              - path: /etc/oauth2-proxy/trust
+                readOnly: true
+            proxy-config-test:
+              - path: /etc/oauth2-proxy/trust
+                readOnly: true
+            migrate-auth:
+              - path: /etc/oauth2-proxy/trust
+                readOnly: true
+      proxy-tmp:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 32Mi
+        advancedMounts:
+          frigate:
+            proxy:
+              - path: /tmp
       media:
         type: persistentVolumeClaim
         forceRename: ${APP}-media

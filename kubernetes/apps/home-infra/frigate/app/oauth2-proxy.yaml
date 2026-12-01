@@ -1,0 +1,74 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ${APP}-proxy
+data:
+  oauth2-proxy.cfg: |
+    redirect_url = "https://${APP_URL}/oauth2/callback"
+    email_domains = ["*"]
+    skip_provider_button = true
+
+    cookie_name = "_${APP}_oauth2"
+    cookie_secret_file = "/etc/oauth2-proxy/cookie/cookie-secret"
+    cookie_secure = true
+    cookie_httponly = true
+    cookie_samesite = "lax"
+    cookie_expire = "1h"
+    cookie_refresh = "15m"
+  alpha.yaml: |
+    server:
+      bindAddress: "0.0.0.0:4180"
+
+    upstreamConfig:
+      upstreams:
+        - id: frigate
+          path: /
+          uri: http://127.0.0.1:8971
+          passHostHeader: true
+          proxyWebSockets: true
+          flushInterval: "1s"
+
+    providers:
+      - id: "Pocket ID"
+        name: "Pocket ID"
+        provider: oidc
+        clientID: $${CLIENT_ID}
+        clientSecret: $${CLIENT_SECRET}
+        code_challenge_method: "S256"
+        scope: "openid profile email groups offline_access"
+        allowedGroups:
+          - "${APP}"
+          - "${APP}-admins"
+        oidcConfig:
+          issuerURL: "https://pid.${DOMAIN_NAME}"
+          groupsClaim: "groups"
+          userIDClaim: "email"
+          insecureSkipNonce: false
+
+    injectRequestHeaders:
+      - name: "X-Forwarded-User"
+        preserveRequestValue: false
+        values:
+          - claimSource:
+              claim: user
+      - name: "X-Forwarded-Preferred-Username"
+        preserveRequestValue: false
+        values:
+          - claimSource:
+              claim: preferred_username
+      - name: "X-Forwarded-Email"
+        preserveRequestValue: false
+        values:
+          - claimSource:
+              claim: email
+      - name: "X-Forwarded-Groups"
+        preserveRequestValue: false
+        values:
+          - claimSource:
+              claim: groups
+      - name: "X-Proxy-Secret"
+        preserveRequestValue: false
+        values:
+          - secretSource:
+              fromFile: "/etc/oauth2-proxy/trust/trust-secret"

@@ -1,0 +1,274 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ${APP}-auth-migrate
+data:
+  migrate.py: |
+    import copy
+    import os
+    import shutil
+    import sys
+    import tempfile
+
+    import yaml
+
+    CONFIG_PATH = "/config/config.yml"
+    MARKER_PATH = "/config/.auth-schema"
+    COOKIE_PATH = "/etc/oauth2-proxy/cookie/cookie-secret"
+    TRUST_PATH = "/etc/oauth2-proxy/trust/trust-secret"
+    COOKIE_BYTES = 32
+    SECRET_ENV = "FRIGATE_PROXY_AUTH_SECRET"
+    SECRET_REFERENCE = "{FRIGATE_PROXY_AUTH_SECRET}"
+    LOOPBACK_CIDR = "127.0.0.0/8"
+    USER_HEADER = "x-forwarded-preferred-username"
+    ROLE_HEADER = "x-forwarded-groups"
+    ADMINS_GROUP = "frigate-admins"
+    REVISION_PLUMBING = "frigate-sso-1"
+    REVISION_TRUST = "frigate-sso-2"
+    REVISIONS = (REVISION_PLUMBING, REVISION_TRUST)
+
+
+    def log(message):
+        print("migrate-auth: " + message, flush=True)
+
+
+    def fail(message):
+        log("FAIL " + message)
+        sys.exit(1)
+
+
+    def read_marker():
+        try:
+            with open(MARKER_PATH, encoding="utf-8") as handle:
+                return handle.read().strip()
+        except FileNotFoundError:
+            return ""
+
+
+    def write_atomic(path, payload, mode):
+        handle = tempfile.NamedTemporaryFile(
+            "w", dir=os.path.dirname(path), delete=False, encoding="utf-8"
+        )
+        try:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        finally:
+            handle.close()
+        os.chmod(handle.name, mode)
+        os.replace(handle.name, path)
+
+
+    def load_config():
+        try:
+            with open(CONFIG_PATH, encoding="utf-8") as handle:
+                text = handle.read()
+        except FileNotFoundError:
+            fail(CONFIG_PATH + " is missing; the seed step should have created it")
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as err:
+            fail(CONFIG_PATH + " does not parse: " + type(err).__name__)
+        if not isinstance(data, dict):
+            fail(CONFIG_PATH + " is not a mapping")
+        return data
+
+
+    def read_bytes(path):
+        try:
+            with open(path, "rb") as handle:
+                return handle.read()
+        except FileNotFoundError:
+            fail(path + " is not mounted")
+
+
+    def preflight_proxy_secrets():
+        cookie = read_bytes(COOKIE_PATH)
+        if len(cookie) == 0:
+            fail(COOKIE_PATH + " is empty; an empty cookie secret would pass proxy validation and break sessions")
+        if len(cookie) != COOKIE_BYTES:
+            fail(COOKIE_PATH + " must be exactly " + str(COOKIE_BYTES) + " raw bytes, found " + str(len(cookie)))
+        if b"\n" in cookie or b"\r" in cookie:
+            fail(COOKIE_PATH + " contains a line break; the proxy requires raw bytes")
+
+        trust = read_bytes(TRUST_PATH)
+        if len(trust) == 0:
+            fail(TRUST_PATH + " is empty; the proxy would inject an empty X-Proxy-Secret and Frigate would 401 everything")
+        if b"\n" in trust or b"\r" in trust:
+            fail(TRUST_PATH + " contains a line break; the proxy sends raw bytes while Frigate reads the env value")
+        frigate_value = os.environ.get(SECRET_ENV, "")
+        if not frigate_value:
+            fail(SECRET_ENV + " is not populated in this pod")
+        if trust != frigate_value.encode():
+            fail(TRUST_PATH + " and " + SECRET_ENV + " are not byte-identical; the proxy and Frigate would disagree")
+        log("proxy secrets ok: cookie_bytes=" + str(len(cookie)) + " trust_bytes=" + str(len(trust)) + " byte_identical=True")
+
+
+    def mapping_or_empty(container, key, label):
+        value = container.get(key)
+        if value is None:
+            return {}
+        if not isinstance(value, dict):
+            fail(label + " is not a mapping; refusing to guess")
+        return value
+
+
+    def apply_trust(config, logout_url):
+        auth = mapping_or_empty(config, "auth", "auth")
+        proxies = auth.get("trusted_proxies")
+        if proxies is None:
+            proxies = []
+        if not isinstance(proxies, list):
+            fail("auth.trusted_proxies is not a list; refusing to guess")
+        if LOOPBACK_CIDR not in proxies:
+            proxies = proxies + [LOOPBACK_CIDR]
+
+        proxy = mapping_or_empty(config, "proxy", "proxy")
+        header_map = mapping_or_empty(proxy, "header_map", "proxy.header_map")
+        role_map = mapping_or_empty(header_map, "role_map", "proxy.header_map.role_map")
+        admins = role_map.get("admin")
+        if admins is None:
+            admins = []
+        if not isinstance(admins, list):
+            fail("proxy.header_map.role_map.admin is not a list; refusing to guess")
+        if ADMINS_GROUP not in admins:
+            admins = admins + [ADMINS_GROUP]
+
+        merged = copy.deepcopy(config)
+        merged_auth = dict(auth)
+        merged_auth["enabled"] = False
+        merged_auth["trusted_proxies"] = proxies
+        merged_header_map = dict(header_map)
+        merged_header_map["user"] = USER_HEADER
+        merged_header_map["role"] = ROLE_HEADER
+        merged_role_map = dict(role_map)
+        merged_role_map["admin"] = admins
+        merged_header_map["role_map"] = merged_role_map
+        merged_proxy = dict(proxy)
+        merged_proxy["header_map"] = merged_header_map
+        merged_proxy["default_role"] = "viewer"
+        merged_proxy["separator"] = ","
+        merged_proxy["logout_url"] = logout_url
+        merged_proxy["auth_secret"] = SECRET_REFERENCE
+        merged["auth"] = merged_auth
+        merged["proxy"] = merged_proxy
+        return merged
+
+
+    def is_trusted(config, logout_url):
+        auth = config.get("auth")
+        proxy = config.get("proxy")
+        if not isinstance(auth, dict) or auth.get("enabled") is not False:
+            return False
+        if not isinstance(proxy, dict):
+            return False
+        proxies = auth.get("trusted_proxies")
+        if not isinstance(proxies, list) or LOOPBACK_CIDR not in proxies:
+            return False
+        if proxy.get("default_role") != "viewer":
+            return False
+        if proxy.get("separator") != ",":
+            return False
+        if proxy.get("logout_url") != logout_url:
+            return False
+        if proxy.get("auth_secret") != SECRET_REFERENCE:
+            return False
+        header_map = proxy.get("header_map")
+        if not isinstance(header_map, dict):
+            return False
+        if header_map.get("user") != USER_HEADER:
+            return False
+        if header_map.get("role") != ROLE_HEADER:
+            return False
+        role_map = header_map.get("role_map")
+        if not isinstance(role_map, dict):
+            return False
+        admins = role_map.get("admin")
+        if not isinstance(admins, list) or ADMINS_GROUP not in admins:
+            return False
+        return True
+
+
+    def key_diff(before, after):
+        paths = []
+        for section in sorted(set(before) | set(after)):
+            old = before.get(section)
+            new = after.get(section)
+            if old == new:
+                continue
+            if isinstance(old, dict) and isinstance(new, dict):
+                for field in sorted(set(old) | set(new)):
+                    if old.get(field) == new.get(field):
+                        continue
+                    if isinstance(old.get(field), dict) and isinstance(new.get(field), dict):
+                        for leaf in sorted(set(old[field]) | set(new[field])):
+                            if old[field].get(leaf) != new[field].get(leaf):
+                                paths.append(section + "." + field + "." + leaf)
+                        continue
+                    paths.append(section + "." + str(field))
+                continue
+            paths.append(section)
+        return paths
+
+
+    def main():
+        revision = os.environ.get("AUTH_SCHEMA_REVISION", "")
+        if revision not in REVISIONS:
+            fail("AUTH_SCHEMA_REVISION is not a supported schema revision")
+        logout_url = os.environ.get("SSO_LOGOUT_URL", "")
+        if revision == REVISION_TRUST and not logout_url:
+            fail("SSO_LOGOUT_URL is not populated")
+
+        config = load_config()
+        preflight_proxy_secrets()
+        marker = read_marker()
+        log("config keys present: " + ",".join(sorted(config)))
+        log("marker=" + (marker or "none") + " desired=" + revision)
+
+        if revision == REVISION_PLUMBING:
+            if marker != revision:
+                write_atomic(MARKER_PATH, revision + "\n", 0o640)
+                log("recorded marker " + revision)
+            log("no auth keys changed")
+            return
+
+        if not os.environ.get(SECRET_ENV):
+            fail(SECRET_ENV + " is not populated; refusing to enable proxy header trust")
+
+        if marker != revision:
+            backup = CONFIG_PATH + ".pre-" + revision
+            if os.path.exists(backup):
+                log("keeping existing backup " + backup)
+            else:
+                shutil.copy2(CONFIG_PATH, backup)
+                os.chmod(backup, 0o640)
+                log("wrote backup " + backup)
+
+        updated = apply_trust(config, logout_url)
+        if not is_trusted(updated, logout_url):
+            fail("merged config did not satisfy the trust invariants")
+
+        changed = key_diff(config, updated)
+        if not is_trusted(config, logout_url) or changed:
+            secret_value = os.environ.get(SECRET_ENV, "")
+            payload = yaml.safe_dump(updated, sort_keys=False, allow_unicode=True)
+            if secret_value and secret_value in payload:
+                fail("refusing to write the trust secret value into config")
+            if SECRET_REFERENCE not in payload:
+                fail("refusing to write config without the secret reference")
+            write_atomic(CONFIG_PATH, payload, 0o640)
+            log("applied keys: " + ",".join(changed or ["auth.enabled", "proxy"]))
+        else:
+            log("auth keys already at the desired state")
+
+        reload = load_config()
+        if not is_trusted(reload, logout_url):
+            fail("reloaded config does not satisfy the trust invariants")
+        if marker != revision:
+            write_atomic(MARKER_PATH, revision + "\n", 0o640)
+        log("ready with proxy header trust and native auth disabled")
+
+
+    if __name__ == "__main__":
+        main()
