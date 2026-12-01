@@ -1,0 +1,197 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: frigate
+spec:
+  interval: 1h
+  maxHistory: 1
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  install:
+    timeout: 10m
+  upgrade:
+    timeout: 10m
+  values:
+    controllers:
+      frigate:
+        type: deployment
+        strategy: Recreate
+        replicas: 1
+        initContainers:
+          seed-config:
+            image:
+              repository: mirror.gcr.io/library/busybox
+              tag: 1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+            command:
+              - /bin/sh
+              - -c
+              - >-
+                if [ -e /config/config.yml ]; then
+                echo "keeping /config/config.yml: Frigate owns it after the first start";
+                else
+                cp /seed/config.yml /config/config.yml && chmod 0640 /config/config.yml &&
+                echo "seeded /config/config.yml from Git";
+                fi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+              seccompProfile: { type: RuntimeDefault }
+            resources:
+              requests: { cpu: 10m, memory: 32Mi }
+              limits: { memory: 64Mi }
+        containers:
+          main:
+            image:
+              repository: ghcr.io/blakeblackshear/frigate
+              tag: 0.18.3@sha256:d1a3e0008557bb3f3314d442ecd4ba68e9b16ab7872d64612649f7a6e5156635
+            env:
+              TZ: ${TZ}
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/version
+                    port: &unauthenticated-port 5000
+                  initialDelaySeconds: 20
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/version
+                    port: *unauthenticated-port
+                  periodSeconds: 5
+                  timeoutSeconds: 3
+                  failureThreshold: 36
+            resources:
+              requests:
+                cpu: 250m
+                memory: 1Gi
+              limits:
+                memory: 4Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+                add:
+                  - CHOWN
+                  - DAC_OVERRIDE
+                  - FOWNER
+                  - FSETID
+                  - KILL
+                  - SETGID
+                  - SETUID
+                  - SETPCAP
+              seccompProfile: { type: RuntimeDefault }
+    defaultPodOptions:
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        seccompProfile: { type: RuntimeDefault }
+    service:
+      main:
+        controller: frigate
+        ports:
+          http:
+            port: &port 8971
+    route:
+      main:
+        hostnames:
+          - ${APP_URL}
+        parentRefs:
+          - name: envoy-internal
+            namespace: envoy-system
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: main
+                port: *port
+    persistence:
+      config:
+        existingClaim: ${APP}
+        advancedMounts:
+          frigate:
+            main:
+              - path: /config
+            seed-config:
+              - path: /config
+      seed:
+        type: configMap
+        name: ${APP}
+        advancedMounts:
+          frigate:
+            seed-config:
+              - path: /seed
+                readOnly: true
+      media:
+        type: persistentVolumeClaim
+        forceRename: ${APP}-media
+        accessMode: ReadWriteOnce
+        storageClass: ceph-block
+        size: 20Gi
+        advancedMounts:
+          frigate:
+            main:
+              - path: /media/frigate
+      segment-cache:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 512Mi
+        advancedMounts:
+          frigate:
+            main:
+              - path: /tmp/cache
+      shm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 256Mi
+        advancedMounts:
+          frigate:
+            main:
+              - path: /dev/shm
+    configMaps:
+      config:
+        data:
+          config.yml: |
+            mqtt:
+              enabled: true
+              host: mosquitto.database.svc.cluster.local
+
+            tls:
+              enabled: false
+
+            auth:
+              enabled: true
+              failed_login_rate_limit: 1/second;5/minute;20/hour
+              trusted_proxies:
+                - ${CLUSTER_CIDR}
+
+            record:
+              enabled: false
+
+            detectors:
+              ov:
+                type: openvino
+                device: CPU
+
+            model:
+              width: 300
+              height: 300
+              input_tensor: nhwc
+              input_pixel_format: bgr
+              path: /openvino-model/ssdlite_mobilenet_v2.xml
+              labelmap_path: /openvino-model/coco_91cl_bkgr.txt
+
+            cameras: {}
+
+            version: 0.18-0

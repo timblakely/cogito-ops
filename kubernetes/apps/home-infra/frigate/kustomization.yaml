@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: APP-app-vars
+    literals:
+      - APP=frigate
+      - VOLSYNC_CAPACITY=5Gi
+      - VOLSYNC_PUID=0
+      - VOLSYNC_PGID=0
+components:
+  - ../../../components/ks/app
+  - ../../../components/kustomize/pocket-id/deps
+  - ../../../components/kustomize/volsync
+patches:
+  - target:
+      kind: Kustomization
+      group: kustomize.toolkit.fluxcd.io
+      labelSelector: components.autoreiv/ks=app
+    patch: |
+      - op: replace
+        path: /spec/timeout
+        value: 15m
