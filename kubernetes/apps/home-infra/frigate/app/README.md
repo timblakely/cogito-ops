@@ -48,6 +48,16 @@ browser ──HTTPS──▶ Envoy (envoy-internal) ──▶ oauth2-proxy :4180
   the env (trust); the `proxy-config-test` initContainer runs the proxy's own
   `--config-test` against the mounted configs on every rollout.
 
+### Email verification is deliberately not asserted
+
+`oidcConfig.insecureAllowUnverifiedEmail: true` is required: Pocket ID ships
+`email_verified: false` for every provisioned user (its optional email-verification flow is off
+cluster-wide), and oauth2-proxy's default rejects such ID tokens during code redemption — every
+login 403s without this flag. This asserts nothing about mailbox ownership, which this app never
+uses: users are admin-provisioned in a private trusted Pocket ID, and both identity and roles come
+from the signed ID token's `preferred_username` and `groups` claims (`allowedGroups` plus Pocket
+ID's per-client allowed groups). No Frigate role is ever derived from an email address.
+
 ### oauth2-proxy configuration layout
 
 oauth2-proxy is configured with the stable TOML file **plus** `alpha.yaml`.
