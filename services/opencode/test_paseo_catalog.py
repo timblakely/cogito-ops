@@ -9,14 +9,17 @@ this file exists to hold.
 
 The `lead-defaults` plugin makes the saved Lead profile the default launch
 bundle for new sessions on the lead provider, so the pinned catalogue default,
-the Lead profile, and the plugin's own sources are asserted here too: the
-profile stays the only place the orchestration mandate is written.
+the Lead profile, and the plugin's own sources are asserted here too. The
+orchestration mandate is versioned in `services/opencode/profiles` and merged
+into the Lead profile by `configure-paseo.py`; the plugin stays prompt-free.
 """
 import json
 from pathlib import Path
 import unittest
 
 import yaml
+
+from paseo_effective import SHARED_PROFILES, effective_paseo, profile_map
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
@@ -33,6 +36,9 @@ LEAD_DEFAULTS_SOURCE = {
 def embedded_config(filename, key):
     return json.loads(yaml.safe_load((APP / filename).read_text())["data"][key])
 
+def admin_paseo():
+    return effective_paseo(APP / "paseo-role-config.yaml")
+
 def variant_ids(model):
     generated = model.get("capabilities", {}).get("reasoning", {}).get("effort", [])
     explicit = [variant["id"] for variant in model.get("variants", [])]
@@ -46,7 +52,7 @@ class PaseoCatalogTests(unittest.TestCase):
         }), ["low", "high", "max"])
 
     def test_managed_genui_and_native_tools_are_enabled_at_fresh_boot(self):
-        paseo = embedded_config("paseo-config.yaml", "config.json")
+        paseo = admin_paseo()
         self.assertTrue(paseo.get("pluginsEnabled", False))
         self.assertTrue(paseo["daemon"]["mcp"]["injectIntoAgents"])
         self.assertEqual(paseo["plugins"]["genui"], {
@@ -57,7 +63,7 @@ class PaseoCatalogTests(unittest.TestCase):
 
     def test_replacement_models_preserve_opencode_variants(self):
         opencode = embedded_config("opencode-config.yaml", "opencode.json")
-        paseo = embedded_config("paseo-config.yaml", "config.json")
+        paseo = admin_paseo()
         providers = paseo["agents"]["providers"]
         expected = {
             f"{provider_id}/{model_id}": model
@@ -89,7 +95,7 @@ class PaseoCatalogTests(unittest.TestCase):
         behaviors. See kubernetes/apps/llm/toolhive/README.md,
         "Shared-service worker split".
         """
-        paseo = embedded_config("paseo-config.yaml", "config.json")
+        paseo = admin_paseo()
         providers = paseo["agents"]["providers"]
         worker = providers["opencode-worker"]
         self.assertEqual(worker["extends"], "opencode")
@@ -109,7 +115,7 @@ class PaseoCatalogTests(unittest.TestCase):
         pretending to do something, and a model the provider does not advertise
         would fail only when someone launches it.
         """
-        paseo = embedded_config("paseo-config.yaml", "config.json")
+        paseo = admin_paseo()
         profiles = paseo["daemon"]["agentProfiles"]
         providers = paseo["agents"]["providers"]
         self.assertEqual([profile["id"] for profile in profiles], ["lead", "worker"])
@@ -139,7 +145,7 @@ class PaseoCatalogTests(unittest.TestCase):
         `create_workspace` land here. Enabling the relay (or registering a host)
         would let them run somewhere else.
         """
-        paseo = embedded_config("paseo-config.yaml", "config.json")
+        paseo = admin_paseo()
         self.assertFalse(paseo["daemon"]["relay"]["enabled"])
         self.assertTrue(paseo["daemon"]["mcp"]["enabled"])
 
@@ -162,16 +168,17 @@ def lead_defaults_sources():
 class LeadDefaultsTests(unittest.TestCase):
     """New lead sessions inherit the saved Lead bundle; workers never inherit a mandate.
 
-    The plugin reads `daemon.agentProfiles` through `paseo.config.get()` at creation,
-    so the ConfigMap cannot pin the orchestration mandate anywhere: it pins the
-    catalogue default the same Lead profile uses, and the plugin directory must stay
-    free of prompt text.
+    The plugin reads `daemon.agentProfiles` through `paseo.config.get()` at creation
+    and prepends its own copy of the profile prompt to the appended context, so the
+    plugin directory must stay free of prompt text. The orchestration mandate lives
+    in the versioned shared prompt file that `configure-paseo.py` serializes into
+    the Lead profile, before the GenUI plugin's appended context.
     """
 
     def setUp(self):
-        paseo = embedded_config("paseo-config.yaml", "config.json")
+        paseo = admin_paseo()
         self.paseo = paseo
-        self.profiles = {profile["id"]: profile for profile in paseo["daemon"]["agentProfiles"]}
+        self.profiles = profile_map(paseo)
         self.providers = paseo["agents"]["providers"]
 
     def test_the_lead_defaults_plugin_is_managed_on_this_host(self):
@@ -187,15 +194,23 @@ class LeadDefaultsTests(unittest.TestCase):
         self.assertEqual(lead["modeId"], "build")
         self.assertTrue(lead["options"]["auto_accept"])
 
-    def test_the_lead_prompt_is_owned_by_the_saved_profile(self):
-        self.assertNotIn("systemPrompt", self.profiles["lead"])
+    def test_the_lead_prompt_is_the_versioned_shared_file(self):
+        lead = self.profiles["lead"]
+        self.assertEqual(
+            lead["systemPrompt"],
+            (SHARED_PROFILES / "lead-system-prompt.md").read_text().rstrip("\n"))
         self.assertNotIn("appendSystemPrompt", self.paseo["daemon"])
+        self.assertNotIn("[paseo-plugin-genui]", lead["systemPrompt"])
+        self.assertIn("create_agent", lead["systemPrompt"])
 
     def test_worker_defaults_are_untouched(self):
         worker = self.profiles["worker"]
         self.assertEqual(default_models(self.providers["opencode-worker"]["models"]),
                          [worker["model"]])
         self.assertNotIn("systemPrompt", worker)
+        self.assertEqual(worker["modeId"], "build")
+        self.assertEqual(worker["thinkingOptionId"], "xhigh")
+        self.assertTrue(worker["options"]["auto_accept"])
         self.assertEqual(default_thinking_options(
             next(model for model in self.providers["opencode-worker"]["models"]
                  if model.get("isDefault"))), [])

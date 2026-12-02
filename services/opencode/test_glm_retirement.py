@@ -20,6 +20,8 @@ from pathlib import Path
 
 import yaml
 
+from paseo_effective import effective_paseo
+
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
 
@@ -33,7 +35,7 @@ class GlmRetirementGuards(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.opencode = embedded("opencode-config.yaml", "opencode.json")
-        cls.paseo = embedded("paseo-config.yaml", "config.json")
+        cls.paseo = effective_paseo(APP / "paseo-role-config.yaml")
 
     def test_opencode_catalogue_carries_exactly_the_five_aliases(self):
         chat = self.opencode["providers"]["cogito"]

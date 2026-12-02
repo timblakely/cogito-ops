@@ -317,7 +317,44 @@ cluster-admin, the fully trusted admin can reach those bytes by other
 means; these rules stop casual read-tool exposure, not exfiltration.
 
 
-## `kubernetes/apps/llm/opencode/app/paseo-config.yaml`
+## `kubernetes/apps/llm/opencode/app/paseo-role-config.yaml`
+
+This ConfigMap is the administration host's role overlay, nothing more:
+`profileNotes` for the managed `lead` and `worker` profiles and an optional
+`removeProfiles` list. The provider catalogue, plugin entries, daemon settings and
+the two managed launch bundles live in `services/opencode/profiles/profiles.json`,
+which Kustomize generates as the `opencode-profiles` ConfigMap in this namespace
+and in `coding` from the same files; the Lead prompt is
+`services/opencode/profiles/lead-system-prompt.md`. `configure-paseo.py` merges
+source and overlay into `$PASEO_HOME/config.json` at pod startup and rebuilds the
+managed profiles every boot, so this host's Lead and Worker bundles are the
+versioned ones and the hand-tuned operator profile is no longer the source of
+truth. Ownership is explicit: the assembled config takes `daemon` and `agents`
+wholly from the shared source, and carries over from the previous config only the
+unmanaged profiles and unmanaged plugin entries — a hand-edited daemon key that
+exists only in the live file (`appendSystemPrompt`, a relay host, a log level) is
+reset at every restart, so anything durable belongs in the shared source.
+`removeProfiles` exists twice with different scope: the overlay's list removes
+that namespace's operator profiles, and the shared source's top-level list —
+deliberately empty — would remove the same profile on both hosts. Editing the
+overlay or the shared source restarts the pod through the Reloader and takes every
+Paseo session with it; the mounted source directory is a projected volume that
+kubelet updates in place under a running pod, but nothing re-reads it before that
+restart, so the assembled config only changes when the pod starts (the overlay
+mounts via `subPath` and is static for the lifetime of the pod).
+`services/opencode/README.md`
+covers the assembler and `kubernetes/apps/coding/opencode-coding/README.md` the
+coding-side half of the same split.
+
+`paseo-config.yaml` in the same directory is the frozen legacy seed: the full
+managed template that images predating the shared source seeded from, DO-NOT-EDIT,
+kept generated in both namespaces byte-for-byte (pinned by sha256 in
+`services/opencode/test_paseo_seed_pins.py`) so rollback re-mounts exactly what the
+adoption replaced. A migrated host does not mount it; the overlay is a separate
+object precisely so that no ConfigMap any pod is reading changes meaning
+underneath it during the migration. Once both hosts are verified
+on the shared source, deleting the unmounted `paseo-config.yaml` plus the legacy
+mode in the assembler is a separate change.
 
 Paseo treats `enabled` as optional, so a provider the ConfigMap does not
 name comes up Enabled with its bundled catalogue. Measured here: claude,
@@ -395,16 +432,19 @@ therefore asserted by services/opencode/test_paseo_catalog.py.
 
 `daemon.agentProfiles` (NOT agents.agentProfiles -- the key lives under
 daemon in the config schema) holds the two launch bundles. Shape is an ARRAY
-of {id, name, provider, model, modeId, thinkingOptionId, options, notes};
-there is no `extends` on a profile and the schema is passthrough, so an
-`extends` key would be dropped silently. The schema deliberately has no
-systemPrompt: AgentSessionConfig.systemPrompt is creation-only, so a client
-that selects a profile writes that prompt into the new agent's config at
-creation, and applying the profile to a running agent cannot change it. The
-live Lead profile carries a prompt; this file does not, because
-configure-paseo.py keeps whatever daemon.agentProfiles the host already saved,
-template profile edits never reach a booted host, and the saved prompt is
-operator-owned.
+of {id, name, provider, model, modeId, thinkingOptionId, options, notes,
+systemPrompt}; there is no `extends` on a profile and the schema is
+passthrough, so an `extends` key would be dropped silently. `systemPrompt` is
+creation-only: a client that selects a profile writes it into the new agent's
+config at creation, and applying the profile to a running agent cannot change
+it. The Lead bundle therefore carries the orchestration mandate, read from
+services/opencode/profiles/lead-system-prompt.md through `systemPromptFile`, and
+the Worker bundle carries no prompt at all. configure-paseo.py rebuilds both
+managed bundles from the shared source on every boot, so this repo -- not the
+operator's hand-edited `$PASEO_HOME/config.json` -- is the source of truth for
+them; profiles the shared source does not name stay user-owned. An edit to a
+managed profile inside the saved config is corrected at the next restart, and the
+pre-switch saved profile is kept in `$PASEO_HOME/config-backups/`.
 
 PROFILE AS DEFAULT (`plugins.lead-defaults`, image path
 /opt/paseo-lead-defaults/lead-defaults). A profile is read only by the client
@@ -451,9 +491,12 @@ provider condition, so any wording there is handed to workers too.
 thinking option default, so a client with no stored preferences, and a request
 with no model, resolve through the daemon's catalogue default and
 defaultThinkingOptionId to the same launch the Lead profile describes.
-opencode-worker keeps cogito/flashnext-deleuze as its own default with no
-thinking pin, and opencode-config.yaml's own `model` is unchanged: it applies
-to direct OpenCode use, while Paseo always sends a model once one is resolved.
+`opencode-worker` marks cogito/flashnext-deleuze `isDefault` with no default
+thinking option, so the catalogue alone would launch a worker at the runtime's
+own effort; the managed Worker bundle is what pins `xhigh`, matching what this
+host has actually been running. opencode-config.yaml's own `model` is unchanged:
+it applies to direct OpenCode use, while Paseo always sends a model once one is
+resolved.
 
 Verification: services/opencode/test_paseo_catalog.py asserts these pins and
 that the plugin directory contains no mandate wording; the image build compiles
@@ -485,6 +528,105 @@ not do either without re-reading this block and kubernetes/apps/llm/toolhive/REA
 
 Keep this JSON strict -- no comments inside it.
 
+
+## Publishing managed Lead and Worker profile changes
+
+Three gates come before any of this is applied. The first is review acceptance of
+all three changes. The second is a verified image **per host**: the administration
+and coding initContainer images still on this cluster carry a `configure-paseo.py`
+that predates merged mode, and the adoption changes as committed still name those
+old tags. An old assembler reads the shared directory as a template, fails in the
+initContainer and writes nothing — the rollout fails rather than booting a partial
+catalogue, but it fails, so each adoption change must be **edited to carry its own
+verified image digest before it is applied**, not applied as committed. The third
+gate is ordering: `reloader.stakater.com/auto: "true"` is set on both OpenCode
+controllers, so a mounted ConfigMap change rolls that pod and ends every Paseo
+session on it, and one Flux apply is not atomic — which is why the overlay lives in
+its own ConfigMap and change 1 is inert.
+
+The two hosts pull from two different repositories with two different pipelines, so
+they need two digests, built and recorded separately. Never assume one digest
+serves both.
+
+  - administration: `registry.timblakely.com/timblakely/opencode-cogito`, published
+    by the manual trusted builder in `cluster-infra` (see "Trusted host image
+    builds" in `services/opencode/README.md`) and verified with
+    `services/opencode/build/verify.py`.
+    Verified digest for the merged-mode assembler:
+    `homeops-0753b0fdfcae3e38@sha256:94905d9b49b992977c02c77f6ea1df2b37b87c4030fd96451c2ca85992ca75f1`
+    (recipe hash identical for the share/adopt commits; in-build gates: GenUI
+    compat, GenUI bootstrap, lead-defaults chain, `opencode-image-check`).
+  - coding: `registry.timblakely.com/timblakely/coding/opencode-cogito`, built only
+    through the handoff pipeline (published source + the coding host's own
+    `/etc/opencode/coding/client.py`). The administration builder cannot and must
+    not push there; its pull credentials do not reach that repository.
+
+Publication routes differ too: an adoption change edits mounts and init arguments,
+which the handoff broker's executor refuses (it permits only image-path changes),
+so adoption changes reach `main` through an authorized `jj` publish of the
+reviewed change — never through the broker. The broker stays the path for later
+image-only rolls.
+
+1. Apply change 1 (`share one managed Lead and Worker profile source`). Both
+   namespaces gain `opencode-profiles` and `paseo-role-config`, and nothing mounts
+   either object; `paseo-config.yaml` keeps its full managed content and stays
+   mounted. No pod spec changes, so neither host restarts and both keep running
+   their previous configs. Confirm the two new ConfigMaps exist in `llm` and
+   `coding` and that both pods are unchanged.
+2. Build and verify the coding candidate from the published share change through
+   the handoff pipeline, and record its digest from the build receipt. The coding
+   host needs this image for more than the assembler: the shared plugin block
+   enables `lead-defaults` for both hosts, and the coding host's previous managed
+   template enabled only the GenUI plugin, so the candidate must carry the bundle.
+   Until this step passes, stop here.
+3. Before applying the coding adoption change (`run the coding host from the shared
+   Lead and Worker profiles`), edit its image anchor to the coding digest recorded
+   in step 2 — as committed it names `candidate-6029a824f530…`, the tag this cluster
+   runs today, whose assembler cannot read an overlay. Then publish the adoption
+   change through the normal `main` path (authorized `jj` publish; the broker
+   cannot publish pod-spec edits). That one pod-spec edit swaps the seed:
+   `opencode-profiles` read-only at `/etc/opencode/profiles`,
+   `paseo-role-config` read-only at `/etc/paseo/role.json`, no `paseo-config`
+   mount, three-argument init arguments. The administration host is untouched.
+4. Verify the coding host: `lead` and `worker` in
+   `/home/opencode/.paseo/config.json` match the shared bundles, the unmanaged
+   `coding` profile is still carried over, `mcp.servers` is still empty in
+   `/home/opencode/.config/opencode/opencode.json`, no administration mount or
+   credential is present, a Lead session renders GenUI, and a
+   `opencode-worker/cogito/flashnext-deleuze` `create_agent` launch completes
+   native file, search and shell work. Accept the changed default explicitly:
+   `lead-defaults` is now active on this host, so a fresh `opencode`-provider
+   session must log `lead-defaults: profile=lead applied=modeId,model,providerOptions,systemPrompt,thinkingOptionId`
+   and launch as Lead on the Lead pin — that is the approved shared-profile
+   behaviour, intended so delegated fresh sessions start as Lead. Sessions that
+   pick `coding` or another profile explicitly are unchanged. The launch proof is
+   a fresh session's log line
+   `[lead-defaults] provider=opencode profile=lead applied=…` joining `model`,
+   `modeId`, `thinkingOptionId`, `providerOptions` and `systemPrompt` with `+`.
+   The pre-switch config is in that host's `config-backups/`.
+5. Take a durable checkpoint of the administration host, wait for a moment with no
+   lead session mid-turn, then apply the administration adoption change
+   (`run the administration host from the shared Lead and Worker profiles`) with the
+   same shape: the two new mounts in place of `paseo-config`, three-argument init
+   arguments, and the `configure-paseo` init image tag edited to the verified
+   administration digest above — as committed it still names `homeops-8cfe0836…`,
+   the tag this cluster runs today, which cannot read an overlay. Leave the `main`
+   and `paseo` container pins as they are: those images carry the interactive
+   daemon and CLI, and merged assembly does not require changing them. This
+   restarts the administration pod, which is the pod this session runs in, so
+   arrange the post-restart one-shot and a way to read its logs before applying it.
+6. Verify the administration host: the assembled config matches the previous
+   operator profile field by field except for the prompt source, the stale
+   GenUI-only Worker `systemPrompt` is gone (GenUI re-appends its reference at
+   creation), and a fresh Lead launch logs
+   `applied=… prompt=prepended-to-appended-context` with the expected length.
+
+Rolling a host back is a revert of that host's adoption change and a redeploy of
+its HelmRelease: the `paseo-config` mount and the two-argument invocation come
+back byte for byte because that ConfigMap was never rewritten, the image pin
+returns with the change, and the config written before the switch stays in that
+host's `config-backups/`. Once both hosts are verified, a later change can delete
+the two unmounted `paseo-config.yaml` objects and the assembler's legacy mode.
 
 ## `kubernetes/apps/llm/opencode/app/paseo-gateway.yaml`
 

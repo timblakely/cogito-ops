@@ -63,7 +63,7 @@ spec:
           configure-paseo:
             image:
               repository: registry.timblakely.com/timblakely/opencode-cogito
-              tag: homeops-8cfe0836d01062e1@sha256:3123673ee308b9044bfe133e8159aa32ee9ba91d33f60d97a10874b4df7f9cf2
+              tag: homeops-0753b0fdfcae3e38@sha256:94905d9b49b992977c02c77f6ea1df2b37b87c4030fd96451c2ca85992ca75f1
             command: [/bin/sh, -ec]
             args:
               - |
@@ -71,7 +71,7 @@ spec:
                 mkdir -p /home/opencode/.kube
                 mkdir -p /home/opencode/.config/opencode/plugins/paseo-opencode-bridge
                 cp -R /opt/paseo-bridge/. /home/opencode/.config/opencode/plugins/paseo-opencode-bridge/
-                python3 /opt/paseo-compat/configure-paseo.py /etc/paseo/config.json /home/opencode/.paseo/config.json
+                python3 /opt/paseo-compat/configure-paseo.py /etc/opencode/profiles /etc/paseo/role.json /home/opencode/.paseo/config.json
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
@@ -322,13 +322,20 @@ spec:
             main:
               - path: /etc/opencode/mcp
                 readOnly: true
-      paseo-config:
+      shared-profiles:
         type: configMap
-        name: paseo-config
+        name: opencode-profiles
         advancedMounts:
           opencode:
             configure-paseo:
-              - {path: /etc/paseo/config.json, subPath: config.json, readOnly: true}
+              - {path: /etc/opencode/profiles, readOnly: true}
+      paseo-role-config:
+        type: configMap
+        name: paseo-role-config
+        advancedMounts:
+          opencode:
+            configure-paseo:
+              - {path: /etc/paseo/role.json, subPath: config.json, readOnly: true}
       config:
         type: configMap
         name: opencode-config
