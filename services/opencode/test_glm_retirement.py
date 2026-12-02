@@ -44,13 +44,17 @@ class GlmRetirementGuards(unittest.TestCase):
 
     def test_paseo_catalogue_carries_no_glm_row(self):
         providers = self.paseo["agents"]["providers"]
+        defaults_expected = {
+            "opencode": "cogito-sub/gpt-6.1-sol",
+            "opencode-worker": "cogito/flashnext-deleuze",
+        }
         for provider_id in ("opencode", "opencode-worker"):
             with self.subTest(provider=provider_id):
                 for model in providers[provider_id]["models"]:
                     self.assertNotIn("glm", model["id"].lower())
                 defaults = [m["id"] for m in providers[provider_id]["models"]
                             if m.get("isDefault")]
-                self.assertEqual(defaults, ["cogito/flashnext-deleuze"])
+                self.assertEqual(defaults, [defaults_expected[provider_id]])
         self.assertEqual(providers["opencode-worker"]["extends"], "opencode")
         self.assertEqual(providers["opencode-worker"]["paseoTools"],
                          {"enabled": False})

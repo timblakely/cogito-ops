@@ -3,6 +3,8 @@ from pathlib import Path
 import re
 import unittest
 
+import yaml
+
 ROOT = Path(__file__).resolve().parent
 
 class ImageRecipeTests(unittest.TestCase):
@@ -40,6 +42,49 @@ class ImageRecipeTests(unittest.TestCase):
         for needle in ("talosctl version --client", "talhelper --version",
                        "op --version", "OP_SERVICE_ACCOUNT_TOKEN_FILE"):
             self.assertIn(needle, smoke)
+
+    def test_lead_defaults_plugin_ships_verified_and_read_only(self):
+        dockerfile = (ROOT / "Dockerfile").read_text()
+        self.assertIn("COPY lead-defaults /opt/paseo-lead-defaults/lead-defaults", dockerfile)
+        self.assertIn("COPY test_lead_defaults.mjs test_lead_default_plugin.mjs /opt/paseo-compat/",
+                      dockerfile)
+        self.assertIn("LEAD_DEFAULTS_ROOT=/opt/paseo-lead-defaults/lead-defaults", dockerfile)
+        self.assertLess(dockerfile.index("COPY lead-defaults "),
+                        dockerfile.index("node --test /opt/paseo-compat/test_lead_defaults.mjs"))
+        smoke = (ROOT / "smoke.sh").read_text()
+        for needle in ("/opt/paseo-lead-defaults/lead-defaults/paseo-plugin.json",
+                       "[ ! -w /opt/paseo-lead-defaults/lead-defaults/index.server.ts ]"):
+            self.assertIn(needle, smoke)
+
+    def test_lead_defaults_reaches_the_build_context_and_the_recipe_hash(self):
+        generator_file = (ROOT / "kustomization.yaml").read_text()
+        script = (ROOT / "build/build.sh").read_text()
+        hashed = script.split("recipe=$(cd /scripts && sha256sum ", 1)[1].split(" | sha256sum", 1)[0]
+        layout = {
+            "lead-defaults.paseo-plugin.json": "paseo-plugin.json",
+            "lead-defaults.package.json": "package.json",
+            "lead-defaults.index.server.ts": "index.server.ts",
+            "lead-defaults.shared.lead-defaults.js": "shared/lead-defaults.js",
+        }
+        for key, dest in layout.items():
+            self.assertIn(f"{key}=lead-defaults/{dest}", generator_file)
+            self.assertIn(f'"{key}:{dest}"', script)
+            self.assertIn(key, hashed)
+        for name in ("test_lead_defaults.mjs", "test_lead_default_plugin.mjs"):
+            self.assertIn(f"- {name}\n", generator_file)
+            self.assertIn(name, hashed)
+        self.assertIn("dest=$context/lead-defaults/${entry#*:}", script)
+        self.assertIn('mkdir -p "$(dirname "$dest")"', script)
+
+    def test_recipe_config_map_keys_are_api_valid(self):
+        spec = yaml.safe_load((ROOT / "kustomization.yaml").read_text())
+        entries = next(generator["files"] for generator in spec["configMapGenerator"]
+                       if generator["name"] == "opencode-image-build")
+        for entry in entries:
+            key = entry.split("=", 1)[0] if "=" in entry else Path(entry).name
+            self.assertRegex(key, r"^[-._a-zA-Z0-9]+$", f"invalid ConfigMap key {key}")
+        self.assertEqual(len(entries), len(set(
+            entry.split("=", 1)[0] if "=" in entry else Path(entry).name for entry in entries)))
 
     def test_lan_only_bounded_builder(self):
         script = (ROOT / "build/build.sh").read_text()

@@ -142,6 +142,22 @@ class PaseoProfilePersistenceTests(unittest.TestCase):
         actual = self.configure({"daemon": {"agentProfiles": self.profiles}})
         self.assertEqual(actual["daemon"]["agentProfiles"], self.profiles)
 
+    def test_new_managed_plugin_lands_while_saved_profiles_stay_untouched(self):
+        managed = json.loads(json.dumps(self.defaults))
+        managed["plugins"]["lead-defaults"] = {
+            "source": "directory",
+            "path": "/opt/paseo-lead-defaults/lead-defaults",
+            "enabled": True,
+        }
+        self.template.write_text(json.dumps(managed))
+        previous = {
+            "daemon": {"agentProfiles": self.profiles},
+            "plugins": {"progress": {"source": "directory", "path": "/home/progress"}},
+        }
+        actual = self.configure(previous)
+        self.assertEqual(actual["daemon"]["agentProfiles"], self.profiles)
+        self.assertEqual(actual["plugins"], {**previous["plugins"], **managed["plugins"]})
+
     def test_backup_preserves_original_bytes_with_private_permissions(self):
         previous = {"daemon": {"agentProfiles": self.profiles}, "oldSetting": "recoverable"}
         original = (json.dumps(previous, indent=4) + "\n").encode()

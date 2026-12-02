@@ -395,8 +395,78 @@ therefore asserted by services/opencode/test_paseo_catalog.py.
 
 `daemon.agentProfiles` (NOT agents.agentProfiles -- the key lives under
 daemon in the config schema) holds the two launch bundles. Shape is an ARRAY
-of {id, name, provider, model, notes}; there is no `extends` on a profile and
-the schema is passthrough, so an `extends` key would be dropped silently.
+of {id, name, provider, model, modeId, thinkingOptionId, options, notes};
+there is no `extends` on a profile and the schema is passthrough, so an
+`extends` key would be dropped silently. The schema deliberately has no
+systemPrompt: AgentSessionConfig.systemPrompt is creation-only, so a client
+that selects a profile writes that prompt into the new agent's config at
+creation, and applying the profile to a running agent cannot change it. The
+live Lead profile carries a prompt; this file does not, because
+configure-paseo.py keeps whatever daemon.agentProfiles the host already saved,
+template profile edits never reach a booted host, and the saved prompt is
+operator-owned.
+
+PROFILE AS DEFAULT (`plugins.lead-defaults`, image path
+/opt/paseo-lead-defaults/lead-defaults). A profile is read only by the client
+that selects it, so before this plugin a session opened with no selection --
+and every `create_agent` launch -- took the daemon defaults instead of the
+Lead bundle. The plugin registers `agent.create.before`, reads the saved profiles
+through `paseo.config.get()` at each creation -- that RPC answers with the daemon's
+flat view, top-level `agentProfiles` and `providers`, not the `daemon` and `agents`
+nesting this file uses -- and fills only what the launch left unset: model,
+modeId, options and systemPrompt, plus the thinking option only when the model
+that will run is the profile's own model. A request that names a different model
+keeps its own default reasoning effort, because 4 of the 13 catalogued models have
+no `high` option at all (cogito/flashnext-deleuze, cogito/glimmer-deleuze,
+cogito/heretic-deleuze, cogito/gemma-4-12b) and the daemon's configuration
+validator rejects a thinking option the selected model does not offer. Explicit
+selection, a caller-supplied prompt and explicit controls still win, and nothing is
+applied twice on reopen because the stored config already carries the prompt. The
+plugin directory holds no prompt text.
+
+Hook order is not this plugin's choice: the daemon runs `agent.create.before` one plugin
+at a time in plugin-id order, so `genui` -- which joins the inline-UI reference onto
+whatever prompt the client sent -- reshapes the request before `lead-defaults` sees it.
+Filling only an empty `systemPrompt` therefore applied nothing, and the first deployed
+version did exactly that: a live opencode session came out with the Lead model, `high`
+and `auto_accept`, and a stored prompt that was the GenUI block alone (17452 characters,
+no mandate). The prompt is now read as one of four cases -- empty, so filled; already
+carrying the profile prompt, so left alone; starting with a known appended-context marker
+(`[paseo-plugin-genui]`), so the profile prompt goes in front of it byte-identical to a
+selected profile; anything else, the caller's own words, kept exactly as written. Each
+lead launch logs `[lead-defaults] provider=… profile=… applied=… prompt=<case>
+promptLength=N` on the paseo container (lengths only, never prompt text), so a prompt the
+plugin declines to touch is visible instead of silent.
+
+Workers stay clean by provider targeting, not by profile name: the bundle applies
+only on the built-in opencode root provider, so opencode-worker (which extends
+opencode), a fork of it, and a `lead`-id profile pointed at either receive
+nothing, and a sole profile on an unrelated root provider is never a default
+source. Renaming the profile keeps working on that root; renaming the root
+provider turns the plugin off rather than letting it guess.
+`daemon.appendSystemPrompt` remains absent on purpose -- it is host-wide with no
+provider condition, so any wording there is handed to workers too.
+
+`opencode` marks cogito-sub/gpt-6.1-sol `isDefault` and marks its `high`
+thinking option default, so a client with no stored preferences, and a request
+with no model, resolve through the daemon's catalogue default and
+defaultThinkingOptionId to the same launch the Lead profile describes.
+opencode-worker keeps cogito/flashnext-deleuze as its own default with no
+thinking pin, and opencode-config.yaml's own `model` is unchanged: it applies
+to direct OpenCode use, while Paseo always sends a model once one is resolved.
+
+Verification: services/opencode/test_paseo_catalog.py asserts these pins and
+that the plugin directory contains no mandate wording; the image build compiles
+the plugin with the daemon's own plugin compiler and drives the compiled bundle
+through the creation hook, and also runs it beside the installed GenUI create
+hook inside the daemon's own PluginHookHandlers, so prompt composition is tested
+in the order the daemon actually uses, in both directions, through the stored
+record and a reopened lane; smoke.sh asserts it ships readable and not writable
+by uid 1000. After a rollout confirm with one session that started with no
+profile selected -- its stored $PASEO_HOME/agents/*/*.json config carries the
+Lead prompt once, in front of the appended instructions, and the Lead model --
+plus one `create_agent` worker whose config carries neither, and
+`kubectl logs <pod> -c paseo | grep lead-defaults` for the decision line.
 Profiles are advisory for agents: `create_agent` has no `profile` parameter,
 so an orchestrator copies provider/model/modeId/options out of
 `list_profiles`. MEASURED: `create_agent` does accept the combined form

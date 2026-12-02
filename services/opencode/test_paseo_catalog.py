@@ -6,6 +6,11 @@ carries none). `models` is not inherited through `extends`, so a worker that
 launched with an incomplete list would silently advertise OpenCode's bundled
 free tier -- model names that exist nowhere in this repo -- which is the guard
 this file exists to hold.
+
+The `lead-defaults` plugin makes the saved Lead profile the default launch
+bundle for new sessions on the lead provider, so the pinned catalogue default,
+the Lead profile, and the plugin's own sources are asserted here too: the
+profile stays the only place the orchestration mandate is written.
 """
 import json
 from pathlib import Path
@@ -15,8 +20,15 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
+LEAD_DEFAULTS = ROOT / "services/opencode/lead-defaults"
 
 CATALOG_PROVIDERS = ("opencode", "opencode-worker")
+
+LEAD_DEFAULTS_SOURCE = {
+    "source": "directory",
+    "path": "/opt/paseo-lead-defaults/lead-defaults",
+    "enabled": True,
+}
 
 def embedded_config(filename, key):
     return json.loads(yaml.safe_load((APP / filename).read_text())["data"][key])
@@ -130,6 +142,83 @@ class PaseoCatalogTests(unittest.TestCase):
         paseo = embedded_config("paseo-config.yaml", "config.json")
         self.assertFalse(paseo["daemon"]["relay"]["enabled"])
         self.assertTrue(paseo["daemon"]["mcp"]["enabled"])
+
+def default_models(models):
+    return [model["id"] for model in models if model.get("isDefault")]
+
+
+def default_thinking_options(model):
+    return [option["id"] for option in model.get("thinkingOptions", []) if option.get("isDefault")]
+
+
+def lead_defaults_sources():
+    return {
+        path.relative_to(LEAD_DEFAULTS).as_posix(): path.read_text()
+        for path in sorted(LEAD_DEFAULTS.rglob("*"))
+        if path.is_file()
+    }
+
+
+class LeadDefaultsTests(unittest.TestCase):
+    """New lead sessions inherit the saved Lead bundle; workers never inherit a mandate.
+
+    The plugin reads `daemon.agentProfiles` through `paseo.config.get()` at creation,
+    so the ConfigMap cannot pin the orchestration mandate anywhere: it pins the
+    catalogue default the same Lead profile uses, and the plugin directory must stay
+    free of prompt text.
+    """
+
+    def setUp(self):
+        paseo = embedded_config("paseo-config.yaml", "config.json")
+        self.paseo = paseo
+        self.profiles = {profile["id"]: profile for profile in paseo["daemon"]["agentProfiles"]}
+        self.providers = paseo["agents"]["providers"]
+
+    def test_the_lead_defaults_plugin_is_managed_on_this_host(self):
+        self.assertTrue(self.paseo["pluginsEnabled"])
+        self.assertEqual(self.paseo["plugins"]["lead-defaults"], LEAD_DEFAULTS_SOURCE)
+
+    def test_the_lead_profile_is_the_pinned_catalogue_default(self):
+        pinned = [model for model in self.providers["opencode"]["models"]
+                  if model.get("isDefault")]
+        lead = self.profiles["lead"]
+        self.assertEqual([model["id"] for model in pinned], [lead["model"]])
+        self.assertEqual(default_thinking_options(pinned[0]), [lead["thinkingOptionId"]])
+        self.assertEqual(lead["modeId"], "build")
+        self.assertTrue(lead["options"]["auto_accept"])
+
+    def test_the_lead_prompt_is_owned_by_the_saved_profile(self):
+        self.assertNotIn("systemPrompt", self.profiles["lead"])
+        self.assertNotIn("appendSystemPrompt", self.paseo["daemon"])
+
+    def test_worker_defaults_are_untouched(self):
+        worker = self.profiles["worker"]
+        self.assertEqual(default_models(self.providers["opencode-worker"]["models"]),
+                         [worker["model"]])
+        self.assertNotIn("systemPrompt", worker)
+        self.assertEqual(default_thinking_options(
+            next(model for model in self.providers["opencode-worker"]["models"]
+                 if model.get("isDefault"))), [])
+
+    def test_the_mandate_is_never_copied_into_the_plugin(self):
+        sources = lead_defaults_sources()
+        self.assertIn("shared/lead-defaults.js", sources)
+        self.assertIn("agent.create.before", sources["index.server.ts"])
+        for name, source in sources.items():
+            with self.subTest(source=name):
+                lowered = source.lower()
+                for forbidden in ("delegate", "delegation", "create_agent",
+                                  "orchestrat", "worker profile"):
+                    self.assertNotIn(forbidden, lowered)
+
+    def test_the_plugin_directory_is_a_self_contained_directory_source(self):
+        manifest = json.loads((LEAD_DEFAULTS / "paseo-plugin.json").read_text())
+        self.assertEqual(manifest["id"], "lead-defaults")
+        self.assertEqual(manifest["requirements"], {"paseo": ">=0.17.0"})
+        package = json.loads((LEAD_DEFAULTS / "package.json").read_text())
+        self.assertEqual(package["type"], "module")
+        self.assertTrue((LEAD_DEFAULTS / "index.server.ts").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

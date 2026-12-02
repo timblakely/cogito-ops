@@ -14,6 +14,11 @@ data:
           "source": "directory",
           "path": "/opt/paseo-genui/node_modules/paseo-plugin-genui",
           "enabled": true
+        },
+        "lead-defaults": {
+          "source": "directory",
+          "path": "/opt/paseo-lead-defaults/lead-defaults",
+          "enabled": true
         }
       },
       "daemon": {
@@ -29,7 +34,12 @@ data:
             "id": "lead",
             "name": "Lead",
             "provider": "opencode",
-            "model": "cogito/flashnext-deleuze",
+            "model": "cogito-sub/gpt-6.1-sol",
+            "modeId": "build",
+            "thinkingOptionId": "high",
+            "options": {
+              "auto_accept": true
+            },
             "notes": "Native Paseo catalog for orchestration, including GenUI render_ui. Launch routine workers with provider \"opencode-worker/cogito/flashnext-deleuze\" and settings.modeId \"build\": the worker shares this host's OpenCode service but omits native Paseo schemas. Copy the worker profile's gateway guidance into initialPrompt; do not assume a launched agent receives its own profile notes. Keep direct GenUI and Progress tool calls on this lead profile."
           },
           {
@@ -52,7 +62,7 @@ data:
               {
                 "id": "cogito/flashnext-deleuze",
                 "label": "flashnext-deleuze",
-                "isDefault": true,
+                "isDefault": false,
                 "thinkingOptions": [
                   { "id": "minimal", "label": "Minimal" },
                   { "id": "low", "label": "Low" },
@@ -107,11 +117,11 @@ data:
               {
                 "id": "cogito-sub/gpt-6.1-sol",
                 "label": "gpt-6.1-sol",
-                "isDefault": false,
+                "isDefault": true,
                 "thinkingOptions": [
                   { "id": "low", "label": "Low" },
                   { "id": "medium", "label": "Medium" },
-                  { "id": "high", "label": "High" },
+                  { "id": "high", "label": "High", "isDefault": true },
                   { "id": "xhigh", "label": "Extra High" },
                   { "id": "max", "label": "Maximum" }
                 ]

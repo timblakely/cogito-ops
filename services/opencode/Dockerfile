@@ -63,6 +63,8 @@ RUN npm install --global --omit=dev @getpaseo/cli@0.17.3 \
 COPY genui-package.json /opt/paseo-genui/package.json
 COPY genui-package-lock.json /opt/paseo-genui/package-lock.json
 COPY patch-genui.py configure-paseo.py test_genui_compat.mjs test_genui_bootstrap.py /opt/paseo-compat/
+COPY test_lead_defaults.mjs test_lead_default_plugin.mjs /opt/paseo-compat/
+COPY lead-defaults /opt/paseo-lead-defaults/lead-defaults
 RUN npm ci --prefix /opt/paseo-genui --omit=dev --ignore-scripts --no-audit --no-fund \
     && python3 /opt/paseo-compat/patch-genui.py /opt/paseo-genui/node_modules/paseo-plugin-genui \
     && GENUI_PACKAGE_ROOT=/opt/paseo-genui/node_modules/paseo-plugin-genui \
@@ -71,6 +73,11 @@ RUN npm ci --prefix /opt/paseo-genui --omit=dev --ignore-scripts --no-audit --no
     && GENUI_PACKAGE_ROOT=/opt/paseo-genui/node_modules/paseo-plugin-genui \
        python3 -m unittest discover -s /opt/paseo-compat -p test_genui_bootstrap.py -v \
     && npm cache clean --force
+
+RUN LEAD_DEFAULTS_ROOT=/opt/paseo-lead-defaults/lead-defaults \
+    GENUI_PACKAGE_ROOT=/opt/paseo-genui/node_modules/paseo-plugin-genui \
+    PASEO_AGENT_ROOT=/usr/local/lib/node_modules/@getpaseo/cli/node_modules/@getpaseo/server/dist/server/server/agent \
+    node --test /opt/paseo-compat/test_lead_defaults.mjs /opt/paseo-compat/test_lead_default_plugin.mjs
 
 RUN adduser -D -u 1000 -h /home/opencode opencode \
     && mkdir -p /workspace \

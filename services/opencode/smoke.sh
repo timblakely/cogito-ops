@@ -51,5 +51,8 @@ gcc "$tmp/check.c" -o "$tmp/check"
 [ -s /opt/paseo-bridge/server.js ]
 python3 /opt/paseo-compat/patch-genui.py --check /opt/paseo-genui/node_modules/paseo-plugin-genui
 [ ! -w /opt/paseo-genui/node_modules/paseo-plugin-genui/index.server.ts ]
+python3 -c 'import json,sys; m=json.load(open("/opt/paseo-lead-defaults/lead-defaults/paseo-plugin.json")); assert m["id"] == "lead-defaults", m'
+[ -s /opt/paseo-lead-defaults/lead-defaults/index.server.ts ]
+[ ! -w /opt/paseo-lead-defaults/lead-defaults/index.server.ts ]
 [ -s /opt/opencode-apk-packages.txt ]
 printf 'OPENCODE_HOMEOPS_SMOKE_OK\n'

@@ -162,6 +162,123 @@ on the same shared service. The audit recorded tool names only and did not modif
 the tool sets. A passing hook test alone is not a successful live worker launch;
 retain these behavioral checks when upgrading either Paseo or GenUI.
 
+## Lead defaults from the saved profile
+
+Paseo profiles are client-side launch bundles: selecting one in the app copies its
+provider, model, mode, thinking option, options and `systemPrompt` into the new
+agent's config, and nothing else reads them. A session opened without selecting a
+profile, and every `create_agent` launch, starts from the daemon's own defaults, so
+the Lead bundle acted like a default only for whoever had selected it in that
+browser. The measured gap was 3803 characters of prompt present in a selected
+session's stored config and absent from same-model, same-thinking sessions opened
+without selection.
+
+`services/opencode/lead-defaults/` closes that gap for the lead provider only. It is
+a directory-source Paseo plugin the admin ConfigMap mounts from
+`/opt/paseo-lead-defaults/lead-defaults`. It registers `agent.create.before` and
+reads the saved profiles through `paseo.config.get()` on every creation, so the
+saved Lead profile stays the only place the orchestration mandate is written: the
+repo copies no prompt. The config RPC answers with the daemon's flat mutable view,
+where `agentProfiles` and `providers` are top-level keys, and not with the
+`daemon.agentProfiles` / `agents.providers` layout those values are written in
+inside `config.json`; the plugin reads the flat keys and accepts the file layout as
+well, and a test pins both. Fields are copied one at a time, and only where the
+launch left them unset -- `model`, `modeId`, `options` (written as `providerOptions`),
+`systemPrompt`, and `thinkingOptionId` only when the model that will actually run is
+the profile's own model. Thinking options belong to a model: `cogito-sub/gpt-6.1-sol`
+offers `high` but `cogito/flashnext-deleuze` offers only `minimal`/`low`/`medium`/`xhigh`
+and `cogito/glimmer-deleuze` offers none, and the daemon's own
+`validateAgentConfigurationAgainstProvider` (`agent-configuration-validator.js`) reports
+`Thinking option 'high' is not available for provider 'opencode'` for a combination like
+that. So a request that names a different model and no thinking option keeps that model
+and takes its own default reasoning effort. An explicitly selected profile and any
+explicit control therefore survive byte-for-byte and are never applied twice, including
+when the daemon reopens a stored record whose config already carries the prompt.
+`test_lead_defaults.mjs` runs the daemon validator over what the plugin returns for each
+model choice.
+
+### Prompt composition
+
+`before()` in `plugins/runtime.js` runs one plugin at a time, sorted by plugin id, so
+`genui` reshapes the create request before `lead-defaults` sees it. Its hook joins the
+inline-UI reference onto whatever prompt the client sent, which means a fresh session's
+`systemPrompt` is already non-blank when this plugin runs. The first version of this
+plugin filled only a blank prompt and so applied the mandate to nothing: the live
+`opencode` session it was checked against came out with the profile's `high` thinking
+option and `auto_accept` option, and a stored prompt of 17452 characters that was the
+GenUI block alone. Nothing failed, which is why the rule is now content-based and the
+decision is logged.
+
+The prompt is taken from the saved profile in four cases. A blank prompt is filled. A
+prompt that already contains the profile prompt is left alone, which is the
+explicitly-selected-profile case and the reopen case. A prompt that starts with a
+recognised appended-context marker (`APPEND_CONTEXT_MARKERS`, currently
+`[paseo-plugin-genui]`) is plugin context rather than a caller's words, so the profile
+prompt goes in front of it and the result is byte-identical to what the app composes when
+the profile is selected. Any other prompt belongs to the caller and is kept exactly as
+written. The marker list is the one place this plugin knows another plugin's shape, and it
+is deliberately narrow: matching happens at the start of the prompt only, and mid-text
+mentions do not count.
+
+Every lead launch reports its decision to the daemon log as
+`[lead-defaults] provider=… profile=… applied=… prompt=<reason> promptLength=N`, where the
+reason is one of `filled`, `already-present`, `prepended-to-appended-context` or
+`kept-explicit-prompt`. Worker launches match no profile and log nothing. The line carries
+lengths only, never prompt text, so a prompt the plugin could not classify is visible in
+`kubectl logs` instead of silently dropped.
+
+The daemon runs the chain for every persisted session and skips it entirely for internal
+ephemeral creates (`agent-manager.js:924`), so a `create_agent` worker does reach this hook
+and is turned away by the provider gate rather than by the hook being absent.
+
+```sh
+cd services/opencode
+LEAD_DEFAULTS_ROOT=$PWD/lead-defaults \
+GENUI_PACKAGE_ROOT=/opt/paseo-genui/node_modules/paseo-plugin-genui \
+PASEO_AGENT_ROOT=$(npm root -g)/@getpaseo/cli/node_modules/@getpaseo/server/dist/server/server/agent \
+  node --test test_lead_defaults.mjs test_lead_default_plugin.mjs
+```
+
+`test_lead_default_plugin.mjs` runs the chain the way the daemon does: the installed GenUI
+create hook is extracted from the deployed `index.server.ts`, this plugin is driven as its
+compiled bundle, and both are registered on the daemon's own `PluginHookHandlers`, so
+registration aliases, ordering, the zod schemas and the result merge are the real ones. It
+asserts one copy of the mandate in either registration order, that the stored record
+(`persistence-hooks.js buildSessionConfig`) and a reopened lane keep that single copy, that
+a caller prompt survives the whole chain, that a worker chain never sees the mandate, and
+that the audit line leaks no prompt text.
+
+Provider targeting is what keeps workers clean, and it does not depend on what the
+profile is called. The bundle applies only to a request on the built-in `opencode`
+root provider (`LEAD_TARGET_PROVIDERS`): a provider declared with `extends` is never a
+target, whatever its name or its profile's id, so `opencode-worker`, a fork of it, and a
+`lead`-id profile pointed at either receive nothing. A profile whose provider differs
+from the request's is never considered, which is why a mispointed `lead` profile leaks to
+neither provider. The fallback for a renamed profile is bounded to that same root, so a
+sole profile on an unrelated root provider (`codex`, a forked `cogito-lead`) is not a
+default source; renaming the root provider itself turns the plugin off rather than
+letting it guess. `test_lead_defaults.mjs` pins the mispointed id, a derived descendant,
+and the unrelated sole root profile.
+
+Verified against a running 0.17.3 daemon started from the repository's own test
+harness with fake agent clients: the plugin reports `status: running` when declared
+as a directory source in managed config, `paseo.config.get()` answers inside
+`agent.create.before` without deadlocking the creation it is serving, a lead launch
+came out with the profile's model, mode, thinking option, options and prompt and
+persisted them in its `$PASEO_HOME/agents` record, and a launch on
+`opencode-worker` in the same daemon came out with none of them.
+
+`agent.create.before` fails the creation when a hook throws, so the config read is
+bounded at 1500 ms and every failure path applies nothing instead of blocking a
+launch. The 0.17.3 SDK exposes no plugin logger, so the plugin writes its audit line to
+stdout the way the GenUI plugin writes its ready line; the guarantees stay in the tests.
+
+Both files also run inside the image build, and `smoke.sh` asserts the plugin ships
+readable and not writable by uid 1000. Host-side consequences -- the pinned
+catalogue default, the untouched worker default, and why no `systemPrompt` is
+committed for the Lead profile -- are documented in
+`kubernetes/apps/llm/opencode/app/README.md`.
+
 ## LAN-only image builds
 
 Images live only at `registry.timblakely.com/timblakely/opencode-cogito`.
@@ -481,6 +598,14 @@ free of tool scripts.
 GenUI is immutable image content, not a package patched on the home claim.
 Unexpected upstream changes must fail compatibility checks before publication.
 
+Lead defaults is image content too. `lead-defaults/` ships at
+`/opt/paseo-lead-defaults/lead-defaults` and its two Node test files run at build
+time against the installed CLI; one of them compiles the plugin with the daemon's
+own plugin compiler and drives the compiled bundle, so a plugin that no longer
+satisfies the daemon's hook contract fails the image build rather than the next
+session. The plugin carries no prompt text of its own: it reads the saved Lead
+profile at creation time.
+
 uid/gid 1000 is what the HelmRelease pod securityContext runs as; the PVCs
 mounted over /home/opencode and /workspace are chowned by fsGroup.
 
@@ -574,3 +699,13 @@ The controller opts in wholesale, so without this annotation every
 ## `services/opencode/test_paseo_catalog.py`
 
 explicit `true` the schema never needs.
+
+`LeadDefaultsTests` holds the profile-as-default contract: the managed
+`lead-defaults` plugin entry matches the path the image ships, the pinned
+`opencode` catalogue default is the Lead profile's own model with that profile's
+thinking option as the default option of that model, the `worker` profile and the
+`opencode-worker` default stay as they were, `daemon` carries no
+`appendSystemPrompt` (that key is host-wide with no provider condition, so anything
+written there is read by workers too), and no file under
+`services/opencode/lead-defaults/` contains mandate wording -- the prompt belongs to
+the operator's saved profile and nowhere else.

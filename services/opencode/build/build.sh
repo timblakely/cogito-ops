@@ -4,8 +4,19 @@ context=/scratch/context
 mkdir -p "$context" /scratch/buildkit
 for file in Dockerfile packages.txt materialize-bridge.mjs smoke.sh op-headless \
     genui-package.json genui-package-lock.json patch-genui.py configure-paseo.py \
-    test_genui_compat.mjs test_genui_bootstrap.py; do
+    test_genui_compat.mjs test_genui_bootstrap.py \
+    test_lead_defaults.mjs test_lead_default_plugin.mjs; do
     cp "/scripts/$file" "$context/$file"
+done
+for entry in \
+    "lead-defaults.paseo-plugin.json:paseo-plugin.json" \
+    "lead-defaults.package.json:package.json" \
+    "lead-defaults.index.server.ts:index.server.ts" \
+    "lead-defaults.shared.lead-defaults.js:shared/lead-defaults.js"; do
+    key=${entry%%:*}
+    dest=$context/lead-defaults/${entry#*:}
+    mkdir -p "$(dirname "$dest")"
+    cp "/scripts/$key" "$dest"
 done
 container_cgroup=
 while IFS=: read -r hierarchy controllers location; do
@@ -40,7 +51,10 @@ grep -Fx "0::$container_cgroup" "/proc/$daemon/cgroup"
 printf 'BUILD_POD_LIMITS cpu=%s/%s memory=%s parent=%s\n' "$quota" "$period" "$memory" "$pod_cgroup"
 recipe=$(cd /scripts && sha256sum Dockerfile packages.txt materialize-bridge.mjs smoke.sh op-headless \
     genui-package.json genui-package-lock.json patch-genui.py configure-paseo.py \
-    test_genui_compat.mjs test_genui_bootstrap.py build.sh buildkitd.toml job.yaml | sha256sum | cut -d " " -f1)
+    test_genui_compat.mjs test_genui_bootstrap.py \
+    test_lead_defaults.mjs test_lead_default_plugin.mjs \
+    lead-defaults.paseo-plugin.json lead-defaults.package.json lead-defaults.index.server.ts \
+    lead-defaults.shared.lead-defaults.js build.sh buildkitd.toml job.yaml | sha256sum | cut -d " " -f1)
 short_recipe=$(printf '%s' "$recipe" | cut -c1-16)
 image="registry.timblakely.com/timblakely/opencode-cogito:homeops-$short_recipe"
 printf '%s\n' "$image" > /scratch/image-ref.txt
