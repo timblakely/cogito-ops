@@ -27,7 +27,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: preview
-          image: docker.io/library/busybox:1.37.0@sha256:66a6306db78bf2dbf3487f293aa8d6990d8e506fdffab9cc43fe422becf886e4
+          image: registry.timblakely.com/timblakely/coding/preview@sha256:b9ed7825eb07dc99e9fa9ef049013b9d462240e8713dbe59c55de7a566b25aae
           command: [/bin/busybox, httpd, -f, -p, "8080", -h, /tmp]
           ports:
             - containerPort: 8080
