@@ -1,8 +1,10 @@
 # Frigate
 
 [Frigate](https://frigate.video) is an NVR that performs real-time object detection
-on camera streams. This instance has no cameras attached yet; it runs CPU-only
-detection (OpenVINO) so a camera can be added without retuning a detector.
+on camera streams. It runs CPU-only detection (OpenVINO) so a camera can be
+added without retuning a detector. Camera configuration is runtime-owned; see
+Camera streams for how the first camera (`g6_turret`, a UniFi G6 Turret) gets
+its stream credentials.
 
 ## Access model
 
@@ -96,6 +98,7 @@ through literally (this cluster runs `StrictPostBuildSubstitutions=true`).
 | `frigate-proxy-cookie` | ESO `Password` generator, `refreshPolicy: CreatedOnce` | raw 32 bytes, no newline |
 | `frigate-proxy-trust` | ESO `Password` generator, `CreatedOnce` | shared by proxy (file) and Frigate (env) |
 | `frigate-admin-bootstrap` | created by hand, not Flux-managed | break-glass local admin; valid only while `auth.enabled` is true |
+| `frigate-protect` | Two `file/…` attachment references into the 1Password item `frigate-protect` via the `onepassword` ClusterSecretStore | `FRIGATE_PROTECT_MAIN_URL` / `FRIGATE_PROTECT_SUB_URL` stream URLs for `g6_turret`, delivered to the main container as env only, templated (`mergePolicy: Replace`) into go2rtc-ready form. The item also holds the Protect API key, but the Secret maps only the two attachments — the API key never reaches Frigate |
 
 Generated secrets live only in the cluster. If both are lost (namespace and ESO
 state destroyed) the generators produce new values: every user must log in again
@@ -154,10 +157,70 @@ repoints the route to the old gate path; until then no rollback is needed.
   before write) as an operator action. `alerts`/`detections` keep their 10-day
   defaults, `motion.days` defaults to `0`, and continuous coverage is
   `max(continuous, motion)`; review-item holds and exports persist beyond the
-  window as Frigate exceptions. No per-camera overrides exist (no cameras yet);
-  measured capacity sizing is pending camera commissioning.
+  window as Frigate exceptions. No per-camera retain overrides are configured;
+  a commissioned camera inherits this global window (see Camera streams).
+  Measured capacity sizing is pending the first camera's recording data.
 - `kopiur` backs up only the config PVC; NAS-side backup of the recordings
   archive is unverified.
+
+## Camera streams
+
+The standard repo flow: the ExternalSecret (`externalsecret-protect.yaml`)
+reads the two stream-URL **file attachments** of the 1Password item
+`frigate-protect` through explicit `remoteRef`s (`property:
+file/<attachment-name>`, which must equal the attachment names exactly —
+`dataFrom.extract` maps item *fields* only and cannot read attachments) and
+`frigate-protect` with `mergePolicy: Replace`. The Protect API key lives in
+the same item but is not one of the two referenced attachments, so it never
+enters the Secret or the pod. The template converts Protect's
+shared links per the official
+[0.18 UniFi Protect camera page](https://docs.frigate.video/configuration/camera_specific/#unifi-protect-cameras)
+— trim, `rtsps://` → `rtspx://`, drop the trailing `?enableSrtp` — leaving
+the raw attachment untouched in the vault. The main container receives
+`FRIGATE_PROTECT_MAIN_URL` / `FRIGATE_PROTECT_SUB_URL` via `secretKeyRef`,
+and the runtime config references them with Frigate's native `{FRIGATE_*}`
+environment substitution (documented for camera and go2rtc stream URLs,
+resolved from the container environment).
+
+Camera configuration is runtime-owned: the Git seed keeps `cameras: {}` and
+nothing in Git enforces or overwrites cameras. The runtime block below (per
+the official 0.18 UniFi Protect camera page) is applied through the Frigate UI
+or the validated `GET /api/config/raw` →
+`POST /api/config/save?save_option=restart` path. Measured streams: main HEVC
+3840x2160@30 ≈ 6.6 Mbps, sub HEVC 640x360@30 ≈ 0.28 Mbps; recording inherits
+the global 14-day continuous window on the main stream ≈ 998 GB decimal
+(≈ 930 GiB, 0.91 TiB):
+
+```yaml
+go2rtc:
+  streams:
+    g6_turret: ["{FRIGATE_PROTECT_MAIN_URL}"]
+    g6_turret_sub: ["{FRIGATE_PROTECT_SUB_URL}"]
+cameras:
+  g6_turret:
+    detect:
+      width: 640
+      height: 360
+      fps: 5
+    ffmpeg:
+      input_args: preset-rtsp-restream
+      output_args:
+        record: preset-record-ubiquiti
+      inputs:
+        - path: rtsp://127.0.0.1:8554/g6_turret
+          roles: [record]
+        - path: rtsp://127.0.0.1:8554/g6_turret_sub
+          roles: [detect]
+```
+
+Publication order (`Recreate`, the env requires the Secret to exist): store
+the attachment URLs on the item → apply the reviewed `frigate-protect`
+ExternalSecret standalone, confirm Ready and both keys non-empty without
+printing values:
+`kubectl -n home-infra get secret frigate-protect -o jsonpath='{.data}' | jq -r 'to_entries[] | "\(.key) bytes=\(.value | @base64d | length)"'`
+→ publish the Git change (Flux adopts the identical ExternalSecret). Without
+the Secret in place first, the recreated pod waits on missing env. Verify
+live streams via the Settings UI or `/api/go2rtc/streams`.
 
 ## Verification
 

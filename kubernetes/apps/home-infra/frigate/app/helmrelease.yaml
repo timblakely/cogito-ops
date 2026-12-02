@@ -107,6 +107,16 @@ spec:
                   secretKeyRef:
                     name: ${APP}-proxy-trust
                     key: trust-secret
+              FRIGATE_PROTECT_MAIN_URL:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-protect
+                    key: FRIGATE_PROTECT_MAIN_URL
+              FRIGATE_PROTECT_SUB_URL:
+                valueFrom:
+                  secretKeyRef:
+                    name: ${APP}-protect
+                    key: FRIGATE_PROTECT_SUB_URL
             probes:
               liveness: &probes
                 enabled: true
