@@ -1,0 +1,206 @@
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: coding-buildkit-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: coding-buildkit-ca
+spec:
+  isCA: true
+  commonName: coding-buildkit-ca
+  secretName: coding-buildkit-ca
+  duration: 87600h
+  issuerRef:
+    name: coding-buildkit-selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: coding-buildkit-ca
+spec:
+  ca:
+    secretName: coding-buildkit-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: coding-buildkit-server
+spec:
+  secretName: coding-buildkit-server
+  dnsNames: [coding-buildkit.coding.svc.cluster.local]
+  usages: [server auth]
+  duration: 720h
+  renewBefore: 168h
+  issuerRef:
+    name: coding-buildkit-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: coding-buildkit-client
+spec:
+  secretName: coding-buildkit-client
+  commonName: opencode-coding
+  usages: [client auth]
+  duration: 720h
+  renewBefore: 168h
+  issuerRef:
+    name: coding-buildkit-ca
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: coding-buildkit-cache
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 25Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coding-buildkit
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: coding-buildkit
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: coding-buildkit
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: kristeva
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: buildkit
+          image: docker.io/moby/buildkit:v0.26.2-rootless@sha256:bba96883c6b31053e46d0ed661546bcd01aa81f39cd44c3001ffc63af4a6eb03
+          args:
+            - --config=/config/buildkitd.toml
+            - --addr=tcp://0.0.0.0:1234
+            - --tlscacert=/tls/ca.crt
+            - --tlscert=/tls/tls.crt
+            - --tlskey=/tls/tls.key
+            - --oci-worker-no-process-sandbox
+            - --oci-worker-snapshotter=native
+            - --oci-worker-gc-keepstorage=16000
+          ports:
+            - containerPort: 1234
+          readinessProbe:
+            tcpSocket: {port: 1234}
+          livenessProbe:
+            tcpSocket: {port: 1234}
+            initialDelaySeconds: 20
+          startupProbe:
+            tcpSocket: {port: 1234}
+            failureThreshold: 30
+          securityContext:
+            seccompProfile: {type: Unconfined}
+            appArmorProfile: {type: Unconfined}
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "4"
+              memory: 8Gi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: cache
+              mountPath: /home/user/.local/share/buildkit
+      volumes:
+        - name: config
+          configMap:
+            name: coding-buildkit-config
+        - name: tls
+          secret:
+            secretName: coding-buildkit-server
+            defaultMode: 0440
+        - name: cache
+          persistentVolumeClaim:
+            claimName: coding-buildkit-cache
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: coding-buildkit
+spec:
+  selector:
+    app.kubernetes.io/name: coding-buildkit
+  ports:
+    - port: 1234
+      targetPort: 1234
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: coding-buildkit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: coding-buildkit
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: opencode-coding
+      ports:
+        - port: 1234
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cluster-infra
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: registry
+      ports:
+        - port: 8080
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [0.0.0.0/8, 10.0.0.0/8, 127.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 224.0.0.0/4, 240.0.0.0/4]
+      ports:
+        - port: 80
+        - port: 443
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coding-buildkit-config
+data:
+  buildkitd.toml: |
+    [registry."registry.cluster-infra.svc.cluster.local:8080"]
+      http = true

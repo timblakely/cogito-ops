@@ -205,7 +205,7 @@ HTTPS — a blanket deny would defeat the autonomy this track is for. The
 boundary is therefore expressed as subtraction: the internet, minus every
 private, cluster, and management path.
 
-Three rule groups (NetworkPolicy ORs them):
+Six rule groups (NetworkPolicy ORs them):
 
   1. DNS — CoreDNS only (kube-system, k8s-app=kube-dns, 53). Labels verified
      against live pods; upstream resolution leaves from the CoreDNS pod, not
@@ -216,7 +216,15 @@ Three rule groups (NetworkPolicy ORs them):
      4096/6767, the anonymous ToolHive fleet gateway (4483), the flux-ops
      proxy (8080), camofox, open-webui, llmkube lanes — everything else that
      namespace hosts.
-  3. Public web — TCP 80/443 to 0.0.0.0/0 EXCEPT (in priority-free summary,
+   3. Dedicated coding BuildKit pods on 1234 (mTLS), not a general container
+      daemon or host socket.
+   4. Only llm/opencode-handoff broker pods on 8080, authenticated with the
+      coding submit/status token. No route to the privileged dispatcher or
+      admin OpenCode API is granted.
+   5. Only cluster-infra/registry pods on 8080 for direct Zot HTTP uploads. A
+      broad internal Envoy:443 exception would expose unrelated admin routes;
+      the Service exception deliberately trusts cluster transport instead.
+   6. Public web — TCP 80/443 to 0.0.0.0/0 EXCEPT (in priority-free summary,
      the exclusion list below):
        ${CLUSTER_CIDR}   10.42.0.0/16  pod IPs       (talos podSubnets)
        10.43.0.0/16                    Service ClusterIPs (talos
@@ -256,7 +264,7 @@ Cilium cluster, so no CiliumNetworkPolicy was invented here):
     allow still works through Service DNS via its podSelector rule; the
     10.43.0.0/16 except closes the alternative pre-DNAT evaluation shape so
     no Service IP (kube API included) can ride the internet rule either way.
-  - Rules OR, so the two podSelector allows are unaffected by the except
+   - Rules OR, so the podSelector allows are unaffected by the except
     list (their pods live inside excluded CIDRs by design).
   - Kubelet tcpSocket probes arrive from node addresses; they are INGRESS
     from LAN, and the ingress policy below does not use ipBlock at all.
@@ -334,7 +342,7 @@ WHAT IS DELIBERATELY ABSENT versus the admin config, and why:
     reachable target (the read-only token at github.com), so the rule is a
     real second layer against wasted publish attempts — and it does not
     catch `jj git push`, which stays the repo's publish path for tracks
-    WITH write authority; coding has none and hands publication off.
+     WITH GitHub write authority; coding has none and hands publication off.
 
 
 ## `kubernetes/apps/coding/opencode-coding/app/paseo-config.yaml`
@@ -408,3 +416,56 @@ no admin capability — it can pull public images and nothing else — but the
 Secret itself is a separate object so deleting or rotating the coding app
 cannot disturb the admin agent's pull secret.
 
+## `buildkit.yaml` and `build-access.yaml`
+
+BuildKit runs separately from the agent, as uid 1000 with its own RootlessKit
+user namespace. Do not add `hostUsers: false` to the daemon: nested user-ID
+mapping failed preflight. The coding agent's own pod can still use that setting.
+The pinned rootless BuildKit image uses the native snapshotter,
+`--oci-worker-no-process-sandbox`, and seccomp/AppArmor Unconfined, with no
+privileged container. Builds therefore share the daemon's process sandbox; this
+is a bounded dedicated builder, not a per-build hardened isolation guarantee.
+
+The only daemon mounts are its config, its own mTLS server certificate and the
+25Gi cache. No agent claims, administration secrets or API token are mounted.
+Limits are 4 CPU/8Gi. cert-manager issues the dedicated CA/server/client
+certificates; coding's client certificate authenticates `buildctl` on port 1234.
+The daemon's egress permits DNS, the exact Zot pods on 8080 and public web,
+excluding private/management ranges.
+
+`build-access.yaml` projects `registry-template/CODING_PASSWORD` into a Docker
+config for both the public registry name and direct Service upload address. It
+is the `coding` identity, not `ci`: read/create/update under
+`timblakely/coding/**`, no delete, and no cross-prefix writes. The registry's
+current default authenticated read policy also permits reads under
+`timblakely/**`. Direct HTTP upload does not provide end-to-end transport TLS;
+network policy and the cluster transport are trusted for the credential/layers.
+The handoff token comes from `opencode-handoff/CODING_TOKEN`, never the admin
+token or admin API password. External Secrets, not a coding vault identity,
+handles these projections.
+
+## Build client and handoff mounts in `helmrelease.yaml`
+
+An init container copies `buildctl` from the pinned BuildKit image to an
+ephemeral tools volume. The main container sees that binary, client mTLS files,
+scoped registry config, coding handoff token and ConfigMap-mounted
+`/etc/opencode/coding/client.py`. No build daemon runs in the agent pod.
+
+The client strips common secret/VCS paths from its copied build context;
+Dockerfile frontend `.dockerignore` filtering still applies. These filters are
+not secret scanning, and the receipt's source SHA/snapshot hash are assertions,
+not independent attestation. The only initial rollout grant is `coding-preview`
+until `2027-01-01T00:00:00Z`. The broker journals typed requests, a separate
+trusted dispatcher holds the admin API password, and trusted mounted admin code
+validates and publishes the same tree from a request-private jj
+repository/store, then verifies Flux and the running digest. It does not move
+a shared main bookmark or validate a separate overlay clone. The HTTP smoke
+client is trusted admin `urllib` over `kubectl port-forward`; candidate images
+need `/bin/busybox` and `/tmp/index.html` serving `/` on port 8080, not `wget`.
+Invalid queued grants fail; revoked/expired dispatching or dispatched requests
+become sticky `needs-inspection` while unrelated targets can proceed. Explicit
+admin resolution requires nonblank `result.inspection_evidence`; no automatic
+resolution occurs. This is not a general admin shell or a self-rollout grant. See
+[the full handoff guide](../../../../../services/opencode/handoff/README.md)
+for commands, exact preconditions, preview image requirements and sticky
+`needs-inspection` handling. Implementation is not evidence of live acceptance.

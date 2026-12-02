@@ -29,3 +29,24 @@ Nothing here is a filesystem quota. The PVC size is what gets provisioned;
 Zot's own maxRepoBytes is a per-repo logical limit checked when a manifest is
 published, so neither one is a hard cap on bytes on disk.
 
+## `resources/zot.json` and coding credentials
+
+The specific `timblakely/coding/**` policy grants read/create/update to both
+`coding` and `ci`; neither gets delete. The broader `timblakely/**` policy gives
+write authority only to `ci`. Both retain authenticated default read access, so
+coding's writes are isolated by prefix but its reads are not restricted to its
+own prefix. Verify the more specific rule and cross-prefix denials against the
+running registry before treating the ACL as live acceptance evidence.
+
+Provision `registry-template/CODING_PASSWORD` and the matching `coding` bcrypt
+entry in `HTPASSWD` through the assigned headless service account. Coding's own
+ExternalSecret projects only that identity, never `CI_PASSWORD`. The existing
+`registry-build-auth` remains for trusted builders; `registry-pull-auth` remains
+read-only. No new coding push credential needs to be mounted into Zot: the
+registry consumes the shared htpasswd file.
+
+The coding client uploads over direct cluster HTTP to the exact Zot Service
+on 8080. This avoids granting access to the shared internal Envoy:443 gateway,
+but relies on cluster transport trust for scoped credentials and image layers;
+do not describe it as end-to-end TLS. See [registry usage](../README.md) and
+[the build/handoff guide](../../../../../services/opencode/handoff/README.md).

@@ -32,9 +32,12 @@ required disaster-recovery exercise.
 
 The 1Password `kubernetes/registry-template` item has these case-sensitive fields:
 
-- `HTPASSWD`: newline-separated bcrypt entries for users `ci` and `pull`.
+- `HTPASSWD`: newline-separated bcrypt entries for users `ci`, `pull` and
+  `coding`.
 - `CI_PASSWORD`: password matching the `ci` entry.
 - `PULL_PASSWORD`: different password matching the `pull` entry.
+- `CODING_PASSWORD`: separate password matching the `coding` entry, projected
+  only to coding's scoped build client, never the broader `ci` credential.
 
 External Secrets creates three separate Secrets in `cluster-infra`:
 
@@ -48,18 +51,44 @@ ExternalSecret/imagePullSecret; Kubernetes Secrets are namespace-local. Do not
 copy plaintext passwords into manifests, Docker build arguments, shell arguments
 or logs. Automation must use the existing `op-headless` service account.
 
+### Coding builder
+
+`coding/coding-registry` is populated by the coding app's ExternalSecret from
+`CODING_PASSWORD`. Zot grants `coding` read/create/update under
+`timblakely/coding/**`, with no delete and no write outside that prefix. The
+more specific coding-prefix policy also retains `ci` access. The current
+`defaultPolicy: [read]` permits authenticated reads under `timblakely/**`; the
+coding identity is not a read-isolated registry tenant.
+
+The dedicated rootless coding BuildKit pod uploads directly to
+`http://registry.cluster-infra.svc.cluster.local:8080`. Its namespace/pod-selector
+network exception targets only Zot, avoiding a broad internal Envoy:443 rule
+which could expose unrelated administration routes. The Docker config includes
+that Service address and the normal `registry.${DOMAIN_NAME}` identity. Receipts
+use the normal registry name with an immutable digest. This HTTP hop trusts
+cluster transport and network policy for credential/layer confidentiality and
+integrity; it is not end-to-end TLS. No general cluster/vault/admin credentials
+are provided to coding or the builder. See
+[the build/handoff guide](../../../../services/opencode/handoff/README.md).
+
 ## Verify
 
 Read back the Flux GitRepository revision and `cluster-infra/registry`
 Kustomization, HelmRelease, ready Pod and bound PVC. The default unauthenticated
 `GET /v2/` must return **401**, not 200. Through the real TLS route, verify:
 
-| Action | Anonymous | pull | ci |
-| --- | --- | --- | --- |
-| GET `/v2/` | 401 | 200 | 200 |
-| POST blob upload in `timblakely/**` | denied | 403 | allowed |
-| POST blob upload outside `timblakely/**` | denied | 403 | 403 |
-| DELETE manifest | denied | 403 | 403 |
+| Action | Anonymous | pull | ci | coding |
+| --- | --- | --- | --- | --- |
+| GET `/v2/` | 401 | 200 | 200 | 200 |
+| POST blob upload in `timblakely/coding/**` | denied | 403 | allowed | allowed |
+| POST blob upload elsewhere in `timblakely/**` | denied | 403 | allowed | 403 |
+| POST blob upload outside `timblakely/**` | denied | 403 | 403 | 403 |
+| DELETE manifest | denied | 403 | 403 | 403 |
+
+These are expected policy outcomes, not evidence of completed live checks.
+Exercise the coding checks from its actual network identity using the direct
+Service:8080 path; do not open Envoy:443 to make a TLS-route test work. Verify
+digest readback through the trusted admin TLS path independently.
 
 Compare the pushed manifest digest with the exact registry read-back, and pull
 by that digest from a fresh Pod using `registry-pull-auth`. Do not equate a push

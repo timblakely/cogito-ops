@@ -52,6 +52,15 @@ spec:
             fsGroupChangePolicy: OnRootMismatch
             seccompProfile: { type: RuntimeDefault }
         initContainers:
+          install-buildctl:
+            image:
+              repository: docker.io/moby/buildkit
+              tag: v0.26.2-rootless@sha256:bba96883c6b31053e46d0ed661546bcd01aa81f39cd44c3001ffc63af4a6eb03
+            command: [sh, -ec, "cp /usr/bin/buildctl /tools/buildctl"]
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: {drop: [ALL]}
           configure-paseo:
             image: &image
               repository: registry.timblakely.com/timblakely/opencode-cogito
@@ -175,6 +184,45 @@ spec:
               - identifier: main
                 port: *port
     persistence:
+      buildctl:
+        type: emptyDir
+        advancedMounts:
+          opencode-coding:
+            install-buildctl:
+              - path: /tools
+            main:
+              - {path: /usr/local/bin/buildctl, subPath: buildctl, readOnly: true}
+      buildkit-client:
+        type: secret
+        name: coding-buildkit-client
+        defaultMode: 0440
+        advancedMounts:
+          opencode-coding:
+            main:
+              - {path: /var/run/secrets/coding-buildkit, readOnly: true}
+      registry-build:
+        type: secret
+        name: coding-registry
+        defaultMode: 0440
+        advancedMounts:
+          opencode-coding:
+            main:
+              - {path: /var/run/secrets/coding-registry, readOnly: true}
+      handoff-token:
+        type: secret
+        name: coding-handoff
+        defaultMode: 0440
+        advancedMounts:
+          opencode-coding:
+            main:
+              - {path: /var/run/secrets/coding-handoff, readOnly: true}
+      handoff-client:
+        type: configMap
+        name: coding-handoff-client
+        advancedMounts:
+          opencode-coding:
+            main:
+              - {path: /etc/opencode/coding, readOnly: true}
       github-config:
         type: configMap
         name: opencode-coding-github

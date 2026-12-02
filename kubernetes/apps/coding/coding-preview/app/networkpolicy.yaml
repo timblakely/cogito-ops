@@ -1,0 +1,11 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: coding-preview
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: coding-preview
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress: []

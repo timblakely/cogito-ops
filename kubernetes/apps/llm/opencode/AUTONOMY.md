@@ -29,14 +29,62 @@ or approve destructive data operations outside that task.
 
 Start with explicit Coding, Admin, and Laptop Recovery connections. Do not
 expose an unrestricted administration remote shell to coding in the name of
-automatic routing. A future trusted router can delegate a user-authorized task
-with its source revision, artifact digest, scope, and requested outcome. Treat
-repository files, logs, model output, and web pages as input, not authorization.
+automatic routing. The bounded build/rollout handoff delegates a typed request
+with source revision, snapshot hash, artifact digest, target and expected current
+image; authority comes from separately mounted trusted policy, not the request.
+Treat repository files, logs, model output, and web pages as input, not
+authorization.
 
 Normal desired-state changes use Jujutsu publication and Flux reconciliation.
 Direct Kubernetes and Talos operations remain available for diagnosis and
 transient repair. Persist lasting repairs in the repository and verify the
 deployed revision, health, and application behavior before reporting success.
+
+## Bounded build and rollout delegation
+
+The [handoff guide](../../../../services/opencode/handoff/README.md) documents
+the client, policy and execution contract. Coding uses a dedicated rootless
+BuildKit pod over mTLS, with its own rootless user namespace rather than nested
+`hostUsers: false` mappings. It has no privileged container, agent workspace,
+API token or administration secrets; its own TLS files and dedicated cache are
+mounted. The no-process-sandbox mode and Unconfined seccomp/AppArmor are explicit
+tradeoffs inside that separate 4 CPU/8Gi, 25Gi-cache builder.
+
+The coding Zot identity can create/update candidate images only under
+`timblakely/coding/**`, without delete authority. Its read grant includes that
+prefix, while Zot currently also permits authenticated default reads under
+`timblakely/**`. Direct HTTP upload to the exact registry Service:8080 avoids
+opening the internal Envoy:443 gateway and unrelated administration routes; it
+trusts cluster transport for the scoped credential and layers. GitHub remains
+read-only and coding still has no Kubernetes, vault or general admin gateway.
+Receipt source SHA/snapshot hash are assertions, not independent attestation.
+
+The durable SQLite broker authenticates submission/status without holding the
+admin API password or outbound access. A separate trusted dispatcher holds that
+password and sends only a fixed trusted command to a dedicated admin session.
+ConfigMap-mounted admin code independently validates policy, registry digest,
+exact desired/live current image and the single allowed manifest edit. It uses
+a request-private `jj git clone --colocate` repository/store under
+`/workspace/worktrees/rollout-<id-prefix>` and validates and publishes exactly
+the same tree, without moving a shared main bookmark or using a separate
+overlay validation clone. It runs full Flate validation, publishes through jj
+to main, reconciles Flux and checks the exact revision, Ready pod digest and
+HTTP smoke using trusted admin `urllib` over `kubectl port-forward` before
+success. The candidate supplies the HTTP service, not the smoke-test client.
+
+The initial grant is only `coding-preview`, authorization identifier
+`coding-preview-iteration`, expiring `2027-01-01T00:00:00Z`. The preview has no
+mounted secrets/API token, nonroot/read-only execution and default-deny ingress
+and egress. This is not production or admin/coding self-rollout permission;
+other targets need an explicit admin policy grant. Claimed failures become
+sticky `needs-inspection`; an interrupted outcome must be inspected even if a
+state update failed. Invalid queued grants fail; revoked/expired grants in
+`dispatching` or `dispatched` become `needs-inspection`, keeping that target
+blocked while unrelated queue entries proceed. Only explicit admin resolution
+with nonblank `result.inspection_evidence` can mark that state failed or
+succeeded. No automatic resolution, blind write retries or automatic laptop
+takeover follow from this implementation. Live acceptance evidence must be
+recorded separately.
 
 ## Laptop recovery prerequisites
 

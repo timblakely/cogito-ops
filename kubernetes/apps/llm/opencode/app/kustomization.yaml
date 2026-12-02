@@ -19,6 +19,15 @@ resources:
   - ./opencode-config.yaml
   - ./pvc.yaml
 configMapGenerator:
+  - name: opencode-handoff-admin
+    files:
+      - admin.py=../../../../../services/opencode/handoff/admin.py
+      - broker.py=../../../../../services/opencode/handoff/broker.py
+      - policy.json=../../../../../services/opencode/handoff/policy.json
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
   - name: opencode-github
     files:
       - github.gitconfig

@@ -279,9 +279,56 @@ catalogue default, the untouched worker default, and why no `systemPrompt` is
 committed for the Lead profile -- are documented in
 `kubernetes/apps/llm/opencode/app/README.md`.
 
-## LAN-only image builds
+## Coding builds and bounded rollout handoff
 
-Images live only at `registry.timblakely.com/timblakely/opencode-cogito`.
+The shared host image does not collapse the coding/admin trust boundary.
+Coding's [build and handoff guide](handoff/README.md) covers a separate rootless
+BuildKit pod over mTLS and the mounted client at
+`/etc/opencode/coding/client.py`. `buildctl` comes from a digest-pinned init
+image. Coding publishes candidate images only under `timblakely/coding/**`,
+using a dedicated Zot identity rather than the trusted builder's `ci` identity;
+GitHub credentials remain read-only and no Kubernetes/vault identity or general
+admin gateway is granted.
+
+The dedicated daemon uses its own rootless user namespace, not
+`hostUsers: false` (nested mapping failed preflight). It is not privileged, but
+uses no-process-sandbox mode and Unconfined seccomp/AppArmor as explicit
+isolation tradeoffs. It mounts no agent workspace or administration secrets and
+has 4 CPU/8Gi limits and a 25Gi cache. Upload is direct cluster HTTP to exact
+Zot pods on 8080, not a broad internal Envoy:443 exception; confidentiality and
+integrity of the scoped credential/layers rely on cluster transport. Registry
+writes are prefix-scoped with no delete; current default authenticated reads
+also cover `timblakely/**`. Receipt hashes are assertions, not independent
+attestation.
+
+A SQLite broker accepts authenticated typed rollout requests and exposes
+status, without the admin API password. A separate trusted dispatcher sends
+fixed commands to dedicated admin sessions. Trusted ConfigMap-mounted admin code
+validates its own policy, registry digest and exact desired/live current image,
+runs full Flate validation and publishes exactly that validated tree from a
+request-private `jj git clone --colocate` repository/store under
+`/workspace/worktrees/rollout-<id-prefix>`. It never moves a shared main bookmark
+or validates a different overlay clone. It publishes only the authorized image
+edit to main and verifies Flux revision, running pod digest and HTTP smoke using
+trusted admin `urllib` through `kubectl port-forward`, not candidate utilities.
+Failed or ambiguous writes require inspection, not blind automatic retry.
+Invalid queued grants fail; revoked/expired grants already dispatching or
+dispatched become sticky `needs-inspection`, without blocking unrelated queued
+targets. Only an explicit broker admin resolution with nonblank
+`result.inspection_evidence` can mark that state failed or succeeded.
+
+Only `coding-preview` is initially authorized, until `2027-01-01T00:00:00Z`;
+the preview is nonroot/read-only, has no mounted secrets/API token and denies
+all ingress/egress. Neither production nor either agent's self-rollout is
+implied. See the guide for exact commands, target image requirements,
+provisioning and remaining acceptance checks. Documentation/static validation
+does not establish a live successful deployment.
+
+## Trusted host image builds
+
+The trusted OpenCode host image lives only at
+`registry.timblakely.com/timblakely/opencode-cogito`; coding candidates use the
+separate prefix described above.
 The manual builder (`kustomization.yaml` plus `build/`) is outside the Flux app tree:
 publishing this recipe does not start a build. It runs on kristeva, requests no
 GPU, mounts no user/model workspace, and pushes directly to Zot over the LAN.
@@ -324,9 +371,10 @@ python3 services/opencode/build/verify.py registry.timblakely.com/timblakely/ope
 A fresh uid-1000 Pod should pull that digest with `opencode-registry-pull`, a
 read-only root filesystem and writable HOME/tmp/workspace, then run
 `opencode-image-check`. The pull Secret is supplied by External Secrets from
-`registry-template/PULL_PASSWORD`; the builder credential is never mounted into
-OpenCode. The HelmRelease pins the startup helper independently from the shared
-OpenCode/Paseo image anchor, so startup data-preservation fixes can ship without
+`registry-template/PULL_PASSWORD`; the trusted builder's `ci` credential is never
+mounted into OpenCode. Coding's separate scoped registry identity is described
+in the handoff section. The HelmRelease pins the startup helper independently
+from the shared OpenCode/Paseo image anchor, so startup data-preservation fixes can ship without
 upgrading either running application. Check both pins when updating the image.
 Validate its change with `flux build kustomization opencode -n llm --path
 ./kubernetes/apps/llm/opencode/app`, server dry-run, Helm render and the full
@@ -407,13 +455,14 @@ to verify rotation without a session restart.
 
 ## Cluster operations
 
-The OpenCode pod uses `llm/opencode-reader`, not an administrator kubeconfig.
+The trusted administration pod uses the historically named
+`llm/opencode-reader` service account, now explicitly bound to `cluster-admin`.
 Its mounted kubeconfig references the projected service-account `tokenFile`, so
-client-go rereads rotating credentials. `kubectl` can read resources across the
-cluster, read pod logs, watch changes, query metrics, and port-forward. Secret
-contents, exec, node proxy and direct resource mutation are not granted.
-Port-forward deliberately requires `create pods/portforward`; the resulting
-localhost listener is inside the OpenCode pod, not on the laptop.
+client-go rereads rotating credentials. CLI operations include direct writes,
+Secret access and exec; the retained investigator role is not a security ceiling
+on that identity. This authority is deliberate and never belongs in coding.
+The trusted handoff helper uses `/etc/opencode/kube/config`, including for its
+server dry-run, Flux reconciliation and port-forwarded HTTP smoke check.
 
 Managed OpenCode MCP server `flux` connects to ToolHive's internal
 `mcp-flux-ops-proxy.llm.svc.cluster.local:8080/mcp`. A small stdio/HTTP transport
@@ -432,10 +481,10 @@ The HTTP transport supports independent clients; Flux's stdio session rejects
 multiple initializes and cannot be used as a shared backend here.
 Neither component has a public route. Port-forward itself is not a read-only
 security primitive: it may reach a target application's privileged localhost
-listeners. The direct mutation restriction refers to Kubernetes API RBAC, not
-the behavior of every application reachable over a tunnel.
+listeners. Those tunnel-specific restrictions do not turn the trusted
+cluster-admin identity into a sandbox.
 
-The Flux MCP backend alone holds `llm/opencode-flux-operator`. It can
+The Flux MCP backend holds a separate `llm/opencode-flux-operator` identity. It can
 apply/patch/delete ordinary workloads, ConfigMaps, Services, PVCs, service accounts,
 ingress/network policies, and Flux sources/Kustomizations/HelmReleases. It also
 manages these namespaced application CR instances: ExternalSecret/PushSecret,
@@ -444,7 +493,8 @@ Repository/SnapshotPolicy/SnapshotSchedule/Snapshot. Managing CR instances is
 not CRD-definition administration. It supports reconcile and suspend/resume
 through the upstream Flux MCP tools. Direct RBAC, Secret, TokenRequest, node,
 namespace, PV, CRD-definition, cluster credential store and database
-administration are not granted; the direct reader identity is unchanged.
+administration are not granted through that backend's role; those limits do
+not restrict the administration host's direct cluster-admin identity.
 These are operational credentials, NOT a sandbox: workloads, Flux inputs,
 ExternalSecrets and identity/backup controllers confer substantial indirect
 credential and data authority. MCP is the credential/transport boundary, not
@@ -467,8 +517,8 @@ remain separate from the interactive pod; do not preempt/delete gaming pods.
 
 Run `python3 -m unittest discover -s services/opencode -p 'test_*.py' -v`
 with PyYAML 6.0.3 installed for static policy/config checks. Live acceptance must
-also exercise reads/logs and a real tunnel, reject direct writes and unauthenticated
-or wrong-subject MCP calls, confirm backend and proxy tunnel requests are
+also exercise authorized direct CLI operations, reads/logs and a real tunnel,
+reject unauthenticated or wrong-subject MCP calls, confirm backend and proxy tunnel requests are
 rejected by admission while normal diagnostic tunnels still work, apply/patch/delete disposable resources through MCP,
 and request and observe a Flux reconcile. Prove tool use through a real Paseo
 session, not just a direct MCP handshake.

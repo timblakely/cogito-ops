@@ -37,6 +37,12 @@
     "accessControl": {
       "disableAnonymousCatalog": true,
       "repositories": {
+        "timblakely/coding/**": {
+          "policies": [
+            { "users": ["coding", "ci"], "actions": ["read", "create", "update"] }
+          ],
+          "defaultPolicy": ["read"]
+        },
         "timblakely/**": {
           "policies": [
             { "users": ["ci"], "actions": ["read", "create", "update"] }

@@ -1,0 +1,38 @@
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: coding-registry
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: coding-registry
+    template:
+      data:
+        config.json: >-
+          {"auths":{"registry.${DOMAIN_NAME}":{"auth":"{{ printf "coding:%s" .PASSWORD | b64enc }}"},"registry.cluster-infra.svc.cluster.local:8080":{"auth":"{{ printf "coding:%s" .PASSWORD | b64enc }}"}}}
+  data:
+    - secretKey: PASSWORD
+      remoteRef:
+        key: registry-template
+        property: CODING_PASSWORD
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: coding-handoff
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: coding-handoff
+  data:
+    - secretKey: token
+      remoteRef:
+        key: opencode-handoff
+        property: CODING_TOKEN

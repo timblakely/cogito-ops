@@ -198,6 +198,33 @@ spec:
               - identifier: main
                 port: *port
     persistence:
+      handoff-admin-code:
+        type: configMap
+        name: opencode-handoff-admin
+        advancedMounts:
+          opencode:
+            main:
+              - {path: /etc/opencode/handoff, readOnly: true}
+      handoff-admin-token:
+        type: custom
+        volumeSpec:
+          secret:
+            secretName: opencode-handoff
+            defaultMode: 0440
+            items:
+              - {key: admin, path: admin}
+        advancedMounts:
+          opencode:
+            main:
+              - {path: /var/run/secrets/handoff-admin, readOnly: true}
+      handoff-registry:
+        type: secret
+        name: opencode-registry-pull
+        defaultMode: 0440
+        advancedMounts:
+          opencode:
+            main:
+              - {path: /var/run/secrets/handoff-registry, readOnly: true}
       github-config:
         type: configMap
         name: opencode-github

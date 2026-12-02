@@ -300,9 +300,35 @@ class PodCapability(unittest.TestCase):
         self.assertLessEqual(refs, allowed_env)
         mounted = {v["name"] for v in self.values["persistence"].values()
                    if v.get("type") == "secret"}
-        self.assertEqual(mounted, {"opencode-coding-github-token"})
+        self.assertEqual(mounted, {"opencode-coding-github-token",
+                                   "coding-buildkit-client", "coding-registry",
+                                   "coding-handoff"})
         self.assertEqual(self.controller["pod"]["imagePullSecrets"],
-                         [{"name": "opencode-coding-registry-pull"}])
+                          [{"name": "opencode-coding-registry-pull"}])
+
+    def test_build_and_handoff_secrets_are_read_only_and_main_only(self):
+        persistence = self.values["persistence"]
+        for volume, secret, path in (
+                ("buildkit-client", "coding-buildkit-client", "/var/run/secrets/coding-buildkit"),
+                ("registry-build", "coding-registry", "/var/run/secrets/coding-registry"),
+                ("handoff-token", "coding-handoff", "/var/run/secrets/coding-handoff")):
+            with self.subTest(volume=volume):
+                self.assertEqual(persistence[volume]["type"], "secret")
+                self.assertEqual(persistence[volume]["name"], secret)
+                self.assertEqual(persistence[volume]["defaultMode"], 0o440)
+                self.assertEqual(persistence[volume]["advancedMounts"], {
+                    "opencode-coding": {"main": [{"path": path, "readOnly": True}]}})
+
+    def test_buildctl_install_is_unprivileged_and_pinned(self):
+        installer = self.controller["initContainers"]["install-buildctl"]
+        self.assertEqual(installer["image"]["repository"], "docker.io/moby/buildkit")
+        self.assertRegex(installer["image"]["tag"], r"@sha256:[a-f0-9]{64}$")
+        self.assertIs(installer["securityContext"]["allowPrivilegeEscalation"], False)
+        self.assertIs(installer["securityContext"]["readOnlyRootFilesystem"], True)
+        self.assertEqual(installer["securityContext"]["capabilities"], {"drop": ["ALL"]})
+        self.assertEqual(self.values["persistence"]["buildctl"]["advancedMounts"]
+                         ["opencode-coding"]["main"],
+                         [{"path": "/usr/local/bin/buildctl", "subPath": "buildctl", "readOnly": True}])
 
     def test_admin_secret_names_are_never_referenced(self):
         text = (CODING_APP / "helmrelease.yaml").read_text()
@@ -417,8 +443,14 @@ class NetworkBoundary(unittest.TestCase):
     def test_egress_keeps_dns_and_narrow_litellm_allows(self):
         egress = next(p for p in self.policies if "Egress" in p["spec"]["policyTypes"])
         self.assertEqual(egress["spec"]["policyTypes"], ["Egress"])
-        self.assertEqual(len(egress["spec"]["egress"]), 3)  # dns, litellm, internet
-        dns, model = egress["spec"]["egress"][0], egress["spec"]["egress"][1]
+        rules = egress["spec"]["egress"]
+        self.assertEqual(len(rules), 6)
+        dns = next(rule for rule in rules if rule["to"][0].get("podSelector", {})
+                   .get("matchLabels") == {"k8s-app": "kube-dns"})
+        model = next(rule for rule in rules if rule["to"][0].get("podSelector", {})
+                     .get("matchLabels") == {"app.kubernetes.io/name": "litellm"})
+        self.assertEqual(len(dns["to"]), 1)
+        self.assertEqual(len(model["to"]), 1)
         self.assertEqual(dns["to"][0]["namespaceSelector"]["matchLabels"],
                          {"kubernetes.io/metadata.name": "kube-system"})
         self.assertEqual(dns["to"][0]["podSelector"]["matchLabels"],
@@ -430,7 +462,29 @@ class NetworkBoundary(unittest.TestCase):
         self.assertEqual(model["to"][0]["podSelector"]["matchLabels"],
                          {"app.kubernetes.io/name": "litellm"})
         self.assertEqual([(p["port"], p["protocol"]) for p in model["ports"]],
-                         [(4000, "TCP")])
+                          [(4000, "TCP")])
+
+    def test_build_registry_and_handoff_egress_are_exact_scoped_exceptions(self):
+        egress = next(p for p in self.policies if "Egress" in p["spec"]["policyTypes"])
+        expected = {
+            "coding-buildkit": (None, 1234),
+            "opencode-handoff": ("llm", 8080),
+            "registry": ("cluster-infra", 8080),
+        }
+        for app, (namespace, port) in expected.items():
+            with self.subTest(app=app):
+                matches = [rule for rule in egress["spec"]["egress"]
+                           if rule["to"][0].get("podSelector", {}).get("matchLabels")
+                           == {"app.kubernetes.io/name": app}]
+                self.assertEqual(len(matches), 1)
+                peer = {"podSelector": {"matchLabels": {"app.kubernetes.io/name": app}}}
+                if namespace:
+                    peer["namespaceSelector"] = {"matchLabels": {
+                        "kubernetes.io/metadata.name": namespace}}
+                self.assertEqual(matches[0]["to"], [peer])
+                self.assertEqual(len(matches[0]["ports"]), 1)
+                self.assertEqual(matches[0]["ports"][0]["port"], port)
+                self.assertEqual(matches[0]["ports"][0].get("protocol", "TCP"), "TCP")
 
     def test_ingress_is_internal_gateway_only(self):
         ingress = next(p for p in self.policies if "Ingress" in p["spec"]["policyTypes"])

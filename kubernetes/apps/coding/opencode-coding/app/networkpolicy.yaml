@@ -11,6 +11,30 @@ spec:
   policyTypes: [Egress]
   egress:
     - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: coding-buildkit
+      ports:
+        - port: 1234
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: llm
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: opencode-handoff
+      ports:
+        - port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cluster-infra
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: registry
+      ports:
+        - port: 8080
+    - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system

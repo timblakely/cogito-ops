@@ -30,10 +30,12 @@ Browser/Paseo client -- HTTPS/WS --> opencode-coding.<domain>  (Pocket ID OIDC)
 | Server passwords | `opencode-server`, `paseo-server` → vault items `opencode`, `paseo` | `opencode-coding-server`, `paseo-coding-server` → vault items `opencode-coding`, `paseo-coding` |
 | LiteLLM keys | `litellm-key-opencode{,-subscription}` (role-opencode*) | `litellm-key-opencode-coding{,-subscription}` (role-opencode-coding*), consumed via the 1Password copy because Secrets do not cross namespaces |
 | Model scopes | five local + eight subscription aliases | identical lists, disjoint credentials (tests pin both sides) |
-| Cluster identity | `opencode-reader` SA, investigator ClusterRole, kubeconfig, flux MCP bridge | **none**: no SA/RBAC objects, `automountServiceAccountToken: false`, no kubeconfig, no token projection |
+| Cluster identity | historically named `opencode-reader` SA, now explicitly cluster-admin; kubeconfig and flux MCP bridge | **none**: no SA/RBAC objects, `automountServiceAccountToken: false`, no kubeconfig, no token projection |
 | MCP servers | flux bridge, camofox (shared browser login), ToolHive `agents` fleet gateway | **none** (`mcp.servers` is explicitly empty) |
 | GitHub | GitHub App token, `contents: write` + `workflows: write` | **read-only**: same App/key source, ESO `GithubAccessToken` generator scoped to `contents: read`; private key Secret is generator-side only, never mounted; repository-scoped helper copied from the admin pattern |
-| Network egress | unrestricted | CoreDNS + litellm:4000 (pod-selector-scoped) + **public web 80/443**, with every cluster/LAN/link-local/tailnet range explicitly excepted |
+| Image builds | trusted manual builder | dedicated rootless BuildKit over mTLS:1234; scoped coding Zot push identity, no `ci` credential |
+| Rollout | trusted jj publication and Flux administration | authenticated receipt/status API only; separate trusted dispatcher and admin validate the policy-bound image edit |
+| Network egress | unrestricted | CoreDNS + selected LiteLLM:4000, BuildKit:1234, handoff broker:8080 and Zot:8080 pods + **public web 80/443**, excluding private/management ranges |
 | Network ingress | unrestricted | envoy-internal data-plane pods only, 4096/6767 |
 | UI auth | Pocket ID client `opencode` | Pocket ID client `opencode-coding`, own minted Secret |
 | Paseo catalog | lead + worker profiles | single profile; no `opencode-worker`, no gateway URLs |
@@ -46,7 +48,10 @@ archives, GitHub — so the rule is *subtraction*, not denial:
 - **Allowed**: DNS from CoreDNS pods only; `litellm` pods on 4000 only (the
   podSelector, not the llm namespace — the admin agent's 4096/6767, the
   anonymous ToolHive fleet gateway, the flux-ops proxy, camofox are all
-  outside it); TCP 80/443 to `0.0.0.0/0` minus the except list.
+  outside it); dedicated `coding-buildkit` pods on 1234; only
+  `llm/opencode-handoff` pods on 8080; only `cluster-infra/registry` pods on
+  8080; TCP 80/443 to `0.0.0.0/0` minus the except list. These are separate
+  namespace/pod-selector exceptions, not general access to those namespaces.
 - **Excepted from the internet rule** (verified against live topology
   2026-11-29): `${CLUSTER_CIDR}` (10.42/16 pods), `10.43.0.0/16` Service
   ClusterIPs (from `talos/machineconfig/base.yaml.j2` — this also closes the
@@ -88,10 +93,11 @@ add scanner friction to legitimate build/test commands.
 
 ## Known limits (deliberate, not oversold)
 
-- **No publishing authority.** Coding clones and builds; it cannot push
+- **No GitHub publishing authority.** Coding clones and builds; it cannot push
   (read-only token, `git push` denied, and `jj git push` would fail at GitHub
-  anyway). Publication stays with the admin track / a human until repo-scoped
-  branch permissions can be enforced — documented, not faked.
+  anyway). It can publish candidate images under `timblakely/coding/**` and
+  request only explicitly authorized image rollouts. Repository publication
+  remains an admin action, not a branch-scoped coding token.
 - **Not a sandbox inside the pod.** The unattended shell runs as the same uid
   as the agent with the read-only token and model keys mounted; the walls are
   the absent credentials plus the policies, not OpenCode's permission rules.
@@ -107,6 +113,41 @@ add scanner friction to legitimate build/test commands.
 - **Pocket ID usergroup** is `tim` — same human, separate client/cookies; the
   boundary is credential-shaped, not person-shaped.
 
+## Builds and bounded rollout requests
+
+See [the handoff implementation and usage guide](../../../../services/opencode/handoff/README.md)
+for the mounted client commands, provisioning, receipts, failure inspection and
+acceptance checklist. `buildctl` is installed from a digest-pinned image. The
+dedicated daemon uses its own rootless user namespace, not `hostUsers: false`
+(nested mappings failed preflight), and has 4 CPU/8Gi limits and a 25Gi cache.
+`--oci-worker-no-process-sandbox` and Unconfined seccomp/AppArmor weaken build
+isolation intentionally inside that dedicated pod; it is not privileged and
+mounts no agent workspace, API identity or administration secrets.
+
+Uploads use the exact Zot Service over HTTP:8080 rather than opening internal
+Envoy:443 and its unrelated admin routes. This trusts cluster transport for the
+scoped registry credential and layers. The coding identity has no delete grant
+or writes outside `timblakely/coding/**`; Zot currently permits authenticated
+default reads under `timblakely/**`. The receipt's source SHA and snapshot hash
+are provenance assertions, not independent build attestation.
+
+The initial trusted policy permits only `coding-preview`, with authorization
+identifier `coding-preview-iteration`, expiring `2027-01-01T00:00:00Z`. Its
+preview pod has no mounted secrets or API token, nonroot/read-only execution and
+default-deny ingress/egress. A separate dispatcher holds the admin API password;
+coding can only submit and inspect typed requests through the durable broker.
+The trusted admin helper checks current desired/live images, registry digest,
+full Flate validation and publication of exactly the same tree from a
+request-private jj repository/store (no shared main bookmark or overlay
+validation clone), exact Flux revision, running pod digest and HTTP smoke. The
+smoke client is trusted admin `urllib` through `kubectl port-forward`, not a
+candidate utility. Preview candidates retain `/bin/busybox` and provide
+`/tmp/index.html` serving `/` on port 8080; no `wget` is required.
+Failed/ambiguous writes require inspection, not automatic retry. Only an
+explicit broker admin resolution with nonblank inspection evidence clears
+`needs-inspection`; unrelated targets can still progress. No production,
+coding-agent or admin self-rollout grant is implied.
+
 ## Verification
 
 Static guards: `services/opencode/test_coding_isolation.py` (runs in the
@@ -114,6 +155,10 @@ opencode-image CI job's unittest discovery). Render gate:
 `scripts/flate.sh test` plus `scripts/flate.sh build ks opencode-coding -n coding`
 (known substitution vars render; strict substitutions pin `${CLUSTER_CIDR}` /
 `${LAN_CIDR}` usage).
+
+These are validation commands, not a claim that the new build/handoff path has
+passed live acceptance. Record actual network denials, authenticated builds,
+policy checks and exact rollout evidence separately.
 
 ## `kubernetes/apps/coding/opencode-coding/kustomization.yaml`
 
@@ -132,4 +177,3 @@ once the LiteLLMVirtualKeys have been issued AND their PushSecrets synced,
 which is exactly what the litellm Kustomization gates with wait: true.
 Without this dependsOn, a first deploy starts the coding pod against
 Secrets that cannot exist yet.
-
