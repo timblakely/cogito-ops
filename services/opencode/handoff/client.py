@@ -20,15 +20,25 @@ def request(path, payload=None):
         return json.load(response)
 
 
-def build(context, repository, revision, output):
+def build(context, repository, revision, output, recipe=None):
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", repository):
         raise ValueError("repository must be a single lowercase image name")
     if not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError("source revision must be a full commit SHA")
+    if recipe not in (None, "opencode"):
+        raise ValueError("unknown build recipe")
     with tempfile.TemporaryDirectory(prefix="coding-build-") as scratch:
         snapshot = Path(scratch) / "context"
         shutil.copytree(context, snapshot, symlinks=True,
                         ignore=shutil.ignore_patterns(".git", ".jj", ".env", ".env.*", "*.pem"))
+        if recipe == "opencode":
+            helper = snapshot / "recovery/op-headless"
+            helper_destination = snapshot / "op-headless"
+            if (snapshot / "recovery").is_symlink() or helper.is_symlink() or not helper.is_file() or not helper.resolve().is_relative_to(snapshot):
+                raise ValueError("OpenCode recipe requires a regular recovery/op-headless file")
+            if helper_destination.exists() or helper_destination.is_symlink():
+                raise ValueError("OpenCode recipe context must not already contain op-headless at its root")
+            shutil.copy2(helper, helper_destination)
         entries = []
         for file in sorted(snapshot.rglob("*")):
             relative = file.relative_to(snapshot).as_posix()
@@ -74,6 +84,7 @@ def main():
     b.add_argument("--repository", required=True)
     b.add_argument("--revision", required=True)
     b.add_argument("--output", required=True)
+    b.add_argument("--recipe", choices=["opencode"])
     r = commands.add_parser("rollout")
     r.add_argument("receipt", type=Path)
     r.add_argument("--target", required=True)
@@ -83,7 +94,7 @@ def main():
     s.add_argument("id")
     args = parser.parse_args()
     if args.command == "build":
-        result = build(args.context, args.repository, args.revision, args.output)
+        result = build(args.context, args.repository, args.revision, args.output, args.recipe)
     elif args.command == "rollout":
         result = request("/v1/rollouts", dict(json.loads(args.receipt.read_text()), target=args.target,
                          authorization=args.authorization, expected_image=args.expected_image))

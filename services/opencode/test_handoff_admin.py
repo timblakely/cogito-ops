@@ -1,4 +1,5 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import base64
 import importlib.util
 import io
 import json
@@ -99,12 +100,18 @@ class PrivatePublication(unittest.TestCase):
 class TrustedHttpSmoke(unittest.TestCase):
     def setUp(self):
         self.requests = []
+        self.authorization_headers = []
+        self.info_body = json.dumps({"version": "test-version", "healthy": True, "ready": True}).encode()
         requests = self.requests
+        fixture = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 requests.append(self.path)
+                fixture.authorization_headers.append(self.headers.get("Authorization"))
                 body = b"x" * 65537 if self.path == "/oversize" else b"response"
+                if self.path == "/api/info":
+                    body = fixture.info_body
                 status = 503 if self.path == "/error" else 302 if self.path == "/redirect" else 200
                 self.send_response(status)
                 if status == 302:
@@ -160,6 +167,38 @@ class TrustedHttpSmoke(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeded 65536 bytes"):
             admin.probe_http(self.port, "/oversize", self.log)
 
+    def test_authenticated_info_smoke_never_runs_candidate_code_or_logs_secrets(self):
+        password = "test-only-password-do-not-log"
+        authorization = "Basic " + base64.b64encode(("opencode:" + password).encode()).decode()
+        self.info_body = json.dumps({"version": "test-version", "untrusted": password}).encode()
+        process = Mock()
+        process.poll.return_value = None
+        with patch.object(admin.subprocess, "Popen", return_value=process) as popen, \
+                patch.object(admin.subprocess, "run", side_effect=AssertionError("smoke must not execute candidate code")), \
+                patch.object(admin, "forwarded_port", return_value=self.port) as forward:
+            admin.smoke_check("coding", "opencode-coding-123", "/api/info", Path("/private"), self.log,
+                              remote_port=4096, headers={"Authorization": authorization})
+        self.assertEqual(popen.call_args.args[0], [
+            "kubectl", "port-forward", "--address=127.0.0.1", "-n", "coding", "pod/opencode-coding-123", ":4096"])
+        self.assertEqual(popen.call_args.kwargs["env"]["KUBECONFIG"], "/etc/opencode/kube/config")
+        forward.assert_called_once_with(process, self.log, remote_port=4096)
+        self.assertEqual(self.requests, ["/api/info"])
+        self.assertEqual(self.authorization_headers, [authorization])
+        self.assertIn("HTTP smoke status=200", self.log.getvalue())
+        for value in (password, authorization, "untrusted"):
+            self.assertNotIn(value, self.log.getvalue() + repr(popen.call_args))
+        process.terminate.assert_called_once()
+        process.stdout.close.assert_called_once()
+
+    def test_info_smoke_rejects_invalid_or_unhealthy_api_payloads(self):
+        for info in ([], {}, {"version": ""}, {"version": 1}, {"version": "test", "healthy": False},
+                     {"version": "test", "ready": False}):
+            with self.subTest(info=info):
+                self.info_body = json.dumps(info).encode()
+                with self.assertRaises(ValueError):
+                    admin.probe_http(self.port, "/api/info", self.log)
+        self.assertNotIn("HTTP smoke status=", self.log.getvalue())
+
     def test_listener_failure_still_cleans_up_port_forward(self):
         process = Mock()
         process.poll.return_value = None
@@ -174,12 +213,12 @@ class TrustedHttpSmoke(unittest.TestCase):
 
 
 class PortForwardReadiness(unittest.TestCase):
-    def forward_output(self, output, timeout=1):
+    def forward_output(self, output, timeout=1, remote_port=8080):
         read_fd, write_fd = os.pipe()
         with os.fdopen(read_fd, "rb", buffering=0) as stream:
             os.write(write_fd, output)
             os.close(write_fd)
-            return admin.forwarded_port(Mock(stdout=stream), io.StringIO(), timeout=timeout)
+            return admin.forwarded_port(Mock(stdout=stream), io.StringIO(), timeout=timeout, remote_port=remote_port)
 
     def test_only_loopback_listener_is_accepted(self):
         self.assertEqual(self.forward_output(b"Forwarding from 127.0.0.1:23456 -> 8080\n"), 23456)
@@ -193,6 +232,49 @@ class PortForwardReadiness(unittest.TestCase):
     def test_startup_deadline_is_bounded(self):
         with self.assertRaises(TimeoutError):
             self.forward_output(b"", timeout=0)
+
+    def test_coding_listener_must_forward_the_policy_port(self):
+        self.assertEqual(self.forward_output(b"Forwarding from 127.0.0.1:23456 -> 4096\n", remote_port=4096), 23456)
+        with self.assertRaises(RuntimeError):
+            self.forward_output(b"Forwarding from 127.0.0.1:23456 -> 8080\n", remote_port=4096)
+
+
+class SmokeAuthentication(unittest.TestCase):
+    def setUp(self):
+        self.target = {"namespace": "coding", "smoke_auth_secret": "opencode-coding-server",
+                       "smoke_auth_key": "server-password", "smoke_auth_username": "opencode"}
+        self.password = "test-only-policy-named-password"
+
+    def test_only_policy_named_coding_secret_is_read_without_logging_its_output(self):
+        secret = json.dumps({"data": {"server-password": base64.b64encode(self.password.encode()).decode()}})
+        with patch.object(admin.subprocess, "run", return_value=Mock(returncode=0, stdout=secret)) as run, \
+                patch.object(admin, "run", side_effect=AssertionError("credential reads cannot use the logging runner")):
+            headers = admin.smoke_auth(self.target, Path("/private"))
+        self.assertEqual(headers, {"Authorization": "Basic " + base64.b64encode(("opencode:" + self.password).encode()).decode()})
+        self.assertEqual(run.call_args.args[0], [
+            "kubectl", "get", "secret", "opencode-coding-server", "-n", "coding", "-o", "json"])
+        self.assertEqual(run.call_args.kwargs["stdout"], subprocess.PIPE)
+        self.assertEqual(run.call_args.kwargs["stderr"], subprocess.DEVNULL)
+        self.assertNotIn(self.password, repr(run.call_args))
+
+    def test_no_auth_policy_does_not_read_any_secret(self):
+        with patch.object(admin.subprocess, "run") as run:
+            self.assertIsNone(admin.smoke_auth({"namespace": "coding"}, Path("/private")))
+        run.assert_not_called()
+
+    def test_non_coding_secret_namespace_is_rejected_without_subprocess(self):
+        with patch.object(admin.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                admin.smoke_auth(dict(self.target, namespace="llm"), Path("/private"))
+        run.assert_not_called()
+
+    def test_secret_read_and_decoding_failures_do_not_expose_secret_content(self):
+        for result in (Mock(returncode=1, stdout=self.password), Mock(returncode=0, stdout="{}"),
+                       Mock(returncode=0, stdout=json.dumps({"data": {"server-password": self.password}}))):
+            with self.subTest(result=result), patch.object(admin.subprocess, "run", return_value=result):
+                with self.assertRaises((ValueError, RuntimeError)) as error:
+                    admin.smoke_auth(self.target, Path("/private"))
+                self.assertNotIn(self.password, str(error.exception))
 
 
 class AdminExecution(unittest.TestCase):

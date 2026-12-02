@@ -65,18 +65,39 @@ password and sends only a fixed trusted command to a dedicated admin session.
 ConfigMap-mounted admin code independently validates policy, registry digest,
 exact desired/live current image and the single allowed manifest edit. It uses
 a request-private `jj git clone --colocate` repository/store under
-`/workspace/worktrees/rollout-<id-prefix>` and validates and publishes exactly
+`/workspace/worktrees/rollout-<request-id>` and validates and publishes exactly
 the same tree, without moving a shared main bookmark or using a separate
 overlay validation clone. It runs full Flate validation, publishes through jj
-to main, reconciles Flux and checks the exact revision, Ready pod digest and
-HTTP smoke using trusted admin `urllib` over `kubectl port-forward` before
-success. The candidate supplies the HTTP service, not the smoke-test client.
+to main, reconciles Flux and checks the exact revision, required init/runtime
+digests and HTTP smoke using trusted admin `urllib` over `kubectl port-forward`
+before success. The candidate supplies the HTTP service, not the smoke-test
+client.
 
-The initial grant is only `coding-preview`, authorization identifier
-`coding-preview-iteration`, expiring `2027-01-01T00:00:00Z`. The preview has no
-mounted secrets/API token, nonroot/read-only execution and default-deny ingress
-and egress. This is not production or admin/coding self-rollout permission;
-other targets need an explicit admin policy grant. Claimed failures become
+The policy extension grants actual `opencode-coding` image iteration with
+authorization `opencode-coding-iteration` and candidate repository
+`registry.timblakely.com/timblakely/coding/opencode-cogito`, alongside the retained
+`coding-preview` grant (`coding-preview-iteration`). Both expire
+`2027-01-01T00:00:00Z`. The coding grant changes only the HelmRelease controller's
+shared image repository/tag for `configure-paseo`, `main` and `paseo`, leaving
+`install-buildctl` and all non-image settings unchanged. It requires exact
+repository/live HelmRelease/Deployment current-image preconditions,
+current-generation HelmRelease Ready, and every selected init/runtime digest.
+Authenticated `/api/info` on port 4096 uses the exact coding server Secret in
+trusted admin memory without logging the password. It is not permission to
+roll the admin OpenCode host or arbitrary production targets.
+
+The preview remains a separate nonroot/read-only workload with no mounted
+secrets/API token and default-deny ingress/egress, probing `/` on 8080. A
+successful preview rollout does not establish an actual coding OpenCode rollout.
+Before submitting a coding-host rollout, checkpoint its receipt, full payload
+and deterministic request ID on persistent storage: the submitting coding pod
+will restart. Its durable broker status can be checked from a new coding
+session or admin, while decisive rollout verification stays outside that pod.
+Canonical receipt `repository@digest` and raw manifest `repository:tag@digest`
+need not have the same tag spelling; the next `expected-image` must use the
+exact current raw value, not a canonicalized receipt.
+
+Other targets need an explicit admin policy grant. Claimed failures become
 sticky `needs-inspection`; an interrupted outcome must be inspected even if a
 state update failed. Invalid queued grants fail; revoked/expired grants in
 `dispatching` or `dispatched` become `needs-inspection`, keeping that target

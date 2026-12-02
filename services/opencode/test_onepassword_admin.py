@@ -14,6 +14,7 @@ Ready or that `op-headless whoami` authenticates — those are live checks.
 from pathlib import Path
 import json
 import re
+import tempfile
 import unittest
 
 import yaml
@@ -151,14 +152,79 @@ class NoCommittedCredentialTests(unittest.TestCase):
         self.assertEqual(readers, ["op-headless", "recovery-checkpoint.sh"])
 
 class CodingIsolationTests(unittest.TestCase):
-    def test_coding_holds_no_part_of_the_admin_identity(self):
-        for path in sorted(CODING.rglob("*")):
-            if not path.is_file():
+    def assert_no_admin_identity(self, root):
+        generator_inputs = set()
+        for path in root.rglob("kustomization.y*ml"):
+            for doc in documents(path):
+                for field in ("configMapGenerator", "secretGenerator"):
+                    for generator in doc.get(field, []):
+                        for item in generator.get("files", []) + generator.get("envs", []):
+                            generator_inputs.add((path.parent / item.split("=", 1)[-1]).resolve())
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or "__pycache__" in path.parts:
                 continue
-            text = path.read_text(errors="ignore")
+            if path.suffix.lower() in (".md", ".markdown") and path.resolve() not in generator_inputs:
+                continue
+            if path.suffix.lower() in (".yaml", ".yml"):
+                text = json.dumps(documents(path))
+            elif path.suffix.lower() == ".json":
+                text = json.dumps(json.loads(path.read_text()))
+            else:
+                text = path.read_text(errors="ignore")
             for banned in ("opencode-1password", "COGITO-OPENCODE-ADMIN",
-                           "onepassword-identity", "op-headless", VAULT_REFERENCE):
+                           "onepassword-identity", "op-headless", VAULT_REFERENCE,
+                           MOUNT_PATH, "OP_SERVICE_ACCOUNT_TOKEN", "OP_HEADLESS_TOKEN_FILE"):
                 self.assertNotIn(banned, text, f"{path} references the admin vault identity")
+            self.assertIsNone(TOKEN_SHAPE.search(text), f"{path} contains service-account token bytes")
+
+    def test_coding_holds_no_part_of_the_admin_identity(self):
+        self.assert_no_admin_identity(CODING)
+
+    def test_narrative_helper_documentation_is_not_a_deployed_identity(self):
+        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as scratch:
+            root = Path(scratch)
+            (root / "README.md").write_text("The build recipe copies recovery/op-headless; it does not provision credentials.\n")
+            (root / "app.yaml").write_text("# Never mount opencode-1password here.\nkind: ConfigMap\ndata:\n  mode: coding\n")
+            self.assert_no_admin_identity(root)
+
+    def test_deployed_admin_references_mounts_and_token_environment_still_fail(self):
+        values = [
+            {"persistence": {"identity": {"type": "secret", "name": "opencode-1password"}}},
+            {"volumeMounts": [{"mountPath": MOUNT_PATH}]},
+            {"env": {"OP_SERVICE_ACCOUNT_TOKEN": "test-placeholder"}},
+            {"env": {"OP_SERVICE_ACCOUNT_TOKEN_FILE": "/somewhere/token"}},
+            {"env": {"OP_HEADLESS_TOKEN_FILE": "/somewhere/token"}},
+            {"remoteRef": {"key": "opencode", "property": "COGITO-OPENCODE-ADMIN"}},
+            {"vault": VAULT_REFERENCE},
+            {"command": ["/usr/local/bin/op-headless", "whoami"]},
+            {"token": "ops_" + "testonly" * 3},
+        ]
+        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as scratch:
+            root = Path(scratch)
+            for suffix in (".yaml", ".json"):
+                path = root / ("app" + suffix)
+                for value in values:
+                    with self.subTest(suffix=suffix, value=value):
+                        path.write_text(yaml.safe_dump(value) if suffix == ".yaml" else json.dumps(value))
+                        with self.assertRaises(AssertionError):
+                            self.assert_no_admin_identity(root)
+                path.unlink()
+
+    def test_executable_admin_identity_reader_still_fails(self):
+        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as scratch:
+            root = Path(scratch)
+            (root / "credential-reader").write_text("#!/bin/sh\ncat " + MOUNT_PATH + "/token\n")
+            with self.assertRaises(AssertionError):
+                self.assert_no_admin_identity(root)
+
+    def test_markdown_used_as_generator_configuration_is_not_exempt(self):
+        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as scratch:
+            root = Path(scratch)
+            (root / "README.md").write_text(VAULT_REFERENCE + "\n")
+            (root / "kustomization.yaml").write_text(yaml.safe_dump({
+                "configMapGenerator": [{"name": "mounted-config", "files": ["config=README.md"]}]}))
+            with self.assertRaises(AssertionError):
+                self.assert_no_admin_identity(root)
 
     def test_coding_declares_no_vault_identity_of_its_own(self):
         for path in sorted(CODING.glob("**/*.yaml")):

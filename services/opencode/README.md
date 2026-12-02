@@ -307,7 +307,7 @@ fixed commands to dedicated admin sessions. Trusted ConfigMap-mounted admin code
 validates its own policy, registry digest and exact desired/live current image,
 runs full Flate validation and publishes exactly that validated tree from a
 request-private `jj git clone --colocate` repository/store under
-`/workspace/worktrees/rollout-<id-prefix>`. It never moves a shared main bookmark
+`/workspace/worktrees/rollout-<request-id>`. It never moves a shared main bookmark
 or validates a different overlay clone. It publishes only the authorized image
 edit to main and verifies Flux revision, running pod digest and HTTP smoke using
 trusted admin `urllib` through `kubectl port-forward`, not candidate utilities.
@@ -317,12 +317,39 @@ dispatched become sticky `needs-inspection`, without blocking unrelated queued
 targets. Only an explicit broker admin resolution with nonblank
 `result.inspection_evidence` can mark that state failed or succeeded.
 
-Only `coding-preview` is initially authorized, until `2027-01-01T00:00:00Z`;
-the preview is nonroot/read-only, has no mounted secrets/API token and denies
-all ingress/egress. Neither production nor either agent's self-rollout is
-implied. See the guide for exact commands, target image requirements,
-provisioning and remaining acceptance checks. Documentation/static validation
-does not establish a live successful deployment.
+The policy extension authorizes the actual `opencode-coding` HelmRelease image
+rollout (`opencode-coding-iteration`, repository
+`registry.timblakely.com/timblakely/coding/opencode-cogito`) and retains
+`coding-preview`; both grants expire `2027-01-01T00:00:00Z`. Coding's shared
+image anchor updates `configure-paseo`, `main` and `paseo` together, without
+changing `install-buildctl` or non-image settings. The admin checks exact live
+HelmRelease/Deployment preconditions, current-generation HelmRelease Ready,
+all selected init/runtime digests and authenticated `/api/info` on 4096 through
+port-forward. It holds the exact coding server Secret only in memory and never
+logs it. Admin OpenCode and arbitrary production rollouts are not granted.
+
+Build the actual image using the mounted client with context `services/opencode`
+and `--recipe opencode --repository opencode-cogito`, a full source SHA and a
+persistent receipt. The recipe adapter copies `recovery/op-headless` to root
+`op-headless` inside the frozen snapshot before hashing, matching the existing
+manual builder's flattening for the unchanged Dockerfile. It refuses missing,
+symlinked or escaping helpers and a preexisting root helper; the checkout is
+not modified. Keep lead-defaults and the other recipe inputs in the ordinary
+context. Generic builds without `--recipe` are unchanged; `.dockerignore`, when
+supplied, is honored by the frontend. Submit with
+`--target opencode-coding --authorization opencode-coding-iteration` and the
+exact current full raw `--expected-image`, including any `tag@digest`. The
+canonical receipt's `repository@digest` omits the tag; the executor's generated
+candidate tag need not match the build tag, but the digest must match.
+
+Checkpoint the receipt, full request payload and deterministic ID before
+submission, since the coding OpenCode/Paseo pod will restart. Track durable
+broker status from a new coding session or admin; final verification runs
+independently of the restarting coding pod. The preview remains nonroot/read-only
+with no mounted secrets/API token and default-deny networking. Its success is
+not proof of an actual OpenCode rollout. See the guide for commands, checkpoints,
+provisioning and remaining acceptance checks. Neither the policy extension nor
+documentation/static validation establishes a live successful build or rollout.
 
 ## Trusted host image builds
 

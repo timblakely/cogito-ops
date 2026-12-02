@@ -131,22 +131,36 @@ or writes outside `timblakely/coding/**`; Zot currently permits authenticated
 default reads under `timblakely/**`. The receipt's source SHA and snapshot hash
 are provenance assertions, not independent build attestation.
 
-The initial trusted policy permits only `coding-preview`, with authorization
-identifier `coding-preview-iteration`, expiring `2027-01-01T00:00:00Z`. Its
-preview pod has no mounted secrets or API token, nonroot/read-only execution and
-default-deny ingress/egress. A separate dispatcher holds the admin API password;
+The trusted policy extension permits the actual coding host's `opencode-coding`
+HelmRelease image rollout (`opencode-coding-iteration`, candidate repository
+`registry.timblakely.com/timblakely/coding/opencode-cogito`) alongside
+`coding-preview` (`coding-preview-iteration`). Both expire
+`2027-01-01T00:00:00Z`. The preview pod alone has no mounted secrets or API token,
+nonroot/read-only execution and default-deny ingress/egress; the coding host
+keeps its existing coding-scoped credentials and networking unchanged.
+A separate dispatcher holds the admin API password;
 coding can only submit and inspect typed requests through the durable broker.
 The trusted admin helper checks current desired/live images, registry digest,
 full Flate validation and publication of exactly the same tree from a
 request-private jj repository/store (no shared main bookmark or overlay
 validation clone), exact Flux revision, running pod digest and HTTP smoke. The
 smoke client is trusted admin `urllib` through `kubectl port-forward`, not a
-candidate utility. Preview candidates retain `/bin/busybox` and provide
-`/tmp/index.html` serving `/` on port 8080; no `wget` is required.
+candidate utility. Actual coding-host rollout validates the shared image for
+`configure-paseo`, `main` and `paseo`, leaving `install-buildctl` unchanged. It
+requires exact live HelmRelease/Deployment preconditions, current-generation
+HelmRelease Ready, every selected init/runtime digest and authenticated
+`/api/info` on 4096 using the coding Secret only in admin memory. Preview
+candidates retain `/bin/busybox` and provide `/tmp/index.html` serving `/` on
+8080; no candidate `wget` is required.
 Failed/ambiguous writes require inspection, not automatic retry. Only an
 explicit broker admin resolution with nonblank inspection evidence clears
-`needs-inspection`; unrelated targets can still progress. No production,
-coding-agent or admin self-rollout grant is implied.
+`needs-inspection`; unrelated targets can still progress. No admin OpenCode or
+arbitrary production rollout grant is implied. Checkpoint receipt, full payload
+and deterministic request ID before coding-host submission: the submitting pod
+will restart. Track status from a new coding session or admin, with decisive
+verification outside that pod. Preview success is not evidence that an actual
+coding OpenCode rollout passed; the real build-and-roll test needs its own
+observed evidence.
 
 ## Verification
 

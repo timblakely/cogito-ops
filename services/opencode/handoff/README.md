@@ -35,8 +35,9 @@ coding client -- mTLS :1234 --> dedicated rootless BuildKit pod
 Coding retains read-only GitHub credentials and receives no Kubernetes identity,
 vault service account, admin password, browser profile or general administration
 gateway. A narrowly scoped handoff token is not an admin API credential. Other
-targets require an explicit trusted policy grant; this channel does not imply
-permission to roll production, the coding agent itself, or the admin host.
+targets require an explicit trusted policy grant. The grants below permit the
+preview and the actual coding host's image rollout through admin; they do not
+permit rolling the admin host or arbitrary production workloads.
 
 ## Build execution and registry transport
 
@@ -48,8 +49,16 @@ BuildKit's own rootless user namespace. It deliberately does **not** set
 failed preflight. This does not remove the separate coding/preview pods' own
 user-namespace settings.
 
-BuildKit uses the native snapshotter and `--oci-worker-no-process-sandbox`, with
-seccomp and AppArmor `Unconfined`, but no privileged container. These are explicit
+BuildKit uses the rootless OverlayFS snapshotter and
+`--oci-worker-no-process-sandbox`, with seccomp and AppArmor `Unconfined`, but no
+privileged container. A dedicated live preflight on kristeva proved OverlayFS
+with a real Dockerfile RUN and image export under these settings. The native
+snapshotter exhausted the bounded 25Gi cache during the actual-image build;
+OverlayFS avoids its per-layer full filesystem copies. The cache remains 25Gi,
+with no cache deletion or storage expansion required for this configuration
+change. This preflight does not establish a completed actual OpenCode image or
+rollout; the end-to-end build follows publication of the new configuration.
+These are explicit
 isolation tradeoffs: builds share the dedicated daemon's process sandbox, not
 an independently hardened sandbox for each Dockerfile. The pod has only its
 configuration, its own mTLS server credentials and a dedicated 25Gi Ceph cache;
@@ -80,22 +89,35 @@ Neither should be exposed through a general public or admin gateway.
 Run the mounted client in the coding container. Keep workspaces and receipts
 under persistent `/workspace`, not disposable temporary storage. From a prepared
 checkout, choose the full 40-character source commit SHA and an output path
-outside the build context:
+outside the build context. To build the actual coding OpenCode image, run from
+the repository root with the normal `services/opencode` context, including its
+lead-defaults inputs, and select the OpenCode recipe adapter:
 
 ```sh
 mkdir -p /workspace/handoff-receipts
-python3 /etc/opencode/coding/client.py build ./preview-context \
-  --repository preview \
+python3 /etc/opencode/coding/client.py build services/opencode \
+  --recipe opencode \
+  --repository opencode-cogito \
   --revision <full-source-commit-sha> \
-  --output /workspace/handoff-receipts/preview.json
+  --output /workspace/handoff-receipts/opencode-coding.json
 ```
+
+`--recipe opencode` copies `recovery/op-headless` to root `op-headless` inside
+the frozen snapshot **before** hashing it, using the same helper flattening as
+the existing manual builder. The unchanged Dockerfile requires that root file
+for `COPY op-headless`; building the normal context without this adapter fails
+at that missing input. The adapter refuses a missing, symlinked or escaping
+helper and any preexisting root `op-headless`, rather than overwriting it. It
+does not modify the checkout or Dockerfile. Generic builds without `--recipe`
+retain their existing behavior, including preview builds. This correction is
+not evidence that the retried actual-image build or rollout has succeeded.
 
 The client builds Linux amd64 with the Dockerfile frontend, pushes a
 `snapshot-<hash-prefix>` tag and writes the digest-pinned receipt:
 
 ```json
 {
-  "image": "registry.timblakely.com/timblakely/coding/preview@sha256:<64-hex-digest>",
+  "image": "registry.timblakely.com/timblakely/coding/opencode-cogito@sha256:<64-hex-digest>",
   "source_revision": "<40-hex-commit-sha>",
   "snapshot_sha256": "<64-hex-context-hash>"
 }
@@ -104,41 +126,124 @@ The client builds Linux amd64 with the Dockerfile frontend, pushes a
 Snapshot copying excludes `.git`, `.jj`, `.env`, `.env.*` and `*.pem` at all
 levels, rejects symlinks escaping the context, and hashes copied paths, modes,
 link targets and file contents. Dockerfile frontend processing honors
-`.dockerignore`; the snapshot hash is of the copied tree before frontend
-filtering. These exclusions are not comprehensive secret scanning. Inspect the
+`.dockerignore`; the snapshot hash is of the copied tree after any selected
+recipe adaptation and before frontend filtering. These exclusions are not
+comprehensive secret scanning. Inspect the
 context and Dockerfile before building; never pass administration credentials.
 The supplied source SHA and snapshot hash are provenance assertions, **not
 independent attestation** that a digest was built from a clean commit. The
 administrator verifies registry identity/digest, not source reproducibility.
 
-The only initial grant is:
+### Explicit target grants
 
-| Field | Value |
-| --- | --- |
-| Target | `coding-preview` |
-| Authorization identifier | `coding-preview-iteration` |
-| Candidate repository | `registry.timblakely.com/timblakely/coding/preview` |
-| Expiry | `2027-01-01T00:00:00Z` |
+The policy extension covers these two targets; it is not evidence that either
+has completed a live rollout. Both grants expire `2027-01-01T00:00:00Z`.
+
+| Target | Authorization identifier | Candidate repository | Managed object |
+| --- | --- | --- | --- |
+| `opencode-coding` | `opencode-coding-iteration` | `registry.timblakely.com/timblakely/coding/opencode-cogito` | `coding/opencode-coding` HelmRelease |
+| `coding-preview` | `coding-preview-iteration` | `registry.timblakely.com/timblakely/coding/preview` | `coding/coding-preview` Deployment |
 
 The identifier is a policy selector, not a bearer secret. Obtain the exact
-current desired and live image through the trusted admin/operator status path;
-coding does not need Kubernetes credentials to fill this precondition. Do not
-guess it from a tag or reuse a stale value:
+current desired and live image through the trusted admin/operator status path.
+For the coding host, the HelmRelease's image `repository` and `tag` compose the
+**full raw image**, including any `tag@sha256:digest` suffix. Pass that value
+verbatim as `expected-image`; do not strip its tag, guess it or reuse stale state.
+The admin checks the live HelmRelease and Deployment as well as the repository
+manifest. Coding does not need Kubernetes credentials for this precondition.
+
+The receipt intentionally has canonical `repository@sha256:digest` form, without
+a tag. Build upload tags and the executor-generated HelmRelease candidate tag
+are presentation details: their digest must identify the same artifact. They
+need not have the same textual tag: the upload uses `snapshot-<hash-prefix>`,
+while the coding HelmRelease uses `candidate-<first-12-digest-hex>@sha256:<digest>`
+as its `tag` value. Do not substitute the canonical receipt image for the next
+rollout's raw `expected-image`; obtain the exact current raw manifest/live value
+again.
+
+### Submit and track the coding-host rollout
+
+Rolling `opencode-coding` restarts the coding OpenCode/Paseo pod that may be
+hosting the submitting session. Before submitting, checkpoint the receipt,
+complete request payload and deterministic request ID on persistent storage.
+The ID is SHA-256 of the exact payload serialized as sorted-key, compact JSON,
+matching the broker; this lets another session query a request even if the
+submission response is lost. For example, prepare the checkpoint without any
+credential data:
+
+```sh
+EXPECTED_IMAGE='<current full raw image including tag@sha256:digest>'
+python3 - "$EXPECTED_IMAGE" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+directory = Path('/workspace/handoff-receipts')
+payload = dict(json.loads((directory / 'opencode-coding.json').read_text()),
+               target='opencode-coding', authorization='opencode-coding-iteration',
+               expected_image=sys.argv[1])
+request_id = hashlib.sha256(json.dumps(payload, sort_keys=True,
+                                      separators=(',', ':')).encode()).hexdigest()
+(directory / 'opencode-coding-request.json').write_text(
+    json.dumps({'id': request_id, 'payload': payload}, indent=2) + '\n')
+print(request_id)
+PY
+```
+
+Keep the request ID in the task checkpoint available to the admin as well, then
+submit the same receipt and precondition:
 
 ```sh
 python3 /etc/opencode/coding/client.py rollout \
-  /workspace/handoff-receipts/preview.json \
-  --target coding-preview \
-  --authorization coding-preview-iteration \
-  --expected-image '<current-registry/repository:tag@sha256:digest>'
+  /workspace/handoff-receipts/opencode-coding.json \
+  --target opencode-coding \
+  --authorization opencode-coding-iteration \
+  --expected-image "$EXPECTED_IMAGE"
 python3 /etc/opencode/coding/client.py status <request-id>
 ```
 
-`expected-image` must match both the current repository manifest and live
-Deployment exactly. Identical payloads have identical request IDs and return
-the existing row; an active request, including `needs-inspection`, blocks a
-different request for that target. Expired or unauthorized requests are
-rejected. There is no client operation to clear a failed/ambiguous execution.
+The durable broker and trusted executor run independently of the coding pod.
+Its restart does not erase the journal or imply a failed rollout. Resume status
+tracking with the saved ID from a new coding session after it becomes available,
+or have the admin inspect the authenticated broker status. The admin performs
+the decisive verification outside the restarting coding pod; a coding session
+disconnect or reconnect is not deployment evidence. If submit times out, query
+the checkpointed ID before considering another submission or any write retry.
+
+Identical payloads have identical request IDs and return the existing row; an
+active request, including `needs-inspection`, blocks a different request for
+that target. Expired or unauthorized requests are rejected. There is no coding
+client operation to clear a failed/ambiguous execution.
+
+### Image-edit and verification scope
+
+For `opencode-coding`, the sole editable resource is
+`kubernetes/apps/coding/opencode-coding/app/helmrelease.yaml`, controller
+`spec.values.controllers.opencode-coding`. The shared image anchor covers the
+`configure-paseo` init container and runtime `main` and `paseo` containers. The
+executor changes only the authorized image `repository`/`tag` semantically and
+preserves the shared-image relationship and all non-image settings;
+`install-buildctl` retains its separately pinned BuildKit image. This is not
+permission to edit credentials,
+commands, volumes, networking or the admin HelmRelease.
+
+Success requires current-image preconditions for both live HelmRelease and
+Deployment, reconciliation to the exact published Flux revision, HelmRelease
+Ready with its current generation observed, and the requested digest for **all**
+selected init/runtime images, not just the first runtime container. After the
+coding pod is ready, the admin port-forwards 4096 and uses trusted `urllib` to
+authenticate `/api/info` with the exact coding Secret
+`coding/opencode-coding-server` key `server-password`. The password and auth
+header stay in admin process memory, never logs, shell arguments, receipts or
+the broker. This does not use or reveal the admin OpenCode password to coding.
+
+### Retained preview target
+
+To use `coding-preview`, build a prepared preview context with
+`--repository preview`, then submit that receipt with `--target coding-preview`,
+`--authorization coding-preview-iteration` and the preview's exact current raw
+`--expected-image`. This target remains distinct from actual OpenCode rollout.
 
 The preview is one container with no mounted secrets, service-account token or
 writable root filesystem, running nonroot with ingress and egress denied. Its
@@ -171,10 +276,12 @@ The mounted admin helper:
    a per-target filesystem lock.
 2. Confirms the requested digest by authenticated registry HEAD/readback.
 3. Uses `jj git clone --colocate` to create a request-private repository and jj
-   store under `/workspace/worktrees/rollout-<id-prefix>`, based on remote main.
+   store under `/workspace/worktrees/rollout-<request-id>`, based on remote main.
    It does not share the admin checkout's store or main bookmark.
-4. Checks the exact manifest kind/name/namespace, a single container, and both
-   desired and live current-image preconditions; replaces one exact image.
+4. Checks the target-specific manifest identity and current-image preconditions.
+   Preview permits its single Deployment image; the coding host permits only
+   the HelmRelease shared image's repository/tag, with live HelmRelease and
+   Deployment checks and no change to `install-buildctl`.
 5. Runs the full `scripts/flate.sh test`, renders the target, performs server
    dry-run/diff, and rejects changes outside the authorized manifest. Validation
    and publication use exactly the same tree in that request-private repository;
@@ -182,10 +289,12 @@ The mounted admin helper:
 6. Verifies upstream has not moved, describes the change, publishes `main`
    through that private repository's jj bookmark and reconciles the configured
    Flux Kustomization with source. No shared main bookmark is moved.
-7. Requires the exact published Flux revision, a Ready rollout, exactly one
-   ready candidate pod, its running image digest, and the configured HTTP smoke
-   check using trusted admin `urllib` over `kubectl port-forward` before recording
-   `succeeded` with revision/image/log evidence.
+7. Requires the exact published Flux revision, a Ready rollout, the selected
+   pod's required init/runtime digests, and the configured HTTP smoke check using
+   trusted admin `urllib` over `kubectl port-forward`. For the coding host this
+   also requires current-generation HelmRelease Ready and authenticated
+   `/api/info` on 4096; preview checks `/` on 8080. Only then records `succeeded`
+   with revision/image/log evidence.
 
 The journal normally advances `queued -> dispatching -> dispatched -> running
 -> succeeded`; the admin can claim directly from `dispatching` if delivery and
@@ -242,6 +351,10 @@ Before reporting deployment success, record actual evidence for authenticated
 build/status, denied admin/API/gateway access from coding, registry cross-prefix
 write/delete denials, policy expiry/target/precondition rejection, successful
 digest publication, full validation, exact Flux revision/pod digest and HTTP
-smoke. Exercise interruption/duplicate submission without blindly retrying
-writes. No such live acceptance is claimed by this document; static tests and
-renders alone do not establish these results.
+smoke. For actual coding-host rollout, also record HelmRelease observedGeneration
+and Ready, all selected init/runtime digests, authenticated `/api/info`, and
+status tracking after the coding pod restarts. Preview success alone does not
+prove an OpenCode rollout. Exercise interruption/duplicate submission without
+blindly retrying writes. The user-approved real build-and-roll end-to-end test
+must supply its own observed evidence; no such live acceptance is claimed by
+this document. Static tests and renders alone do not establish these results.

@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -429,6 +430,119 @@ class BuildClient(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 self.build()
         self.assertFalse(self.output.exists())
+
+    def test_opencode_candidate_build_uses_only_the_scoped_coding_repository(self):
+        receipt = client.build(self.context, "opencode-cogito", "b" * 40, self.output)
+        self.assertEqual(receipt["image"],
+                         "registry.timblakely.com/timblakely/coding/opencode-cogito@sha256:" + "a" * 64)
+        command, _ = self.calls[0]
+        self.assertEqual(command[command.index("--output") + 1],
+                         "type=image,name=registry.cluster-infra.svc.cluster.local:8080/"
+                         "timblakely/coding/opencode-cogito:snapshot-" + receipt["snapshot_sha256"][:20] + ",push=true")
+
+    def make_recipe_helper(self):
+        helper = self.context / "recovery" / "op-headless"
+        helper.parent.mkdir()
+        helper.write_bytes(b"#!/bin/sh\nexit 0\n")
+        helper.chmod(0o755)
+        return helper
+
+    def test_opencode_recipe_copies_helper_before_hashing_without_changing_source(self):
+        helper = self.make_recipe_helper()
+        generic = self.build()
+        adapted = client.build(self.context, "preview", "b" * 40, self.output, recipe="opencode")
+        self.assertEqual(self.snapshots[-1]["op-headless"], helper.read_bytes())
+        self.assertEqual(self.snapshots[-1]["recovery/op-headless"], helper.read_bytes())
+        self.assertFalse((self.context / "op-headless").exists())
+        self.assertNotEqual(generic["snapshot_sha256"], adapted["snapshot_sha256"])
+        shutil.copy2(helper, self.context / "op-headless")
+        manual = self.build()
+        self.assertEqual(adapted["snapshot_sha256"], manual["snapshot_sha256"])
+
+    def test_opencode_recipe_rejects_missing_or_nonregular_helper_before_buildctl(self):
+        with self.assertRaises(ValueError):
+            client.build(self.context, "preview", "b" * 40, self.output, recipe="opencode")
+        helper = self.context / "recovery" / "op-headless"
+        helper.mkdir(parents=True)
+        with self.assertRaises(ValueError):
+            client.build(self.context, "preview", "b" * 40, self.output, recipe="opencode")
+        self.assertEqual(self.calls, [])
+
+    def test_opencode_recipe_rejects_symlinked_helpers_before_buildctl(self):
+        helper = self.context / "recovery" / "op-headless"
+        helper.parent.mkdir()
+        outside = Path(self.scratch.name) / "outside-helper"
+        outside.write_text("test-only outside helper")
+        for target in ("../app", str(outside), "../missing"):
+            with self.subTest(target=target):
+                helper.symlink_to(target)
+                try:
+                    with self.assertRaises(ValueError):
+                        client.build(self.context, "preview", "b" * 40, self.output, recipe="opencode")
+                finally:
+                    helper.unlink()
+        self.assertEqual(self.calls, [])
+
+    def test_opencode_recipe_rejects_symlinked_helper_parent_before_buildctl(self):
+        directory = self.context / "helper-dir"
+        directory.mkdir()
+        (directory / "op-headless").write_text("test-only internal helper")
+        (self.context / "recovery").symlink_to("helper-dir", target_is_directory=True)
+        with self.assertRaises(ValueError):
+            client.build(self.context, "preview", "b" * 40, self.output, recipe="opencode")
+        self.assertEqual(self.calls, [])
+
+    def test_opencode_recipe_rejects_external_helper_parent_before_buildctl(self):
+        directory = Path(self.scratch.name) / "external-helpers"
+        directory.mkdir()
+        helper = directory / "op-headless"
+        helper.write_text("test-only external helper")
+        (self.context / "recovery").symlink_to(directory, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            client.build(self.context, "preview", "b" * 40, self.output, recipe="opencode")
+        self.assertEqual(helper.read_text(), "test-only external helper")
+        self.assertEqual(self.calls, [])
+
+    def test_opencode_recipe_rejects_existing_destinations_without_write_through(self):
+        self.make_recipe_helper()
+        destination = self.context / "op-headless"
+        outside = Path(self.scratch.name) / "outside-destination"
+        outside.write_text("unchanged outside sentinel")
+        for kind in ("file", "directory", "internal-symlink", "external-symlink", "dangling-symlink"):
+            with self.subTest(kind=kind):
+                if kind == "file":
+                    destination.write_text("unchanged source sentinel")
+                elif kind == "directory":
+                    destination.mkdir()
+                else:
+                    destination.symlink_to({"internal-symlink": "app", "external-symlink": outside,
+                                            "dangling-symlink": "missing"}[kind])
+                try:
+                    with self.assertRaises(ValueError):
+                        client.build(self.context, "preview", "b" * 40, self.output, recipe="opencode")
+                    self.assertEqual(outside.read_text(), "unchanged outside sentinel")
+                    self.assertEqual((self.context / "app").read_text(), "candidate\n")
+                    if kind == "file":
+                        self.assertEqual(destination.read_text(), "unchanged source sentinel")
+                finally:
+                    if destination.is_symlink() or destination.is_file():
+                        destination.unlink()
+                    else:
+                        destination.rmdir()
+        self.assertEqual(self.calls, [])
+
+    def test_unknown_recipe_fails_before_buildctl(self):
+        with self.assertRaises(ValueError):
+            client.build(self.context, "preview", "b" * 40, self.output, recipe="arbitrary-command")
+        self.assertEqual(self.calls, [])
+
+    def test_build_cli_passes_the_typed_opencode_recipe(self):
+        arguments = ["client.py", "build", str(self.context), "--repository", "opencode-cogito",
+                     "--revision", "b" * 40, "--output", str(self.output), "--recipe", "opencode"]
+        with patch.object(sys, "argv", arguments), patch.object(client, "build", return_value={}) as build, \
+                patch("builtins.print"):
+            client.main()
+        build.assert_called_once_with(self.context, "opencode-cogito", "b" * 40, str(self.output), "opencode")
 
 
 class Dispatcher(unittest.TestCase):

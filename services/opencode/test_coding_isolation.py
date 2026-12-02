@@ -268,7 +268,11 @@ class PodCapability(unittest.TestCase):
         admin_image = self.admin_hr["spec"]["values"]["controllers"]["opencode"] \
             ["initContainers"]["configure-paseo"]["image"]
         coding_image = self.controller["initContainers"]["configure-paseo"]["image"]
-        self.assertEqual(coding_image["repository"], admin_image["repository"])
+        original_repository = "registry.timblakely.com/timblakely/opencode-cogito"
+        self.assertEqual(admin_image["repository"], original_repository)
+        self.assertIn(coding_image["repository"], {
+            original_repository,
+            "registry.timblakely.com/timblakely/coding/opencode-cogito"})
         for image in (admin_image, coding_image):
             self.assertRegex(image["tag"], r"@sha256:[a-f0-9]{64}$")
         for container in (self.controller["initContainers"]["configure-paseo"],
@@ -357,6 +361,37 @@ class PodCapability(unittest.TestCase):
                    if f.suffix in (".py", ".gitconfig")]
         self.assertEqual(sorted(helpers),
                          ["github-credential-helper.py", "github.gitconfig"])
+
+class BuildKitCapability(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.path = CODING_APP / "buildkit.yaml"
+        cls.deployment = by_kind(cls.path, "Deployment")[0]
+        cls.pod = cls.deployment["spec"]["template"]["spec"]
+        cls.container = cls.pod["containers"][0]
+
+    def test_rootless_buildkit_uses_exact_overlayfs_snapshotter_flag(self):
+        snapshotter = [arg for arg in self.container["args"] if arg.startswith("--oci-worker-snapshotter")]
+        self.assertEqual(snapshotter, ["--oci-worker-snapshotter=overlayfs"])
+        self.assertRegex(self.container["image"], r"^docker\.io/moby/buildkit:[^@]+-rootless@sha256:[a-f0-9]{64}$")
+        self.assertEqual(self.pod["nodeSelector"], {"kubernetes.io/hostname": "kristeva"})
+
+    def test_overlayfs_does_not_grant_root_host_access_or_service_account_credentials(self):
+        self.assertEqual(self.pod["securityContext"], {"runAsUser": 1000, "runAsGroup": 1000, "fsGroup": 1000})
+        self.assertIs(self.pod["automountServiceAccountToken"], False)
+        self.assertFalse(self.container.get("securityContext", {}).get("privileged", False))
+        for field in ("hostNetwork", "hostPID", "hostIPC"):
+            self.assertFalse(self.pod.get(field, False), field)
+        self.assertTrue(all("hostPath" not in volume for volume in self.pod["volumes"]))
+
+    def test_overlayfs_retains_bounded_private_cache(self):
+        claim = by_kind(self.path, "PersistentVolumeClaim")[0]
+        self.assertEqual(claim["metadata"]["name"], "coding-buildkit-cache")
+        self.assertEqual(claim["spec"]["resources"]["requests"]["storage"], "25Gi")
+        self.assertIn("--oci-worker-gc-keepstorage=16000", self.container["args"])
+        cache = next(volume for volume in self.pod["volumes"] if volume["name"] == "cache")
+        self.assertEqual(cache["persistentVolumeClaim"], {"claimName": "coding-buildkit-cache"})
+
 
 class NetworkBoundary(unittest.TestCase):
     """Checks the REAL boundary, not its shape: substitute the policy's

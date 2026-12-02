@@ -1,5 +1,24 @@
 {
   "targets": {
+    "opencode-coding": {
+      "authorization": "opencode-coding-iteration",
+      "expires": "2027-01-01T00:00:00+00:00",
+      "repository": "registry.timblakely.com/timblakely/coding/opencode-cogito",
+      "manifest": "kubernetes/apps/coding/opencode-coding/app/helmrelease.yaml",
+      "render_path": "kubernetes/apps/coding/opencode-coding/app",
+      "namespace": "coding",
+      "workload": "opencode-coding",
+      "kustomization": "opencode-coding",
+      "resource_kind": "HelmRelease",
+      "controller": "opencode-coding",
+      "image_containers": ["main", "paseo"],
+      "image_init_containers": ["configure-paseo"],
+      "smoke_path": "/api/info",
+      "smoke_port": 4096,
+      "smoke_auth_secret": "opencode-coding-server",
+      "smoke_auth_key": "server-password",
+      "smoke_auth_username": "opencode"
+    },
     "coding-preview": {
       "authorization": "coding-preview-iteration",
       "expires": "2027-01-01T00:00:00+00:00",

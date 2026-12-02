@@ -421,10 +421,18 @@ cannot disturb the admin agent's pull secret.
 BuildKit runs separately from the agent, as uid 1000 with its own RootlessKit
 user namespace. Do not add `hostUsers: false` to the daemon: nested user-ID
 mapping failed preflight. The coding agent's own pod can still use that setting.
-The pinned rootless BuildKit image uses the native snapshotter,
+The pinned rootless BuildKit image uses the OverlayFS snapshotter,
 `--oci-worker-no-process-sandbox`, and seccomp/AppArmor Unconfined, with no
 privileged container. Builds therefore share the daemon's process sandbox; this
 is a bounded dedicated builder, not a per-build hardened isolation guarantee.
+
+The actual-image build exhausted the native snapshotter's 25Gi cache. A
+dedicated live preflight on kristeva proved rootless OverlayFS with a real RUN
+and image export, without privileged mode or changes to the Unconfined
+seccomp/AppArmor settings. OverlayFS avoids per-layer full filesystem copies;
+the configured cache remains bounded at 25Gi, without deleting or resizing it.
+This validates the snapshotter choice, not a finished actual OpenCode image or
+rollout. The end-to-end build still follows publication of this configuration.
 
 The only daemon mounts are its config, its own mTLS server certificate and the
 25Gi cache. No agent claims, administration secrets or API token are mounted.
@@ -454,18 +462,63 @@ scoped registry config, coding handoff token and ConfigMap-mounted
 The client strips common secret/VCS paths from its copied build context;
 Dockerfile frontend `.dockerignore` filtering still applies. These filters are
 not secret scanning, and the receipt's source SHA/snapshot hash are assertions,
-not independent attestation. The only initial rollout grant is `coding-preview`
-until `2027-01-01T00:00:00Z`. The broker journals typed requests, a separate
-trusted dispatcher holds the admin API password, and trusted mounted admin code
-validates and publishes the same tree from a request-private jj
+not independent attestation. The policy extension grants `opencode-coding`
+(`opencode-coding-iteration`, repository
+`registry.timblakely.com/timblakely/coding/opencode-cogito`) as well as the retained
+`coding-preview` target. Both grants expire `2027-01-01T00:00:00Z`; no admin
+OpenCode or broad production targets are granted. The broker journals typed
+requests, a separate trusted dispatcher holds the admin API password, and trusted
+mounted admin code validates and publishes the same tree from a request-private jj
 repository/store, then verifies Flux and the running digest. It does not move
 a shared main bookmark or validate a separate overlay clone. The HTTP smoke
-client is trusted admin `urllib` over `kubectl port-forward`; candidate images
-need `/bin/busybox` and `/tmp/index.html` serving `/` on port 8080, not `wget`.
+client is trusted admin `urllib` over `kubectl port-forward`, not a candidate
+utility. The preview alone needs `/bin/busybox` and `/tmp/index.html` serving `/`
+on 8080, not `wget`; the actual coding host must pass authenticated `/api/info`
+on 4096.
 Invalid queued grants fail; revoked/expired dispatching or dispatched requests
 become sticky `needs-inspection` while unrelated targets can proceed. Explicit
 admin resolution requires nonblank `result.inspection_evidence`; no automatic
-resolution occurs. This is not a general admin shell or a self-rollout grant. See
+resolution occurs. This is not a general admin shell or an admin-host rollout
+grant. See
 [the full handoff guide](../../../../../services/opencode/handoff/README.md)
-for commands, exact preconditions, preview image requirements and sticky
-`needs-inspection` handling. Implementation is not evidence of live acceptance.
+for commands, exact preconditions, both targets' image requirements and sticky
+`needs-inspection` handling. Implementation is not evidence of live acceptance;
+preview success does not establish a completed coding OpenCode rollout.
+
+### Actual coding-host image rollout
+
+From the repository root, build the ordinary `services/opencode` context with
+the mounted client, `--recipe opencode --repository opencode-cogito`, a full
+source commit SHA and a receipt outside the context on persistent storage.
+The recipe adapter flattens `recovery/op-headless` to root `op-headless` in the
+frozen snapshot before hashing, just as the manual builder does, without a
+Dockerfile or checkout change. It refuses a missing, symlinked or escaping
+helper or a preexisting root helper. Keep the lead-defaults inputs in the
+context; frontend `.dockerignore` handling and client-side VCS/common-secret
+exclusions still apply. Generic builds without `--recipe` are unchanged.
+Submit with target `opencode-coding` and authorization
+`opencode-coding-iteration`. The usage/checkpoint examples are in the handoff
+guide.
+
+The executor permits only semantic image `repository`/`tag` changes under
+`spec.values.controllers.opencode-coding`. The shared image anchor covers
+`initContainers.configure-paseo`, `containers.main` and `containers.paseo`;
+`install-buildctl` and all non-image settings stay unchanged. The expected image
+must be the exact current raw `repository:tag@digest` string, including any
+tag, matching the repository manifest, live HelmRelease and Deployment. The
+receipt is canonical `repository@digest`; a generated candidate tag can differ
+from the build tag without changing the digest. Do not derive the next raw
+precondition by stripping the tag from a receipt.
+
+Admin verification runs outside the restarting coding pod. It checks the exact
+Flux revision, current-generation HelmRelease Ready, the Deployment and every
+selected init/runtime container digest. The authenticated `/api/info` probe
+uses only the exact `coding/opencode-coding-server` Secret's `server-password`
+in admin memory, never in arguments, logs or receipts.
+
+Checkpoint the receipt, full payload and deterministic request ID before
+submission: this rollout replaces the pod hosting the coding OpenCode/Paseo
+session. Broker state survives that restart. Track the saved ID from a new
+coding session or the trusted admin; a lost session is not a failed write and
+must not trigger a blind resubmission. Actual build-and-roll acceptance remains
+a separate observed test, not a consequence of adding the policy grant.
