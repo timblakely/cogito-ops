@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
 CRONJOB = APP / "talos-client-cronjob.yaml"
 SCRIPT = APP / "talos-client-sign.sh"
+README = APP / "README.md"
 
 def documents(path):
     return [d for d in yaml.safe_load_all(path.read_text()) if d]
@@ -113,7 +114,6 @@ class TalosClientContractTests(unittest.TestCase):
 
     def test_cronjob_first_hardened_and_verified_image(self):
         self.assertNotIn("Job", self.by_kind)
-        self.assertIn("create job", CRONJOB.read_text().lower())
         job = self.job["spec"]["jobTemplate"]["spec"]
         self.assertLessEqual(job["activeDeadlineSeconds"], 600)
         self.assertEqual(job["backoffLimit"], 1)
@@ -137,6 +137,16 @@ class TalosClientContractTests(unittest.TestCase):
         self.assertIn("./talos-client-cronjob.yaml", kustom["resources"])
         gens = {g["name"]: g for g in kustom["configMapGenerator"]}
         self.assertIn("talos-client-sign.sh", gens["opencode-talos-sign-script"]["files"])
+
+    def test_runbook_documents_one_off_bootstrap_trigger(self):
+        readme = README.read_text()
+        self.assertIn(
+            "kubectl -n llm create job talos-client-init --from=cronjob/talos-client",
+            readme,
+        )
+        cited = re.search(r"--from=cronjob/([a-z0-9]([-a-z0-9]*[a-z0-9])?)", readme)
+        self.assertIsNotNone(cited, "no runbook command cites a CronJob")
+        self.assertEqual(cited.group(1), self.job["metadata"]["name"])
 
 if __name__ == "__main__":
     unittest.main()
