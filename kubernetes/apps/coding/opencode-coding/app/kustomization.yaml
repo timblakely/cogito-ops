@@ -17,8 +17,17 @@ resources:
   - ./kopiur.yaml
   - ./opencode-config.yaml
   - ./paseo-config.yaml
+  - ./paseo-role-config.yaml
   - ./pvc.yaml
 configMapGenerator:
+  - name: opencode-profiles
+    files:
+      - profiles.json=../../../../../services/opencode/profiles/profiles.json
+      - lead-system-prompt.md=../../../../../services/opencode/profiles/lead-system-prompt.md
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
   - name: coding-handoff-client
     files:
       - client.py=../../../../../services/opencode/handoff/client.py

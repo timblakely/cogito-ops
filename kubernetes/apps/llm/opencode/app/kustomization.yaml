@@ -12,6 +12,7 @@ resources:
   - ./gateway-auth.yaml
   - ./paseo-gateway.yaml
   - ./paseo-config.yaml
+  - ./paseo-role-config.yaml
   - ./paseo-externalsecret.yaml
   - ./registry-pull-externalsecret.yaml
   - ./helmrelease.yaml
@@ -19,6 +20,14 @@ resources:
   - ./opencode-config.yaml
   - ./pvc.yaml
 configMapGenerator:
+  - name: opencode-profiles
+    files:
+      - profiles.json=../../../../../services/opencode/profiles/profiles.json
+      - lead-system-prompt.md=../../../../../services/opencode/profiles/lead-system-prompt.md
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
   - name: opencode-handoff-admin
     files:
       - admin.py=../../../../../services/opencode/handoff/admin.py

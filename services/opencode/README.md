@@ -109,23 +109,106 @@ over patched files; `--check` remains strict and still requires every patched
 hash plus the version pin. Upgrade GenUI through the image recipe and review
 the patch rather than editing the installed package.
 
-At startup `configure-paseo.py` atomically seeds managed settings with mode
-0600. The entire saved `daemon.agentProfiles` list is user-owned: model,
-thinking level, mode, options, notes, system prompts, custom fields and custom
-profiles survive updates unchanged. Explicitly empty lists and deleted profiles
-stay that way. Repository profiles are defaults for homes without that key,
-not a replacement for saved profiles. Provider catalogues and other managed
-settings still follow the template. User-installed plugin entries such as Better
-Paseo and Progress survive, but managed GenUI wins over old/disabled PVC entries.
+## Shared Lead and Worker profile source
 
-Before replacing an existing config, startup saves its exact original bytes to
+`profiles/profiles.json` is the one versioned source for the managed Paseo
+settings both hosts run: the plugin entries, the daemon MCP and relay settings,
+the `opencode` and `opencode-worker` provider catalogues, and the Lead and Worker
+launch bundles. `profiles/lead-system-prompt.md` is the Lead's orchestration
+mandate as plain text; the profile names it through `systemPromptFile` instead of
+inlining a JSON-escaped copy. Kustomize generates the same `opencode-profiles`
+ConfigMap in `llm` and `coding` from those two files.
+
+Each host contributes only its own role overlay, in a separate object:
+`paseo-role-config.yaml` in the app ConfigMap directory, carrying `profileNotes`
+for each managed profile and an optional `removeProfiles` list. It is deliberately
+not the older `paseo-config.yaml`, which still holds the full managed template that
+images predating the shared source seed from. A migrated host mounts
+`opencode-profiles` at `/etc/opencode/profiles` and `paseo-role-config` at
+`/etc/paseo/role.json` and stops mounting `paseo-config.yaml`; that older object
+stays in Git, generated but unmounted, until both hosts are verified, so reverting
+the migration change restores the previous seed and arguments with no data
+migration and no ConfigMap whose meaning changed underneath a running pod.
+
+Everything the profiles share is shared, and everything role-specific stays in
+the namespace that owns it: the administration host's overlay carries the fleet
+gateway guidance in its Worker notes, the coding overlay carries none. The shared
+source carries no gateway endpoints, no cluster access and no credentials, and
+`test_coding_isolation.py` and `test_configure_paseo.py` hold that line.
+
+## Assembling managed settings at startup
+
+`configure-paseo.py` runs in the `configure-paseo` initContainer and writes
+`$PASEO_HOME/config.json` atomically with mode 0600. It has two modes, chosen by
+argument count:
+
+- `configure-paseo.py TEMPLATE DESTINATION` is the legacy mode: one full managed
+  template, unchanged in behaviour from before the shared source, so a new image
+  still runs a host that has not migrated.
+- `configure-paseo.py SHARED_DIR ROLE_OVERLAY DESTINATION` assembles the managed
+  config from `SHARED_DIR/profiles.json` plus the role overlay. `profiles.json`
+  names the profiles it owns in `managedProfiles`.
+
+`systemPromptFile` is resolved inside the mounted shared directory only: the name
+must be a plain file name (no separator, no `.` or `..`), and it must resolve to a
+regular file. Kubernetes delivers ConfigMap keys as symlinks into a `..data`
+directory, so the check follows links rather than rejecting them, and a linked
+directory or a dangling link is refused as a missing prompt instead of escaping as
+an uncaught `IsADirectoryError`.
+
+In merged mode the managed bundles are rebuilt from the source on every boot, so
+a hand edit to `lead` or `worker` in the saved config is corrected on the next
+start. Everything outside the two carry-over classes follows the source:
+`version`, `pluginsEnabled`, the managed plugin entries, `daemon` and `agents` are
+taken wholly from `profiles.json`, so a live-only daemon key (a hand-added
+`appendSystemPrompt`, a relay host entry, a log level) is reset at each restart —
+persist it in the shared source or accept the reset. Profiles the source does not
+own, and plugin entries the source does not name, are carried over from the saved
+config untouched, which is how user-added profiles such as the coding host's
+`coding` profile and user-installed plugins such as Better Paseo and Progress
+survive. Managed plugin entries win over stale saved entries. An id in
+`removeProfiles` is deleted instead of carried over; that list may never name a
+managed profile. The overlay's `removeProfiles` is namespace-scoped, while the
+shared source's own top-level list — deliberately empty — would apply identically
+on both hosts. The overlay supplies `notes` for each
+managed profile and nothing else: a `notes` or inline `systemPrompt` on a managed
+profile in the source, a provider or model the catalogue does not advertise, a
+missing or empty prompt file, an overlay key outside `profileNotes` and
+`removeProfiles`, or a saved profile without a usable id all abort before the
+destination is touched.
+
+Before replacing an existing config, startup reads the destination once and keeps
+those bytes: the same bytes are parsed, backed up to
 `$PASEO_HOME/config-backups/config.json.<sha256>.json` with mode 0600 in a mode
-0700 directory. Identical snapshots are deduplicated; historical versions are
-not automatically pruned. A backup failure, malformed saved JSON or detected
-concurrent edit aborts startup without replacing the config. These snapshots
+0700 directory, and compared against the file just before the replacement, so an
+edit that lands after the read is refused instead of being merged from stale
+content and overwritten. Identical snapshots are deduplicated; historical versions
+are not automatically pruned. A backup failure, malformed saved JSON, invalid
+source or overlay, or detected concurrent edit aborts startup without replacing
+the config and without leaving a partial backup or temporary file. These snapshots
 contain the full config and must not be committed or published. Preserve the
 home PVC and include it in external backups; local snapshots do not protect
 against loss of that volume.
+
+Changing the shared source or a role overlay rewrites the managed config only when
+the pod restarts. Both Deployments carry
+`reloader.stakater.com/auto: "true"`, so a mounted ConfigMap change rolls the pod
+and every Paseo session with it; publish when no turn is in flight. The shared
+source is mounted as a projected directory, so kubelet can update it in place under
+a running pod; that is harmless because the assembler runs only at pod startup —
+the assembled config changes at the restart the Reloader triggers, never
+underneath a live daemon. Migration uses new object names so that no ConfigMap a
+pod reads at startup changes meaning during the transition: the objects a migrated
+pod mounts already exist before the adoption change, and the legacy seed keeps its
+exact bytes (pinned by sha256 in `test_paseo_seed_pins.py`) so rollback re-mounts
+what it replaced. Each host's adoption change switches those mounts and arguments
+and must be edited to carry its own verified image digest **before it is applied**:
+the tags as committed still name pre-merged-mode assemblers, and such an image
+reads the shared directory as a template, fails in the initContainer and writes
+nothing, failing the rollout instead of booting a partial catalogue. The two hosts
+build from two different repositories, so they need two digests; the verified
+administration digest and the order the two hosts are adopted in are in
+`kubernetes/apps/llm/opencode/app/README.md`.
 
 For profile recovery, preserve the current config first, restore only
 `daemon.agentProfiles` from a known-good backup, then run
@@ -176,11 +259,11 @@ without selection.
 `services/opencode/lead-defaults/` closes that gap for the lead provider only. It is
 a directory-source Paseo plugin the admin ConfigMap mounts from
 `/opt/paseo-lead-defaults/lead-defaults`. It registers `agent.create.before` and
-reads the saved profiles through `paseo.config.get()` on every creation, so the
-saved Lead profile stays the only place the orchestration mandate is written: the
-repo copies no prompt. The config RPC answers with the daemon's flat mutable view,
-where `agentProfiles` and `providers` are top-level keys, and not with the
-`daemon.agentProfiles` / `agents.providers` layout those values are written in
+reads the profiles through `paseo.config.get()` on every creation, so the profile
+stays the only place the launch bundle is written: the plugin copies fields, it
+never supplies prompt text of its own. The config RPC answers with the daemon's flat
+mutable view, where `agentProfiles` and `providers` are top-level keys, and not with
+the `daemon.agentProfiles` / `agents.providers` layout those values are written in
 inside `config.json`; the plugin reads the flat keys and accepts the file layout as
 well, and a test pins both. Fields are copied one at a time, and only where the
 launch left them unset -- `model`, `modeId`, `options` (written as `providerOptions`),
@@ -198,6 +281,14 @@ when the daemon reopens a stored record whose config already carries the prompt.
 model choice.
 
 ### Prompt composition
+
+The profile prompt `configure-paseo.py` assembles comes from
+`services/opencode/profiles/lead-system-prompt.md`, referenced by the Lead bundle in
+`services/opencode/profiles/profiles.json` and merged into the saved profile at pod
+startup. The plugin reads that profile like any other and still owns no prompt text
+of its own; keeping the mandate out of `lead-defaults/`, `daemon.appendSystemPrompt`
+and the Worker profile is what stops it reaching a Worker, because the plugin's
+target gate is the built-in `opencode` root provider.
 
 `before()` in `plugins/runtime.js` runs one plugin at a time, sorted by plugin id, so
 `genui` reshapes the create request before `lead-defaults` sees it. Its hook joins the
@@ -275,8 +366,8 @@ stdout the way the GenUI plugin writes its ready line; the guarantees stay in th
 
 Both files also run inside the image build, and `smoke.sh` asserts the plugin ships
 readable and not writable by uid 1000. Host-side consequences -- the pinned
-catalogue default, the untouched worker default, and why no `systemPrompt` is
-committed for the Lead profile -- are documented in
+catalogue default, the untouched worker default, and where the Lead's versioned
+`systemPrompt` is merged into the saved profile -- are documented in
 `kubernetes/apps/llm/opencode/app/README.md`.
 
 ## Coding builds and bounded rollout handoff
@@ -593,14 +684,16 @@ the operator does not push an edited scope onto an already-issued key.
 Subscription usage reports as zero-dollar spend, so a key budget does not
 throttle that block; `maxParallelRequests` does.
 
-Paseo's `models` replacement list in `paseo-config.yaml` filters out OpenCode's
-built-in free catalogue, but also replaces discovered thinking metadata. Each
+Paseo's `models` replacement list in `services/opencode/profiles/profiles.json`
+filters out OpenCode's built-in free catalogue, but also replaces discovered
+thinking metadata. Each
 entry must explicitly mirror OpenCode's named variants in `thinkingOptions`;
 otherwise the model is visible with no thinking selector. OpenCode v2 generates
 those variants from `capabilities.reasoning.effort`, not `reasoning.toggle`.
 Do not invent Off/none variants or the non-wire Ultra product tier. Models with
 no named variants retain an empty list. `test_paseo_catalog.py` checks membership
-and effort parity across both ConfigMaps.
+and effort parity for each provider entry, and `test_coding_isolation.py` checks
+the same generated source against the coding host's OpenCode catalogue.
 
 For a non-disruptive catalogue probe, back up the runtime
 `/home/opencode/.paseo/config.json`, update only the OpenCode model metadata,
@@ -764,6 +857,25 @@ Inbound never widens with the internet rule: no ipBlock on ingress.
 
 boundary; values must not reference the key).
 
+Both namespaces generate one `opencode-profiles` ConfigMap from the same files;
+only the role overlay differs, and it mounts read-only into `configure-paseo`.
+
+
+## `services/opencode/test_configure_paseo.py`
+
+Managed Lead and Worker bundles are rebuilt from source; saved profiles and
+user-installed plugin entries survive the boot.
+
+Notes come from the role overlay, prompts from the shared prompt file, and an
+overlay that tries to carry a capability field or delete a managed profile is
+refused.
+
+A stale saved profile cannot keep a prompt, a relay setting or a capability the
+managed source does not declare, and every refusal happens before the
+destination or a backup is touched.
+
+The two-argument legacy mode still seeds from one full managed template.
+
 
 ## `services/opencode/test_inkling_reasoning.py`
 
@@ -784,9 +896,11 @@ explicit `true` the schema never needs.
 `LeadDefaultsTests` holds the profile-as-default contract: the managed
 `lead-defaults` plugin entry matches the path the image ships, the pinned
 `opencode` catalogue default is the Lead profile's own model with that profile's
-thinking option as the default option of that model, the `worker` profile and the
-`opencode-worker` default stay as they were, `daemon` carries no
-`appendSystemPrompt` (that key is host-wide with no provider condition, so anything
-written there is read by workers too), and no file under
-`services/opencode/lead-defaults/` contains mandate wording -- the prompt belongs to
-the operator's saved profile and nowhere else.
+thinking option as the default option of that model, the `worker` profile pins its
+own model, mode, thinking option and options on top of an untouched
+`opencode-worker` catalogue default, `daemon` carries no `appendSystemPrompt`
+(that key is host-wide with no provider condition, so anything written there is
+read by workers too), the Lead's `systemPrompt` is exactly
+`services/opencode/profiles/lead-system-prompt.md`, and no file under
+`services/opencode/lead-defaults/` contains mandate wording -- the plugin copies
+the profile's prompt, it never supplies one.

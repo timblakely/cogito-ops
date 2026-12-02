@@ -388,9 +388,12 @@ What to tell an agent that only has the two meta-tools:
    the transcript for the rest of the session — nothing reclaims a tool result.
    Reuse a name already found; `call_tool` needs no fresh `find_tool`.
 
-The short form lives in the worker profile's `notes` in
-`kubernetes/apps/llm/opencode/app/paseo-config.yaml`, surfaced by `list_profiles`,
-and the worker now launches on the shared service (next section). Whether a
+The short form lives in the administration host's Worker `notes`, in
+`kubernetes/apps/llm/opencode/app/paseo-role-config.yaml` (the role overlay that
+`configure-paseo` merges with `services/opencode/profiles/profiles.json`),
+surfaced by `list_profiles`, and the worker now launches on the shared service
+(next section). The same file's older `paseo-config.yaml` is a frozen legacy seed
+that no pod mounts, so gateway wording added there reaches nobody. Whether a
 launched agent reads its own profile notes at all is unverified, so anything an
 agent must obey belongs in the prompt you launch it with. In particular, copy
 the gateway guidance into `initialPrompt` when using the worker profile.

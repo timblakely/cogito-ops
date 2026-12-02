@@ -1,0 +1,14 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: paseo-role-config
+data:
+  config.json: |
+    {
+      "profileNotes": {
+        "lead": "Native Paseo catalog for orchestration, including GenUI render_ui. Launch routine workers with provider \"opencode-worker/cogito/flashnext-deleuze\" and settings.modeId \"build\": the worker shares this host's OpenCode service but omits native Paseo schemas. Copy the worker profile's gateway guidance into initialPrompt; do not assume a launched agent receives its own profile notes. Keep direct GenUI and Progress tool calls on this lead profile.",
+        "worker": "Verified on this host: this provider launches on the same shared OpenCode service as the lead, with no native Paseo, GenUI or Progress tools in the outgoing model tool set. Discover tools with agents.find_tool and run them with agents.call_tool through Code Mode execute; use search to locate those gateway methods if needed. The MCP endpoint is http://vmcp-agents.llm.svc.cluster.local:4483/mcp. Retrieval measurements: recall@8 is about 0.97 but task-intent top-1 only 0.57, so read every candidate name before calling. Write tool_description as a capability sentence in the tool's register, not as a user request. Pass tool_keywords as a JSON array of two to four discriminative nouns, never a comma-joined string. If a shortlist looks wrong, re-query with different capability wording. Reuse tool names already discovered rather than searching again; shortlist schemas stay in the transcript and a live two-backend search costs roughly 1.0k-1.6k tokens. Keep orchestration and native GenUI/Progress work on the lead profile. This is context reduction, not a sandbox: the pod remains one trust domain."
+      },
+      "removeProfiles": []
+    }

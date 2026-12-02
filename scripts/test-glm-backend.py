@@ -106,6 +106,7 @@ class GlmRetirementGuards(unittest.TestCase):
             LITELLM / "virtualkeys" / "opencode.yaml",
             ROOT / "kubernetes/apps/llm/opencode/app/opencode-config.yaml",
             ROOT / "kubernetes/apps/llm/opencode/app/paseo-config.yaml",
+            ROOT / "services/opencode/profiles/profiles.json",
             ROOT / "services/opencode/README.md",
         ]:
             lowered = path.read_text().lower()

@@ -54,5 +54,55 @@ python3 /opt/paseo-compat/patch-genui.py --check /opt/paseo-genui/node_modules/p
 python3 -c 'import json,sys; m=json.load(open("/opt/paseo-lead-defaults/lead-defaults/paseo-plugin.json")); assert m["id"] == "lead-defaults", m'
 [ -s /opt/paseo-lead-defaults/lead-defaults/index.server.ts ]
 [ ! -w /opt/paseo-lead-defaults/lead-defaults/index.server.ts ]
+python3 - <<'PY'
+import importlib.util, json, tempfile
+from pathlib import Path
+spec = importlib.util.spec_from_file_location('cp', '/opt/paseo-compat/configure-paseo.py')
+cp = importlib.util.module_from_spec(spec); spec.loader.exec_module(cp)
+with tempfile.TemporaryDirectory() as d:
+    root = Path(d)
+    template = root / 'template.json'
+    template.write_text(json.dumps({'version': 1, 'plugins': {'managed': {'enabled': True}}}))
+    dest = root / 'legacy.json'
+    dest.write_text(json.dumps({'version': 1, 'plugins': {'user': {'enabled': True}},
+                                'daemon': {'agentProfiles': [{'id': 'p', 'name': 'P'}]}}))
+    assert cp.main(['configure-paseo.py', str(template), str(dest)]) == 0
+    config = json.loads(dest.read_text())
+    assert config['plugins'] == {'user': {'enabled': True}, 'managed': {'enabled': True}}
+    assert config['daemon']['agentProfiles'] == [{'id': 'p', 'name': 'P'}], config
+
+    shared = root / 'profiles'; shared.mkdir()
+    (shared / 'profiles.json').write_text(json.dumps({
+        'version': 1, 'pluginsEnabled': True,
+        'plugins': {'lead-defaults': {'source': 'directory',
+                                      'path': '/opt/paseo-lead-defaults/lead-defaults',
+                                      'enabled': True}},
+        'daemon': {'mcp': {'enabled': True, 'injectIntoAgents': True},
+                   'relay': {'enabled': False}},
+        'providers': {'opencode': {'enabled': True, 'models': [
+            {'id': 'cogito/flashnext-deleuze', 'label': 'flashnext-deleuze',
+             'isDefault': True}]}},
+        'agentProfiles': [{'id': 'lead', 'name': 'Lead', 'provider': 'opencode',
+                           'model': 'cogito/flashnext-deleuze',
+                           'systemPromptFile': 'lead-system-prompt.md'}],
+        'managedProfiles': ['lead'], 'removeProfiles': []}))
+    (shared / 'lead-system-prompt.md').write_text('Share what you learn.\n')
+    overlay = root / 'overlay.json'
+    overlay.write_text(json.dumps({'profileNotes': {'lead': 'Host notes.'},
+                                   'removeProfiles': []}))
+    merged = root / 'merged.json'
+    merged.write_text(json.dumps({'version': 1, 'plugins': {'user': {'enabled': True}},
+                                  'daemon': {'agentProfiles': [{'id': 'coding', 'name': 'C'}]}}))
+    assert cp.main(['configure-paseo.py', str(shared), str(overlay), str(merged)]) == 0
+    config = json.loads(merged.read_text())
+    profiles = config['daemon']['agentProfiles']
+    assert [profile['id'] for profile in profiles] == ['lead', 'coding'], profiles
+    assert profiles[0]['systemPrompt'] == 'Share what you learn.', profiles[0]
+    assert profiles[0]['notes'] == 'Host notes.', profiles[0]
+    assert config['plugins']['user'] == {'enabled': True}, config['plugins']
+    assert config['plugins']['lead-defaults']['path'] == \
+        '/opt/paseo-lead-defaults/lead-defaults', config['plugins']
+    assert config['daemon']['relay']['enabled'] is False
+PY
 [ -s /opt/opencode-apk-packages.txt ]
 printf 'OPENCODE_HOMEOPS_SMOKE_OK\n'

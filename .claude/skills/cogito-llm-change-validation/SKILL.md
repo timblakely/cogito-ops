@@ -15,8 +15,11 @@ Gates for changes under `kubernetes/apps/llm/**` or `dreamcast/session-config`:
    Removing a model from a Kustomization REQUIRES removing it from every
    LiteLLMVirtualKey `models:` scope in the same change.
    Retiring an alias/key TIER: grep the whole repo for each name — consumers
-   live in the LiteLLMVirtualKey `models:` scopes, the OpenCode and Paseo provider
-   maps (`opencode/app/opencode-config.yaml`, `paseo-config.yaml`), open-webui's env,
+   live in the LiteLLMVirtualKey `models:` scopes, the OpenCode provider map
+   (`opencode/app/opencode-config.yaml`) and the shared Paseo catalogue
+   (`services/opencode/profiles/profiles.json`, assembled into both hosts; the
+   per-app `paseo-config.yaml` files are frozen legacy seeds no pod mounts, so a
+   hit there is history, not a live consumer), open-webui's env,
    `model-caps.yaml`, and the validator's own
    required-role-key maps; update all in the same change. Deletion patches
    over several files silently clip adjacent files not on the removal list —
