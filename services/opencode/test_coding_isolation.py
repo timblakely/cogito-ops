@@ -30,6 +30,9 @@ from pathlib import Path
 
 import yaml
 
+from paseo_effective import (effective_paseo, profile_map, role_overlay,
+                             shared_source, shared_source_text)
+
 ROOT = Path(__file__).resolve().parents[2]
 CODING = ROOT / "kubernetes/apps/coding"
 CODING_APP = CODING / "opencode-coding/app"
@@ -50,6 +53,9 @@ def by_kind(path, kind):
 
 def embedded(path, key):
     return json.loads(yaml.safe_load(path.read_text())["data"][key])
+
+def coder_paseo():
+    return effective_paseo(CODING_APP / "paseo-role-config.yaml")
 
 def settings_values():
     """data map of the ClusterExternalSecret template in cluster-settings.yaml
@@ -100,6 +106,17 @@ class Registration(unittest.TestCase):
         on_disk = {f"./{p.name}" for p in CODING_APP.glob("*.yaml")
                    if p.name != "kustomization.yaml"}
         self.assertEqual(listed, on_disk)
+
+    def test_shared_profile_source_is_generated_in_both_namespaces(self):
+        for kustomization in (CODING_APP / "kustomization.yaml",
+                              ADMIN_APP / "kustomization.yaml"):
+            with self.subTest(app=str(kustomization.parent)):
+                generators = yaml.safe_load(kustomization.read_text())["configMapGenerator"]
+                entry = next(g for g in generators if g["name"] == "opencode-profiles")
+                self.assertTrue(any(f.startswith("profiles.json=") and
+                                    f.endswith("services/opencode/profiles/profiles.json")
+                                    for f in entry["files"]), entry["files"])
+                self.assertTrue(entry["options"]["disableNameSuffixHash"])
 
     def test_wrapper_vars_and_cross_namespace_dependency(self):
         k = yaml.safe_load((CODING / "opencode-coding/kustomization.yaml").read_text())
@@ -176,7 +193,8 @@ class ModelCatalogue(unittest.TestCase):
     def setUpClass(cls):
         cls.admin = embedded(ADMIN_APP / "opencode-config.yaml", "opencode.json")
         cls.coding = embedded(CODING_APP / "opencode-config.yaml", "opencode.json")
-        cls.paseo = embedded(CODING_APP / "paseo-config.yaml", "config.json")
+        cls.paseo = coder_paseo()
+        cls.profiles = profile_map(cls.paseo)
 
     def test_provider_blocks_match_admin_except_credentials(self):
         self.assertEqual(list(self.coding["providers"]), list(self.admin["providers"]))
@@ -208,7 +226,9 @@ class ModelCatalogue(unittest.TestCase):
         self.assertEqual(self.coding["mcp"], {"servers": {}})
         self.assertEqual(self.coding["plugin"],
                          ["/home/opencode/.config/opencode/plugins/paseo-opencode-bridge"])
-        for blob in (json.dumps(self.coding), json.dumps(self.paseo)):
+        for blob in (json.dumps(self.coding), json.dumps(self.paseo),
+                     shared_source_text(),
+                     json.dumps(role_overlay(CODING_APP / "paseo-role-config.yaml"))):
             for forbidden in ("camofox", "vmcp", "toolhive", "kubeconfig",
                               "flux-mcp", "github"):
                 self.assertNotIn(forbidden, blob.lower())
@@ -224,14 +244,21 @@ class ModelCatalogue(unittest.TestCase):
         self.assertEqual(perms[("read", "*.pem")], "deny")
 
     def test_paseo_offers_exactly_the_coding_catalogue(self):
+        """The shared source drives both provider entries; only notes are role-owned."""
         providers = self.paseo["agents"]["providers"]
-        self.assertEqual([n for n, p in providers.items() if p.get("enabled")],
-                         ["opencode"])
+        self.assertEqual(sorted(n for n, p in providers.items() if p.get("enabled")),
+                         ["opencode", "opencode-worker"])
         for disabled in BUNDLED_PASEO_PROVIDERS:
             self.assertEqual(providers[disabled], {"enabled": False})
-        self.assertNotIn("opencode-worker", providers)
+        worker = providers["opencode-worker"]
+        self.assertEqual(worker["extends"], "opencode")
+        self.assertFalse(worker["paseoTools"]["enabled"])
+        self.assertEqual([(model["id"], [option["id"] for option in model["thinkingOptions"]])
+                          for model in worker["models"]],
+                         [(model["id"], [option["id"] for option in model["thinkingOptions"]])
+                          for model in providers["opencode"]["models"]])
 
-        expected = []
+        expected = {}
         for provider, block in self.coding["providers"].items():
             for alias, model in block["models"].items():
                 reasoning = model["capabilities"].get("reasoning", {})
@@ -239,16 +266,30 @@ class ModelCatalogue(unittest.TestCase):
                     efforts = [v["id"] for v in model["variants"]]
                 else:
                     efforts = reasoning.get("effort", [])
-                expected.append((f"{provider}/{alias}", efforts))
-        offered = providers["opencode"]["models"]
-        expected_map = dict(expected)
-        self.assertEqual(sorted(m["id"] for m in offered), sorted(expected_map))
-        for model in offered:
-            with self.subTest(model=model["id"]):
-                self.assertEqual([t["id"] for t in model["thinkingOptions"]],
-                                 expected_map[model["id"]])
-        self.assertEqual([m["id"] for m in offered if m.get("isDefault")],
-                         [self.coding["model"]])
+                expected[f"{provider}/{alias}"] = efforts
+        for provider_id in ("opencode", "opencode-worker"):
+            offered = providers[provider_id]["models"]
+            with self.subTest(provider=provider_id):
+                self.assertEqual(sorted(m["id"] for m in offered), sorted(expected))
+                for model in offered:
+                    self.assertEqual([t["id"] for t in model["thinkingOptions"]],
+                                     expected[model["id"]])
+                default = [m["id"] for m in offered if m.get("isDefault")]
+                profile = self.profiles["lead" if provider_id == "opencode" else "worker"]
+                self.assertEqual(default, [profile["model"]])
+                self.assertEqual(profile["provider"], provider_id)
+                self.assertEqual(profile["modeId"], "build")
+                self.assertTrue(profile["options"]["auto_accept"])
+        self.assertNotIn("systemPrompt", self.profiles["worker"])
+        self.assertEqual(self.profiles["lead"]["thinkingOptionId"], "high")
+        self.assertEqual(self.profiles["worker"]["thinkingOptionId"], "xhigh")
+
+    def test_worker_notes_stay_on_native_tools(self):
+        for blob in (self.profiles["worker"]["notes"], self.profiles["lead"]["notes"]):
+            for forbidden in ("find_tool", "call_tool", "vmcp", "4483",
+                              "cluster.local"):
+                self.assertNotIn(forbidden, blob)
+        self.assertIn("native OpenCode tools", self.profiles["worker"]["notes"])
 
     def test_relay_off_and_local_server_only(self):
         self.assertFalse(self.paseo["daemon"]["relay"]["enabled"])
@@ -353,6 +394,33 @@ class PodCapability(unittest.TestCase):
             self.assertNotIn(absent, persistence)
         env_names = set(self.controller["containers"]["main"].get("env", {}))
         self.assertFalse({n for n in env_names if "KUBE" in n or "CAMOFOX" in n})
+
+    def test_init_assembler_assembles_from_shared_source_and_role_overlay(self):
+        args = self.controller["initContainers"]["configure-paseo"]["args"][0]
+        self.assertIn("/opt/paseo-compat/configure-paseo.py /etc/opencode/profiles "
+                      "/etc/paseo/role.json /home/opencode/.paseo/config.json", args)
+        persistence = self.values["persistence"]
+        for volume, name, path in (("shared-profiles", "opencode-profiles", "/etc/opencode/profiles"),
+                                   ("paseo-role-config", "paseo-role-config", "/etc/paseo/role.json")):
+            with self.subTest(volume=volume):
+                mount = persistence[volume]
+                self.assertEqual(mount["type"], "configMap")
+                self.assertEqual(mount["name"], name)
+                containers = {container
+                              for groups in mount["advancedMounts"].values()
+                              for container in groups}
+                self.assertEqual(containers, {"configure-paseo"})
+                entry = mount["advancedMounts"]["opencode-coding"]["configure-paseo"][0]
+                self.assertEqual(entry["path"], path)
+                self.assertTrue(entry["readOnly"])
+        self.assertNotIn("paseo-config", persistence)
+
+    def test_legacy_full_config_map_is_retained_unmounted_for_rollback(self):
+        legacy = embedded(CODING_APP / "paseo-config.yaml", "config.json")
+        self.assertEqual(legacy["version"], 1)
+        self.assertTrue(legacy["daemon"]["agentProfiles"])
+        self.assertTrue(legacy["agents"]["providers"]["opencode"]["models"])
+        self.assertNotIn("profileNotes", legacy)
 
     def test_no_admin_helper_scripts_beyond_the_github_helper(self):
         for f in CODING.rglob("*.mjs"):
@@ -652,6 +720,31 @@ class StateAndHostnames(unittest.TestCase):
                 push = by_kind(CODING_APP / filename, "PushSecret")[0]
                 remote = push["spec"]["data"][0]["match"]["remoteRef"]
                 self.assertNotIn(remote["remoteKey"], {"opencode", "paseo"})
+
+class LeadDefaultsLaunchDefaultOnCoding(unittest.TestCase):
+    """The shared plugin block enables lead-defaults on this host too, so a fresh
+    opencode-provider session launches as Lead. This is accepted design, recorded
+    in the namespace README with its probe line; these assertions make a silent
+    reversal of that default impossible."""
+
+    def setUp(self):
+        self.paseo = coder_paseo()
+
+    def test_lead_defaults_plugin_is_enabled_for_coding_sessions(self):
+        self.assertTrue(self.paseo["pluginsEnabled"])
+        self.assertEqual(self.paseo["plugins"]["lead-defaults"],
+                         {"source": "directory",
+                          "path": "/opt/paseo-lead-defaults/lead-defaults",
+                          "enabled": True})
+
+    def test_lead_is_a_managed_profile_and_coding_is_not(self):
+        self.assertIn("lead", shared_source()["managedProfiles"])
+        self.assertNotIn("coding", shared_source()["managedProfiles"])
+        self.assertIn("lead", profile_map(self.paseo))
+
+    def test_genui_plugin_survives_alongside_lead_defaults(self):
+        self.assertIn("genui", self.paseo["plugins"])
+
 
 if __name__ == "__main__":
     unittest.main()

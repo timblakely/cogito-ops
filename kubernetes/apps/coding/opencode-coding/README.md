@@ -38,7 +38,60 @@ Browser/Paseo client -- HTTPS/WS --> opencode-coding.<domain>  (Pocket ID OIDC)
 | Network egress | unrestricted | CoreDNS + selected LiteLLM:4000, BuildKit:1234, handoff broker:8080 and Zot:8080 pods + **public web 80/443**, excluding private/management ranges |
 | Network ingress | unrestricted | envoy-internal data-plane pods only, 4096/6767 |
 | UI auth | Pocket ID client `opencode` | Pocket ID client `opencode-coding`, own minted Secret |
-| Paseo catalog | lead + worker profiles | single profile; no `opencode-worker`, no gateway URLs |
+| Paseo catalog | lead + worker profiles | the same lead + worker bundles, generated from the same shared source; role notes carry no gateway URLs |
+
+## Shared Paseo profiles
+
+Both OpenCode hosts run the same managed Paseo bundles. Kustomize generates the
+`opencode-profiles` ConfigMap in `llm` and `coding` from one source --
+`services/opencode/profiles/profiles.json` plus `lead-system-prompt.md` -- and
+this namespace's `paseo-role-config.yaml` holds only the coding role overlay: the
+`lead` and `worker` `profileNotes` and a `removeProfiles` list. The
+`configure-paseo` initContainer mounts the shared files read-only at
+`/etc/opencode/profiles` and the overlay read-only at `/etc/paseo/role.json`, and
+`configure-paseo.py` merges them into `/home/opencode/.paseo/config.json` before
+the daemon starts. The `coding` profile an operator saved earlier is not managed
+by the shared source, so it survives the merge untouched.
+
+One visible consequence of adopting the shared source: the shared plugin block
+enables the `lead-defaults` plugin on both hosts, and this host's previous managed
+template enabled only the GenUI plugin. After adoption, a fresh session on the
+`opencode` provider launches as Lead -- the plugin fills `model`, `modeId`,
+`thinkingOptionId`, `providerOptions` and prepends the Lead mandate, and the
+carried-over `coding` profile keeps its id but no longer claims the default. That
+is the intended shared-profile design: delegated fresh sessions start as Lead.
+Sessions that explicitly pick `coding` or any other profile behave exactly as
+before. The adoption acceptance check is a fresh session's launch log line
+`[lead-defaults] provider=opencode profile=lead applied=…` whose `applied` list
+joins the keys `model`, `modeId`, `thinkingOptionId`, `providerOptions` and
+`systemPrompt` with `+`.
+
+The older `paseo-config.yaml` in this directory is the frozen legacy seed --
+historical and rollback material only, DO-NOT-EDIT. It keeps the full managed
+template that images predating the shared source seeded from and is still
+generated here so a revert restores the previous seed byte for byte (pinned by
+sha256 in `services/opencode/test_paseo_seed_pins.py`, and it must keep seeding
+exactly the unmanaged `coding` profile), but a migrated pod does not mount
+it; the overlay is a separate object so that no ConfigMap a running pod is reading
+ever changes meaning mid-rollout.
+
+Sharing the bundles does not share authority. The catalogue here is the same set
+of model rows the OpenCode config advertises, but `opencode` and `opencode-worker`
+are the only enabled providers, `mcp.servers` stays empty, the relay stays
+disabled, and no gateway, cluster or browser endpoint appears in the shared
+source, the overlay or the role notes: the Lead notes tell workers to use the
+native OpenCode tools on this pod, and the administration overlay is where the
+fleet-gateway guidance lives. The `coding` profile an operator saved earlier is
+not managed by the shared source, so the merge leaves it in place untouched;
+retiring it is a `removeProfiles: ["coding"]` edit in this overlay, whose list
+applies to this namespace only — the shared source's own top-level `removeProfiles`
+would delete the same profile on both hosts and must stay empty.
+`test_coding_isolation.py` asserts the shared source renders the expected catalog
+with none of those strings, that both mounts reach `configure-paseo` only, and that
+this namespace's overlay carries no administration guidance. Editing the shared
+source or this overlay restarts the coding pod through the Reloader and ends its
+Paseo sessions; rollout ordering against the administration host is documented in
+`kubernetes/apps/llm/opencode/app/README.md`.
 
 ## The egress boundary, concretely
 

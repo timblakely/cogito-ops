@@ -71,7 +71,7 @@ spec:
                 mkdir -p /home/opencode/.paseo/opencode-home
                 mkdir -p /home/opencode/.config/opencode/plugins/paseo-opencode-bridge
                 cp -R /opt/paseo-bridge/. /home/opencode/.config/opencode/plugins/paseo-opencode-bridge/
-                python3 /opt/paseo-compat/configure-paseo.py /etc/paseo/config.json /home/opencode/.paseo/config.json
+                python3 /opt/paseo-compat/configure-paseo.py /etc/opencode/profiles /etc/paseo/role.json /home/opencode/.paseo/config.json
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
@@ -243,13 +243,20 @@ spec:
             main:
               - path: /var/run/secrets/github
                 readOnly: true
-      paseo-config:
+      shared-profiles:
         type: configMap
-        name: paseo-config
+        name: opencode-profiles
         advancedMounts:
           opencode-coding:
             configure-paseo:
-              - {path: /etc/paseo/config.json, subPath: config.json, readOnly: true}
+              - {path: /etc/opencode/profiles, readOnly: true}
+      paseo-role-config:
+        type: configMap
+        name: paseo-role-config
+        advancedMounts:
+          opencode-coding:
+            configure-paseo:
+              - {path: /etc/paseo/role.json, subPath: config.json, readOnly: true}
       config:
         type: configMap
         name: opencode-config
