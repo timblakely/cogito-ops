@@ -320,7 +320,11 @@ targets. Only an explicit broker admin resolution with nonblank
 The policy extension authorizes the actual `opencode-coding` HelmRelease image
 rollout (`opencode-coding-iteration`, repository
 `registry.timblakely.com/timblakely/coding/opencode-cogito`) and retains
-`coding-preview`; both grants expire `2027-01-01T00:00:00Z`. Coding's shared
+`coding-preview`; both are standing narrow grants with no scheduled expiry.
+Revoke target authority through trusted policy changes or revoke submitter
+access through handoff credential rotation; inspect any already active requests.
+Temporary grants may set an optional expiry, enforced fail-closed when present.
+Coding's shared
 image anchor updates `configure-paseo`, `main` and `paseo` together, without
 changing `install-buildctl` or non-image settings. The admin checks exact live
 HelmRelease/Deployment preconditions, current-generation HelmRelease Ready,

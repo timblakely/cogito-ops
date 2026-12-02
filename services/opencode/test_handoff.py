@@ -1,5 +1,6 @@
 import copy
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 import hashlib
 import importlib.util
 import io
@@ -112,6 +113,69 @@ class PolicyValidation(unittest.TestCase):
                 with self.subTest(field=field, value=value):
                     with self.assertRaises(ValueError):
                         broker.validate(dict(payload(), **{field: value}), rules())
+
+
+class StandingPolicyAuthorization(unittest.TestCase):
+    def setUp(self):
+        self.policy = json.loads((HANDOFF / "policy.json").read_text())
+        self.targets = ("coding-preview", "opencode-coding")
+
+    def request(self, name):
+        target = self.policy["targets"][name]
+        return dict(payload(), target=name, authorization=target["authorization"],
+                    image=target["repository"] + "@sha256:" + "a" * 64,
+                    expected_image=target["repository"] + "@sha256:" + "d" * 64)
+
+    def test_real_standing_grants_remain_authorized_after_january_2027_and_far_future(self):
+        for name in self.targets:
+            self.assertNotIn("expires", self.policy["targets"][name])
+            for now in (datetime(2027, 1, 2, tzinfo=timezone.utc), datetime(2200, 1, 2, tzinfo=timezone.utc)):
+                with self.subTest(target=name, now=now), patch.object(broker, "datetime", wraps=datetime) as clock:
+                    clock.now.return_value = now
+                    self.assertEqual(broker.validate(self.request(name), self.policy), self.policy["targets"][name])
+
+    def test_explicit_temporary_grants_reject_at_and_after_expiry(self):
+        expiry = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        for name in self.targets:
+            policy = copy.deepcopy(self.policy)
+            policy["targets"][name]["expires"] = expiry.isoformat()
+            for now in (expiry, datetime(2027, 1, 2, tzinfo=timezone.utc), datetime(2200, 1, 2, tzinfo=timezone.utc)):
+                with self.subTest(target=name, now=now), patch.object(broker, "datetime", wraps=datetime) as clock:
+                    clock.now.return_value = now
+                    with self.assertRaisesRegex(ValueError, "expired"):
+                        broker.validate(self.request(name), policy)
+
+    def test_explicit_timezone_aware_temporary_grants_accept_before_expiry(self):
+        now = datetime(2026, 12, 31, 23, 0, tzinfo=timezone.utc)
+        for name in self.targets:
+            for expiry in ("2027-01-01T00:00:00+00:00", "2027-01-01T02:00:00+02:00", "2027-01-01T00:00:00Z"):
+                with self.subTest(target=name, expiry=expiry), patch.object(broker, "datetime", wraps=datetime) as clock:
+                    clock.now.return_value = now
+                    policy = copy.deepcopy(self.policy)
+                    policy["targets"][name]["expires"] = expiry
+                    self.assertEqual(broker.validate(self.request(name), policy), policy["targets"][name])
+
+    def test_present_expiry_must_be_nonempty_parseable_and_timezone_aware(self):
+        invalid = (None, False, 123, [], {}, "", " \t\n", "not-a-timestamp", "null",
+                   "2027-01-01", "2027-01-01T00:00:00", "2027-01-01T00:00:00+25:00")
+        for name in self.targets:
+            for expiry in invalid:
+                with self.subTest(target=name, expiry=expiry):
+                    policy = copy.deepcopy(self.policy)
+                    policy["targets"][name]["expires"] = expiry
+                    with self.assertRaises(ValueError):
+                        broker.validate(self.request(name), policy)
+
+    def test_removing_either_real_target_revokes_its_standing_grant(self):
+        for name in self.targets:
+            for now in (datetime(2027, 1, 2, tzinfo=timezone.utc), datetime(2200, 1, 2, tzinfo=timezone.utc)):
+                with self.subTest(target=name, now=now), patch.object(broker, "datetime", wraps=datetime) as clock:
+                    clock.now.return_value = now
+                    value = self.request(name)
+                    policy = copy.deepcopy(self.policy)
+                    del policy["targets"][name]
+                    with self.assertRaisesRegex(ValueError, "not authorized"):
+                        broker.validate(value, policy)
 
 
 class DurableQueue(unittest.TestCase):

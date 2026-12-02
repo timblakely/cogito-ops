@@ -134,8 +134,11 @@ are provenance assertions, not independent build attestation.
 The trusted policy extension permits the actual coding host's `opencode-coding`
 HelmRelease image rollout (`opencode-coding-iteration`, candidate repository
 `registry.timblakely.com/timblakely/coding/opencode-cogito`) alongside
-`coding-preview` (`coding-preview-iteration`). Both expire
-`2027-01-01T00:00:00Z`. The preview pod alone has no mounted secrets or API token,
+`coding-preview` (`coding-preview-iteration`). Both are standing narrow grants
+with no scheduled expiry. Administrators revoke target authority through policy
+changes or submitter access through handoff credential rotation; active request
+outcomes still require inspection. Temporary grants may supply an optional
+expiry, enforced fail-closed when present. The preview pod alone has no mounted secrets or API token,
 nonroot/read-only execution and default-deny ingress/egress; the coding host
 keeps its existing coding-scoped credentials and networking unchanged.
 A separate dispatcher holds the admin API password;

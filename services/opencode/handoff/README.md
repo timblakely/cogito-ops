@@ -30,7 +30,7 @@ coding client -- mTLS :1234 --> dedicated rootless BuildKit pod
 | `broker.py` | Authenticated submit/status API and durable SQLite journal; validates the allowed payload and serializes active requests per target. No admin OpenCode password, Kubernetes token or outbound network access. |
 | `dispatcher.py` | Separate trusted deployment with the admin OpenCode password and broker admin token. Delivers a fixed command to a deterministic, dedicated admin session; it is not a general coding-to-admin prompt gateway. |
 | `admin.py` | Trusted code mounted into the administration host, independently validates its mounted policy, publishes the single permitted image edit and verifies the rollout. Does not execute source-repository build scripts except the trusted repository validation entrypoint. |
-| `policy.json` | Administrator-owned target grants: repository, manifest, workload, Flux owner, expected smoke path, authorization identifier and expiry. A receipt cannot grant or widen permission. |
+| `policy.json` | Administrator-owned target grants: repository, manifest, workload, Flux owner, expected smoke path, authorization identifier and optional expiry. A receipt cannot grant or widen permission. |
 
 Coding retains read-only GitHub credentials and receives no Kubernetes identity,
 vault service account, admin password, browser profile or general administration
@@ -136,8 +136,14 @@ administrator verifies registry identity/digest, not source reproducibility.
 
 ### Explicit target grants
 
-The policy extension covers these two targets; it is not evidence that either
-has completed a live rollout. Both grants expire `2027-01-01T00:00:00Z`.
+The policy covers these two targets as standing narrow grants with no scheduled
+expiry; it is not evidence that either has completed a live rollout. An absent
+`expires` field means the grant stands until explicitly revoked. Temporary
+grants may specify `expires`, which is enforced fail-closed when present.
+Administrators revoke target authority through trusted policy changes and can
+revoke submitter access by rotating the projected handoff credentials. Credential
+rotation is not a rollback or proof that an already submitted write stopped;
+inspect active requests before resolving their outcomes.
 
 | Target | Authorization identifier | Candidate repository | Managed object |
 | --- | --- | --- | --- |
@@ -299,7 +305,8 @@ The mounted admin helper:
 The journal normally advances `queued -> dispatching -> dispatched -> running
 -> succeeded`; the admin can claim directly from `dispatching` if delivery and
 execution overlap. Claimed execution failures become sticky `needs-inspection`.
-Invalid queued grants are marked `failed`. If a grant expires or is revoked
+Invalid queued grants are marked `failed`. If a temporary grant expires or any
+grant is revoked
 after delivery has begun (`dispatching` or `dispatched`), the request becomes
 `needs-inspection` instead: its target stays blocked, but unrelated queue entries
 can proceed. Policy invalidation is not evidence that execution never started.
@@ -349,7 +356,8 @@ than trusted from a coding checkout.
 
 Before reporting deployment success, record actual evidence for authenticated
 build/status, denied admin/API/gateway access from coding, registry cross-prefix
-write/delete denials, policy expiry/target/precondition rejection, successful
+write/delete denials, revocation/target/precondition rejection and optional
+temporary-grant expiry enforcement, successful
 digest publication, full validation, exact Flux revision/pod digest and HTTP
 smoke. For actual coding-host rollout, also record HelmRelease observedGeneration
 and Ready, all selected init/runtime digests, authenticated `/api/info`, and

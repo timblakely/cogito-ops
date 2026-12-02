@@ -76,8 +76,12 @@ client.
 The policy extension grants actual `opencode-coding` image iteration with
 authorization `opencode-coding-iteration` and candidate repository
 `registry.timblakely.com/timblakely/coding/opencode-cogito`, alongside the retained
-`coding-preview` grant (`coding-preview-iteration`). Both expire
-`2027-01-01T00:00:00Z`. The coding grant changes only the HelmRelease controller's
+`coding-preview` grant (`coding-preview-iteration`). Both are standing narrow
+grants with no scheduled expiry: omitted `expires` means standing until explicit
+revocation. Administrators revoke target authority through policy changes or
+submitter access through handoff credential rotation, without assuming active
+writes stopped. Temporary grants may set an optional expiry, enforced
+fail-closed when present. The coding grant changes only the HelmRelease controller's
 shared image repository/tag for `configure-paseo`, `main` and `paseo`, leaving
 `install-buildctl` and all non-image settings unchanged. It requires exact
 repository/live HelmRelease/Deployment current-image preconditions,

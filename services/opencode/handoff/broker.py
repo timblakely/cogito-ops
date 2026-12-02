@@ -26,8 +26,18 @@ def validate(payload, rules=None):
     target = rules["targets"].get(payload["target"])
     if not target or payload["authorization"] != target["authorization"]:
         raise ValueError("target is not authorized")
-    if datetime.now(timezone.utc) >= datetime.fromisoformat(target["expires"]):
-        raise ValueError("target authorization has expired")
+    if "expires" in target:
+        expiration = target["expires"]
+        if not isinstance(expiration, str) or not expiration:
+            raise ValueError("target expiry must be a timezone-aware timestamp")
+        try:
+            expiration = datetime.fromisoformat(expiration)
+        except ValueError:
+            raise ValueError("target expiry must be a timezone-aware timestamp") from None
+        if expiration.tzinfo is None or expiration.utcoffset() is None:
+            raise ValueError("target expiry must be a timezone-aware timestamp")
+        if datetime.now(timezone.utc) >= expiration:
+            raise ValueError("target authorization has expired")
     if not re.fullmatch(re.escape(target["repository"]) + r"@sha256:[a-f0-9]{64}", payload["image"]):
         raise ValueError("image must be a digest in the target's authorized repository")
     if not re.fullmatch(r"[a-f0-9]{40}", payload["source_revision"]):

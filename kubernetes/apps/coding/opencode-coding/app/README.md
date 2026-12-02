@@ -465,8 +465,12 @@ not secret scanning, and the receipt's source SHA/snapshot hash are assertions,
 not independent attestation. The policy extension grants `opencode-coding`
 (`opencode-coding-iteration`, repository
 `registry.timblakely.com/timblakely/coding/opencode-cogito`) as well as the retained
-`coding-preview` target. Both grants expire `2027-01-01T00:00:00Z`; no admin
-OpenCode or broad production targets are granted. The broker journals typed
+`coding-preview` target. Both are standing narrow grants with no scheduled
+expiry. Administrators revoke target authority through policy changes or
+submitter access through handoff credential rotation; inspect active requests
+separately. Optional expiry is supported for temporary grants and enforced
+fail-closed when present. No admin OpenCode or broad production targets are
+granted. The broker journals typed
 requests, a separate trusted dispatcher holds the admin API password, and trusted
 mounted admin code validates and publishes the same tree from a request-private jj
 repository/store, then verifies Flux and the running digest. It does not move
