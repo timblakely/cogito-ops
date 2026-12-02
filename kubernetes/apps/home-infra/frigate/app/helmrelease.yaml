@@ -324,15 +324,22 @@ spec:
             proxy:
               - path: /tmp
       media:
+        type: nfs
+        server: nuglab-storage.internal
+        path: /volume1/nuglab
+        advancedMounts:
+          frigate:
+            main:
+              - path: /media/frigate
+                subPath: Frigate
+      media-legacy:
         type: persistentVolumeClaim
         forceRename: ${APP}-media
         accessMode: ReadWriteOnce
         storageClass: ceph-block
         size: 20Gi
         advancedMounts:
-          frigate:
-            main:
-              - path: /media/frigate
+          frigate: {}
       segment-cache:
         type: emptyDir
         medium: Memory
@@ -367,7 +374,9 @@ spec:
                 - ${CLUSTER_CIDR}
 
             record:
-              enabled: false
+              enabled: true
+              continuous:
+                days: 14
 
             detectors:
               ov:

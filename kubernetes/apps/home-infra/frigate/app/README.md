@@ -129,6 +129,36 @@ repoints the route to the old gate path; until then no rollback is needed.
 > `kustomize` `prune: true` deletes PVC `frigate` (SQLite DB + config.yml). Do
 > not apply a Kustomization whose inventory lacks that PVC.
 
+## Storage
+
+| Volume | Where | Notes |
+| --- | --- | --- |
+| `/media/frigate` | `nuglab-storage.internal:/volume1/nuglab`, kubelet `subPath: Frigate` | Recordings archive on the NAS. No PV object means the volume lifecycle can never auto-delete it; workloads that mount the share can still modify or remove data. NAS-side quota and backup status are unverified. |
+| `/tmp/cache` | tmpfs `emptyDir` (512 Mi) | Segment cache; completed segments are transferred from RAM to `/media/frigate`. |
+| `/config` | PVC `frigate` (Ceph `ceph-block`, 5 Gi) | SQLite DB + `config.yml`; volsync/kopia-backed (see `kopiur.yaml`). Unchanged by the NFS move. |
+| — (kept alive, unmounted) | PVC `frigate-media` (Ceph `ceph-block`, 20 Gi) | Rollback anchor from the pre-NFS layout, held by the `media-legacy` persistence key with the original spec and `forceRename`; `advancedMounts: frigate: {}` keeps it rendered by the release (so Helm cannot delete it) while attaching it to nothing. |
+
+- Removing the `media-legacy` persistence key makes Helm **delete** `frigate-media`
+  (it is release-owned); keep it until the operator has explicitly retired the
+  rollback anchor and verified the NAS path holds what must survive.
+- The NAS child path `/volume1/nuglab/Frigate` is provisioned and preflighted:
+  created empty; the export root-squashes root to `uid 1024/gid 100` and full
+  write/read/sync/rename/delete semantics were verified; `mountOptions` are
+  deliberately left unset, matching the known-good native NFS behavior on these
+  nodes (preflight observed NFSv4.1 with the client's default options).
+- Recording retention (approved: 14 days continuous) uses the installed-0.18.3
+  keys,
+  `record.enabled: true` with `record.continuous.days: 14` — the Git seed carries
+  them for fresh config volumes; the live runtime file gets the same keys via
+  `GET /api/config/raw` → `POST /api/config/save?save_option=restart` (validates
+  before write) as an operator action. `alerts`/`detections` keep their 10-day
+  defaults, `motion.days` defaults to `0`, and continuous coverage is
+  `max(continuous, motion)`; review-item holds and exports persist beyond the
+  window as Frigate exceptions. No per-camera overrides exist (no cameras yet);
+  measured capacity sizing is pending camera commissioning.
+- `kopiur` backs up only the config PVC; NAS-side backup of the recordings
+  archive is unverified.
+
 ## Verification
 
 | Check | Command | Expected |
