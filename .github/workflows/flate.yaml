@@ -5,13 +5,16 @@ name: "Flate"
 on:
   pull_request:
     branches: ["main"]
+  push:
+    branches: ["main"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pre-job:
@@ -22,6 +25,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 2
       - name: Get Changed Files
         id: changed-files
         uses: tj-actions/changed-files@24d32ffd492484c1d75e0c0b894501ddb9d30d62 # v47.0.0
@@ -39,7 +44,7 @@ jobs:
     name: Flate Test
     needs: pre-job
     runs-on: ubuntu-latest
-    if: ${{ needs.pre-job.outputs.any_changed == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.pre-job.outputs.any_changed == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -60,7 +65,7 @@ jobs:
       matrix:
         resources: ["hr", "ks"]
       fail-fast: false
-    if: ${{ needs.pre-job.outputs.any_changed == 'true' }}
+    if: ${{ github.event_name == 'pull_request' && needs.pre-job.outputs.any_changed == 'true' }}
     steps:
       - name: Checkout Pull Request Branch
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -109,6 +114,7 @@ jobs:
           message-id: "${{ github.event.pull_request.number }}/kubernetes/${{ matrix.resources }}"
           message: ${{ steps.diff.outputs.comment }}
 
+  # LINT.IfChange
   flate-status:
     name: Flate Success
     needs: ["pre-job", "test", "diff"]
@@ -117,17 +123,26 @@ jobs:
     steps:
       - name: Check validation results
         env:
+          EVENT_NAME: ${{ github.event_name }}
           PRE_JOB: ${{ needs.pre-job.result }}
           CHANGED: ${{ needs.pre-job.outputs.any_changed }}
           TEST: ${{ needs.test.result }}
           DIFF: ${{ needs.diff.result }}
         run: |
           test "$PRE_JOB" = success
-          if [ "$CHANGED" = true ]; then
+          if [ "${EVENT_NAME:-pull_request}" = workflow_dispatch ]; then
             test "$TEST" = success
-            test "$DIFF" = success
+            test "$DIFF" = skipped
+          elif [ "$CHANGED" = true ]; then
+            test "$TEST" = success
+            if [ "${EVENT_NAME:-pull_request}" = pull_request ]; then
+              test "$DIFF" = success
+            else
+              test "$DIFF" = skipped
+            fi
           else
             test "$CHANGED" = false
             test "$TEST" = skipped
             test "$DIFF" = skipped
           fi
+  # LINT.ThenChange(scripts/test_flate_ci.py)

@@ -15,6 +15,86 @@ to every agent, including delegated agents.
 - Push and reconcile when authorized by the task. Do not create a PR unless
   requested. Check the deployed revision and health before reporting success.
 
+# Operator priorities and engineering style
+
+- **Simplicity and maintainability first:** Prefer the simplest working
+  solution over clever abstractions, custom frameworks, or multi-layer
+  indirection.
+- **Upstream over de-novo:** Prefer maintained upstream Helm charts and
+  container images over custom code, forks, sidecars, or bespoke wrappers.
+  Before inventing a pattern, check `onedr0p/home-ops` and
+  `aclerici38/home-ops` for established home-ops prior art.
+- **Tie-breaker (`onedr0p` vs. `aclerici38`):** When those two repos differ,
+  choose less churn and higher maintainability. **Exception:** For UniFi,
+  Ubiquiti, VLANs, and cluster networking, mirror `onedr0p/home-ops` 1:1.
+- **Pragmatic DRY:** Reuse shared components (`app-template`, `kopiur`, `cnpg`,
+  `external-secret`) when they genuinely reduce boilerplate; do not force rigid
+  Kustomize patch gymnastics when a simpler manifest is easier to maintain.
+- **GSD over ceremony (not mission-critical):** Do not introduce unsolicited
+  soak periods, time-delayed dual-running migrations, one-off preflight/smoke
+  Job manifests, canary pipelines, or benchmark harnesses. Validate offline
+  with Flate (`scripts/flate.sh test` — never `flux-local`), push, reconcile,
+  confirm pods come up Ready, and move on.
+- **Crown jewel — Immich:** Personal photos, videos, and DB metadata in
+  `home-infra/immich` (including its CNPG backups stored in `storage/garage`)
+  are the only irreplaceable data in this cluster (ML/embedding data is
+  expendable). Always verify backups and take explicit care before any
+  destructive storage or database change touching Immich or `storage/garage`.
+- **Local-first custom builds:** WAN upload is constrained (40 Mbit). When a
+  custom image is genuinely required, build in-cluster via BuildKit and push to
+  LAN Zot (`registry.${DOMAIN_NAME}`). Never upload images over WAN or deploy
+  `:latest`.
+- **Clean retirement:** When retiring a workload, lane, or service, remove its
+  manifests, PVCs, Jobs, workflows, empty directories, and helper scripts in
+  the same change.
+
+# Zero comments by default
+
+Write **zero comments** in source code, scripts, and Kubernetes/Talos YAML by
+default. Do not narrate what code or YAML does, do not add section-divider
+banners, do not record change history or reasoning inline, and do not restate
+field names or defaults.
+
+- **Sole prose exception:** When something is genuinely opaque and unintuitive
+  (a hardware quirk, kernel/upstream bug workaround, or non-obvious invariant),
+  write **1–2 terse lines**, and prefer linking to a Markdown doc for longer
+  exposition when warranted (the link line does not count toward the 1–2 line
+  limit).
+- **Keep external references in sync:** Whenever code or YAML couples to an
+  external doc or another file, bracket the coupled block with
+  `# LINT.IfChange` and `# LINT.ThenChange(<repo-relative-path>)` so agents and
+  CI update every linked location in the same change.
+- **Allowed tool directives (not prose):** `# yaml-language-server: $schema=...`,
+  `# renovate: ...`, `# LINT.IfChange`, `# LINT.ThenChange(...)`,
+  `# shellcheck disable=...`, `# type: ignore`, `# nolint`, license headers,
+  and generated-file banners.
+- **Do not trade comment spam for README spam:** Do not create per-subdirectory
+  `README.md` files to relocate deleted comments. At most one concise
+  `<app>/README.md` (or a file under `plans/`) should exist, and only when
+  non-obvious operational context is genuinely needed.
+
+# Repository layout and safety invariants
+
+- `kubernetes/` — Flux GitOps manifests and reusable components. Read
+  [kubernetes/AGENTS.md](kubernetes/AGENTS.md) (and
+  [kubernetes/components/AGENTS.md](kubernetes/components/AGENTS.md) /
+  [kubernetes/apps/llm/AGENTS.md](kubernetes/apps/llm/AGENTS.md)) before
+  editing manifests.
+- `services/` — All custom Dockerfiles, patches, and container test harnesses
+  (no new top-level `docker/`, `patches/`, or code directories). Read
+  [services/AGENTS.md](services/AGENTS.md).
+- `talos/` — Talos machine configs and schematics. Read
+  [talos/AGENTS.md](talos/AGENTS.md). **Never shut down `iggy` or use Talos
+  `powercycle` mode; restart only.**
+- `plans/` — Concise Markdown design docs and benchmark summaries only. Read
+  [plans/AGENTS.md](plans/AGENTS.md).
+- `scripts/` — Reusable operational and validation scripts. Read
+  [scripts/AGENTS.md](scripts/AGENTS.md).
+- Respect GPU node taints, `gaming-interactive` priority on `amnesia`, and node
+  tenancy rules in [kubernetes/NODE-TENANCY.md](kubernetes/NODE-TENANCY.md).
+- Always validate Kubernetes/Flux changes with `scripts/flate.sh test` before
+  publishing. Never use `flux-local`.
+
 # Execution environments
 
 The existing cluster OpenCode host is the trusted admin environment; the coding
@@ -63,22 +143,3 @@ lacks access, stop the credential-dependent operation and report the exact
 missing access. Do not retry with plain `op`, `op-me`, or `op signin`, and do
 not create repeated approval prompts. Personal-account authentication is
 allowed only when the user explicitly requests it for that operation.
-
-Chezmoi secret templates must use the same headless helper (or inline its
-source before the helper exists on a fresh restore). The LiteLLM API key must
-be fetched from `op://kubernetes/litellm/LITELLM_HERMES_API_KEY` on apply and
-must never be stored in the chezmoi repository, even encrypted.
-
-# Code documentation
-
-Do not add explanatory comments to source code. Prefer self-documenting code
-(names, small functions, types). When an explanation is genuinely needed
-(architecture, a tricky algorithm, a workaround, setup steps), write it in a
-Markdown document instead: the nearest component `README.md`, a file under
-`docs/`, or the relevant `kubernetes/apps/<app>/README.md`. Keep it updated in
-the same change as the code it documents.
-
-Accepted exceptions are directives, not prose: license headers, generated-file
-banners, lint/tool directives (`eslint-disable`, `# type: ignore`, `# nolint`),
-and comments inside code blocks in Markdown documents. Do not strip or migrate
-pre-existing comments unless the change is explicitly about that.

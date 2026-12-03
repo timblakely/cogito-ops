@@ -1,0 +1,48 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Repo Lint
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Repo Lint & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+      - name: Run LINT.IfChange unit tests
+        run: python3 -m unittest discover -s scripts -p 'test_check_ifchange.py' -v
+      - name: Verify all LINT.ThenChange targets exist
+        run: python3 scripts/check-ifchange.py --verify-targets
+      - name: Check LINT.IfChange couplings on changed files
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            BASE="$PR_BASE"
+          else
+            BASE="$PUSH_BEFORE"
+          fi
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ]; then
+            git diff -U0 "$BASE" HEAD | python3 scripts/check-ifchange.py --diff-stdin
+          fi
+      - name: Run inbox service unit tests
+        run: python3 -m unittest discover -s services/inbox/tests -p 'test_*.py' -v

@@ -31,18 +31,30 @@ class StatusGateTests(unittest.TestCase):
         self.assertIn("pre-job", job["needs"])
         script = job["steps"][0]["run"]
         cases = [
-            ("success", "true", "success", "success", True),
-            ("success", "false", "skipped", "skipped", True),
-            ("failure", "", "skipped", "skipped", False),
-            ("cancelled", "", "skipped", "skipped", False),
-            ("success", "true", "failure", "success", False),
-            ("success", "true", "success", "cancelled", False),
-            ("success", "true", "skipped", "skipped", False),
-            ("success", "", "skipped", "skipped", False),
+            ("pull_request", "success", "true", "success", "success", True),
+            ("pull_request", "success", "false", "skipped", "skipped", True),
+            ("pull_request", "failure", "", "skipped", "skipped", False),
+            ("pull_request", "cancelled", "", "skipped", "skipped", False),
+            ("pull_request", "success", "true", "failure", "success", False),
+            ("pull_request", "success", "true", "success", "cancelled", False),
+            ("pull_request", "success", "true", "skipped", "skipped", False),
+            ("pull_request", "success", "", "skipped", "skipped", False),
+            ("push", "success", "true", "success", "skipped", True),
+            ("push", "success", "false", "skipped", "skipped", True),
+            ("push", "success", "true", "failure", "skipped", False),
+            ("workflow_dispatch", "success", "false", "success", "skipped", True),
+            ("workflow_dispatch", "success", "false", "failure", "skipped", False),
         ]
-        for pre, changed, test, diff, passes in cases:
-            with self.subTest(pre=pre, changed=changed, test=test, diff=diff):
-                env = dict(os.environ, PRE_JOB=pre, CHANGED=changed, TEST=test, DIFF=diff)
+        for event_name, pre, changed, test, diff, passes in cases:
+            with self.subTest(event=event_name, pre=pre, changed=changed, test=test, diff=diff):
+                env = dict(
+                    os.environ,
+                    EVENT_NAME=event_name,
+                    PRE_JOB=pre,
+                    CHANGED=changed,
+                    TEST=test,
+                    DIFF=diff,
+                )
                 result = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True)
                 self.assertEqual(result.returncode == 0, passes)
 
