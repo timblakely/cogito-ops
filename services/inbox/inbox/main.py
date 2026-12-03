@@ -32,11 +32,13 @@ def _read(path):
 def run_intake(env=os.environ):
     from .api import TokenReviewAuth, serve
     intake = IntakeStore(env["INBOX_INTAKE_DB"])
+    ca_file = env.get("INBOX_API_CA", "/etc/inbox/kube-ca/ca.crt")
     auth = TokenReviewAuth(env["INBOX_TOKEN_FILE"],
-                           json.loads(env["INBOX_PRINCIPAL_ALLOWLIST"]))
+                           json.loads(env["INBOX_PRINCIPAL_ALLOWLIST"]),
+                           ca_file=ca_file)
     internal_auth = TokenReviewAuth(
         env["INBOX_TOKEN_FILE"], {env["INBOX_INTERNAL_USER"]: env["INBOX_INTERNAL_USER"]},
-        audience=env.get("INBOX_INTERNAL_AUDIENCE", "inbox-internal"))
+        audience=env.get("INBOX_INTERNAL_AUDIENCE", "inbox-internal"), ca_file=ca_file)
     server = serve(intake, auth, internal_auth, env["INBOX_INTERNAL_USER"],
                    port=int(env.get("INBOX_LISTEN_PORT", "8443")))
     log.info("inbox intake listening on %s", env.get("INBOX_LISTEN_PORT", "8443"))
@@ -55,7 +57,7 @@ def run_dispatcher(env=os.environ):
     paseo_auth = _read(env["INBOX_PASEO_AUTH_FILE"])
     bearer = paseo_auth.split(" ", 1)[1] if paseo_auth.startswith("Bearer ") else paseo_auth
     launcher = SessionLauncher(PaseoClient(env["INBOX_PASEO_URL"], bearer))
-    intake = IntakeClient(env["INBOX_INTAKE_URL"], _read(env["INBOX_INTAKE_TOKEN_FILE"]))
+    intake = IntakeClient(env["INBOX_INTAKE_URL"], env["INBOX_INTAKE_TOKEN_FILE"])
 
     def alert(kind, request_id, reason):
         log.warning("inbox-alert kind=%s request=%s reason=%s", kind, request_id, reason)

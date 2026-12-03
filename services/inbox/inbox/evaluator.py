@@ -13,10 +13,13 @@ malformed to hold and timeout to expired-hold (design E01/TM12).
 """
 
 import json
+import re
 import urllib.error
 import urllib.request
 
 VERDICTS = ("approve", "hold", "deny")
+
+REASON_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 _SCHEMA = {
     "type": "object",
@@ -64,7 +67,9 @@ def build_body(request, entry):
     return {
         "model": "gpt-6-astra",
         "instructions": _SYSTEM,
-        "input": "Quoted request data:\n" + sanitize_for_evaluator(request, entry),
+        "input": [{"role": "user", "content": [{"type": "input_text",
+                                                "text": "Quoted request data:\n"
+                                                + sanitize_for_evaluator(request, entry)}]}],
         "reasoning": {"effort": "low"},
         "store": False,
         "text": {
@@ -76,6 +81,34 @@ def build_body(request, entry):
             }
         },
     }
+
+
+def _parse_body(raw):
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        pass
+    response = None
+    deltas = []
+    for line in raw.splitlines():
+        if not line.startswith("data:"):
+            continue
+        try:
+            event = json.loads(line[5:].strip())
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        etype = event.get("type")
+        if etype in ("response.completed", "response.done"):
+            response = event.get("response") or event
+        elif etype == "response.output_text.delta":
+            deltas.append(event.get("delta", ""))
+    if isinstance(response, dict):
+        return response
+    if deltas:
+        return {"output_text": "".join(deltas)}
+    raise ValueError("no response payload")
 
 
 def _extract_text(payload):
@@ -100,13 +133,13 @@ def parse_verdict(raw_text):
     if obj["verdict"] not in VERDICTS:
         return EvaluatorResult("malformed", "verdict_not_enum")
     reason = obj["reason_code"]
-    if not isinstance(reason, str) or not 1 <= len(reason) <= 64:
+    if not isinstance(reason, str) or not REASON_RE.match(reason):
         return EvaluatorResult("malformed", "bad_reason_code")
     return EvaluatorResult(obj["verdict"], reason)
 
 
 class Evaluator:
-    def __init__(self, base_url, api_key, timeout=20):
+    def __init__(self, base_url, api_key, timeout=45):
         self._base = base_url.rstrip("/")
         self._key = api_key
         self._timeout = timeout
@@ -119,7 +152,11 @@ class Evaluator:
                      "Authorization": "Bearer " + self._key})
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
+                raw = resp.read().decode("utf-8")
+        except (urllib.error.URLError, TimeoutError, OSError):
             return EvaluatorResult("timeout", "evaluator_unreachable")
+        try:
+            payload = _parse_body(raw)
+        except ValueError:
+            return EvaluatorResult("malformed", "unparseable_output")
         return parse_verdict(_extract_text(payload))

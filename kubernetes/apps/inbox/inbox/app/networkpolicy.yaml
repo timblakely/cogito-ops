@@ -41,11 +41,9 @@ spec:
       ports:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
-    - to:
-        - ipBlock:
-            cidr: ${LAN_CIDR}
-      ports:
-        - {protocol: TCP, port: 6443}
+    # API access for TokenReview is the kube-apiserver entity in
+    # ./ciliumnetworkpolicy.yaml: node IPs are the host entity in Cilium and
+    # are never matched by an ipBlock rule.
 ---
 # The privileged side: no ingress at all, and no cluster API access. Its
 # entire reachable surface is the intake lane, LiteLLM, and Paseo.

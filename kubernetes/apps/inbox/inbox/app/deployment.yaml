@@ -35,7 +35,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: intake
-          image: registry.timblakely.com/timblakely/inbox:homeops-e66069ff9c61a6e1@sha256:af4ecd0d0daac1c97c8e3a92f5649545c594dae4d606954756d5cf9cfebf16b5
+          image: registry.timblakely.com/timblakely/inbox:homeops-53b6d7b3e5995c43@sha256:5cbf6526bfa43266355975cd909ca3c3f19f205e1d233872856abbef664a1c95
           imagePullPolicy: IfNotPresent
           ports:
             - name: api
@@ -55,7 +55,7 @@ spec:
               value: system:serviceaccount:inbox:inbox-dispatcher
             - name: INBOX_PRINCIPAL_ALLOWLIST
               value: >-
-                {"system:serviceaccount:coding:opencode-coding": "coding-sandbox"}
+                {"system:serviceaccount:coding:default": "coding-sandbox"}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -71,9 +71,16 @@ spec:
             - name: tokenreview-token
               mountPath: /var/run/secrets/tokenreview
               readOnly: true
+            - name: kube-ca
+              mountPath: /etc/inbox/kube-ca
+              readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: inbox-intake-data}
+        - name: kube-ca
+          configMap:
+            name: kube-root-ca.crt
+            defaultMode: 0400
         - name: tokenreview-token
           projected:
             defaultMode: 0400
@@ -118,7 +125,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: dispatcher
-          image: registry.timblakely.com/timblakely/inbox:homeops-e66069ff9c61a6e1@sha256:af4ecd0d0daac1c97c8e3a92f5649545c594dae4d606954756d5cf9cfebf16b5
+          image: registry.timblakely.com/timblakely/inbox:homeops-53b6d7b3e5995c43@sha256:5cbf6526bfa43266355975cd909ca3c3f19f205e1d233872856abbef664a1c95
           imagePullPolicy: IfNotPresent
           env:
             - name: INBOX_ROLE

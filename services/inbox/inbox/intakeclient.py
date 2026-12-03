@@ -10,16 +10,20 @@ class IntakeUnavailable(Exception):
 
 
 class IntakeClient:
-    def __init__(self, base_url, token, timeout=10):
+    def __init__(self, base_url, token_file, timeout=10):
         self._base = base_url.rstrip("/")
-        self._token = token
+        self._token_file = token_file
         self._timeout = timeout
+
+    def _token(self):
+        with open(self._token_file, "r", encoding="utf-8") as handle:
+            return handle.read().strip()
 
     def _call(self, method, path, body=None):
         req = urllib.request.Request(
             self._base + path, method=method,
             data=None if body is None else json.dumps(body).encode("utf-8"),
-            headers={"Authorization": "Bearer " + self._token,
+            headers={"Authorization": "Bearer " + self._token(),
                      **({} if body is None else {"Content-Type": "application/json"})})
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:

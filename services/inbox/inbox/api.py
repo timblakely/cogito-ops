@@ -11,6 +11,7 @@ mirrors, nothing else.
 """
 
 import json
+import ssl
 import threading
 import time
 import urllib.error
@@ -25,12 +26,14 @@ MAX_BODY = 4096
 
 class TokenReviewAuth:
     def __init__(self, token_file, allowlist, api_server="https://kubernetes.default.svc",
-                 audience="toolbridge", timeout=5):
+                 audience="toolbridge", timeout=5, ca_file=None):
         self._token_file = token_file
         self._allowlist = dict(allowlist)
         self._api_server = api_server.rstrip("/")
         self._audience = audience
         self._timeout = timeout
+        self._ssl = (ssl.create_default_context(cafile=ca_file)
+                     if ca_file else ssl.create_default_context())
 
     def principal(self, bearer):
         if not bearer:
@@ -51,14 +54,16 @@ class TokenReviewAuth:
             headers={"Content-Type": "application/json",
                      "Authorization": "Bearer " + sa_token})
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+            with urllib.request.urlopen(req, timeout=self._timeout,
+                                        context=self._ssl) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
             return None
         status = payload.get("status") or {}
         if not status.get("authenticated"):
             return None
-        return self._allowlist.get(status.get("username"))
+        username = (status.get("user") or {}).get("username") or status.get("username")
+        return self._allowlist.get(username)
 
 
 class RateLimiter:

@@ -167,7 +167,13 @@ class TokenReviewShapeTests(unittest.TestCase):
                                  "username": "system:serviceaccount:llm:evil"}}, None),
                     ({"status": {"authenticated": True,
                                  "username": "system:serviceaccount:coding:box"}},
-                     "coding")):
+                     "coding"),
+                    ({"status": {"authenticated": True,
+                                 "user": {"username": "system:serviceaccount:coding:box"}}},
+                     "coding"),
+                    ({"status": {"authenticated": True,
+                                 "user": {"username": "system:serviceaccount:llm:evil"}}},
+                     None)):
                 with mock.patch("inbox.api.urllib.request.urlopen",
                                 return_value=Resp(payload)):
                     self.assertEqual(auth.principal("user-token"), want)

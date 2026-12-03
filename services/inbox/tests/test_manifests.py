@@ -147,7 +147,7 @@ class Deployment(unittest.TestCase):
     def test_allowlist_admits_only_the_coding_sandbox(self):
         allowlist = json.loads(self.env(self.intake)["INBOX_PRINCIPAL_ALLOWLIST"])
         self.assertEqual(allowlist, {
-            "system:serviceaccount:coding:opencode-coding": "coding-sandbox"})
+            "system:serviceaccount:coding:default": "coding-sandbox"})
 
     def test_no_secret_values_in_env_only_file_paths(self):
         for deploy in self.by_name.values():
@@ -172,6 +172,14 @@ class Deployment(unittest.TestCase):
         env = self.env(self.intake)
         self.assertEqual(env["INBOX_LISTEN_PORT"], "8443")
         self.assertNotIn("INBOX_PORT", env)
+
+    def test_intake_mounts_the_cluster_api_ca(self):
+        pod = self.pod(self.intake)
+        volume = next(v for v in pod["volumes"] if v["name"] == "kube-ca")
+        self.assertEqual(volume["configMap"]["name"], "kube-root-ca.crt")
+        mount = next(m for m in self.container(self.intake)["volumeMounts"]
+                     if m["name"] == "kube-ca")
+        self.assertTrue(mount["readOnly"])
 
     def test_both_lanes_pull_from_the_private_registry(self):
         for deploy in self.by_name.values():
@@ -205,13 +213,22 @@ class Network(unittest.TestCase):
         self.assertEqual(sources, {("coding", "opencode-coding"),
                                    ("inbox", "inbox-dispatcher")})
 
-    def test_intake_egress_reaches_only_dns_and_the_api_server(self):
+    def test_intake_egress_is_dns_only_until_the_cnp_entity(self):
         ports = {p["port"] for rule in self.intake["egress"] for p in rule["ports"]}
-        self.assertEqual(ports, {53, 6443})
+        self.assertEqual(ports, {53})
         blob = json.dumps(self.intake["egress"])
         self.assertNotIn("litellm", blob)
         self.assertNotIn("6767", blob)
+        self.assertNotIn("ipBlock", blob)
         self.assertNotIn("0.0.0.0/0", blob)
+
+    def test_intake_kube_api_access_is_only_the_cnp_entity(self):
+        cnp = by_kind(INBOX_APP / "ciliumnetworkpolicy.yaml",
+                      "CiliumNetworkPolicy")[0]
+        self.assertEqual(cnp["spec"]["endpointSelector"]["matchLabels"],
+                         {"app.kubernetes.io/name": "inbox-intake",
+                          "app.kubernetes.io/instance": "inbox"})
+        self.assertEqual(cnp["spec"]["egress"], [{"toEntities": ["kube-apiserver"]}])
 
     def test_dispatcher_has_no_ingress_and_no_cluster_api_egress(self):
         self.assertEqual(self.dispatcher["ingress"], [])

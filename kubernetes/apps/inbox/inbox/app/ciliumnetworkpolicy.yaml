@@ -1,0 +1,17 @@
+---
+# The intake lane's TokenReview call is its only cluster-API use. Cilium
+# treats every node IP as the host entity, which no ipBlock egress rule
+# matches, so the API path needs the kube-apiserver entity. Scoped to the
+# intake pods only; the dispatcher holds no cluster access at all.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: inbox-intake-kube-api
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: inbox-intake
+      app.kubernetes.io/instance: inbox
+  egress:
+    - toEntities:
+        - kube-apiserver
