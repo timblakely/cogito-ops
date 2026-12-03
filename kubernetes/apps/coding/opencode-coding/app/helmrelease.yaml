@@ -76,6 +76,34 @@ spec:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
+          install-jq:
+            image:
+              repository: registry.timblakely.com/timblakely/coding/opencode-cogito
+              tag: candidate-0d05ba372ab2@sha256:0d05ba372ab299b611304d015a2faadd7fb3d7df949ec331c6e6fb37fca9a39b
+            env:
+              JQ_SOURCE: https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64
+              JQ_SHA256: 5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5
+              HOME: /home/opencode
+              TMPDIR: /tmp
+            command: [/bin/sh, -ec]
+            args:
+              - |
+                set -eu
+                target="$HOME/.local/bin/jq"
+                if [ -x "$target" ] && [ "$(sha256sum "$target" | cut -d " " -f1)" = "$JQ_SHA256" ]; then
+                  exit 0
+                fi
+                staged="$(mktemp "$TMPDIR/jq-1.7.1.XXXXXX")"
+                trap 'rm -f "$staged"' EXIT HUP INT TERM
+                curl --fail --location --silent --show-error --connect-timeout 10 --max-time 600 \
+                  "$JQ_SOURCE" -o "$staged"
+                printf '%s  %s\n' "$JQ_SHA256" "$staged" | sha256sum -c -
+                install -D -m 0755 "$staged" "$target"
+                [ "$(sha256sum "$target" | cut -d " " -f1)" = "$JQ_SHA256" ]
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
         containers:
           main:
             image: *image
@@ -289,6 +317,8 @@ spec:
               - path: /home/opencode
             configure-paseo:
               - path: /home/opencode
+            install-jq:
+              - path: /home/opencode
       workspace:
         existingClaim: opencode-coding-workspace
         advancedMounts:
@@ -307,3 +337,5 @@ spec:
               - {path: /tmp, subPath: paseo}
             configure-paseo:
               - {path: /tmp, subPath: init}
+            install-jq:
+              - {path: /tmp, subPath: install-jq}

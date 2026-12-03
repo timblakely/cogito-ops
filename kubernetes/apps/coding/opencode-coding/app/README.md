@@ -524,7 +524,13 @@ guide.
 The executor permits only semantic image `repository`/`tag` changes under
 `spec.values.controllers.opencode-coding`. The shared image anchor covers
 `initContainers.configure-paseo`, `containers.main` and `containers.paseo`;
-`install-buildctl` and all non-image settings stay unchanged. The expected image
+`install-buildctl` and all non-image settings stay unchanged. `install-jq`
+therefore repeats the same pinned `repository`/`tag` as its own literal rather
+than aliasing that anchor: an alias would place a fourth path inside the
+authorized semantic-change set and every rollout would abort with
+"manifest has semantic changes outside authorized image paths". The installer's
+image is a delivery vehicle only (its `curl`, `sha256sum` and `install`), so it
+intentionally keeps its own tag across candidate rollouts. The expected image
 must be the exact current raw `repository:tag@digest` string, including any
 tag, matching the repository manifest, live HelmRelease and Deployment. The
 receipt is canonical `repository@digest`; a generated candidate tag can differ
@@ -543,3 +549,34 @@ session. Broker state survives that restart. Track the saved ID from a new
 coding session or the trusted admin; a lost session is not a failed write and
 must not trigger a blind resubmission. Actual build-and-roll acceptance remains
 a separate observed test, not a consequence of adding the policy grant.
+
+## Cataloged tool install in `helmrelease.yaml`
+
+`install-jq` delivers the tool-request inbox catalog entry `jq` into the coding
+sandbox exactly as cataloged: id `jq`, version `1.7.1`, method
+`static-binary-fetch`, target `$HOME/.local/bin/jq` (`$HOME` is
+`/home/opencode`), digest
+`5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5` from
+`https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64`
+(`services/inbox/catalog/approved-sources.json`, owner-verified upstream
+release digests). `services/opencode/test_coding_tool_delivery.py` fails if the
+manifest and the catalog entry ever disagree, and exercises the installer body
+against a scratch HOME with a stubbed `curl`.
+
+The init container skips the fetch when the target already exists, is
+executable and hashes to the pinned digest; otherwise it stages a file under
+`$TMPDIR` (`TMPDIR=/tmp`, its own `emptyDir` subPath), verifies `sha256sum`
+before installing, and re-verifies the installed file. A digest mismatch, a failed transfer or an unwritable home
+fails the init container closed, so the pod never starts with an unverified
+binary, and the staging file is removed on every exit path. It mounts exactly
+the home claim and its own scratch directory; no profiles, credentials,
+tokens or other mounts reach it, and it keeps the pod's non-root, drop-all and
+read-only-root filesystem settings. Pod-start egress to the catalog host needs
+no policy change because `opencode-coding-egress` already allows public TCP 443.
+
+This delivers the artifact at the catalog target; it does not change name
+resolution. `PATH` in the image does not include `$HOME/.local/bin` and the
+image still ships `/usr/bin/jq` 1.8.2, and `.mise.toml` pins `aqua:jqlang/jq`
+1.8.1, so `"$HOME/.local/bin/jq"` is the cataloged 1.7.1 while a bare `jq`
+still resolves elsewhere. Making the catalog target win on `PATH` is a separate
+image or project-tooling decision, not part of an install request.
