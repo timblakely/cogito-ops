@@ -223,22 +223,28 @@ class Dispatcher:
             kind = classify_state(state)
             if kind == "running":
                 continue
-            fence = self.store.claim(request["id"], self.claimant)
-            if kind == "bad":
-                self.demote(request, fence, STATUS_HOLD, "G01",
-                            "lead_task_failed", alert_kind="lead-task-failed")
-                continue
             outcome, reason = self._completion_from_session(session, request)
             if outcome == "done":
+                fence = self.store.claim(request["id"], self.claimant)
                 try:
                     self.store.finalize(request["id"], fence, STATUS_DONE,
                                         "lead-task-done", rule="G")
                 except StaleFence:
                     continue
-            else:
+                continue
+            if state == "idle" and outcome is None:
+                # Idle is not completion: the task can be waiting on a
+                # delegated Worker. Stay dispatched and re-check next tick;
+                # only ever one session per request and kind.
+                continue
+            fence = self.store.claim(request["id"], self.claimant)
+            if kind == "bad":
                 self.demote(request, fence, STATUS_HOLD, "G01",
-                            reason or outcome or "lead_task_completion_label_missing",
-                            alert_kind="lead-task-ambiguous")
+                            "lead_task_failed", alert_kind="lead-task-failed")
+                continue
+            self.demote(request, fence, STATUS_HOLD, "G01",
+                        reason or outcome or "lead_task_completion_label_missing",
+                        alert_kind="lead-task-ambiguous")
 
     def _completion_from_session(self, session, request):
         """Completion is structured data only: the inbox-completion label the

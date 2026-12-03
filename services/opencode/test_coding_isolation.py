@@ -347,7 +347,7 @@ class PodCapability(unittest.TestCase):
         egress = next(p for p in policies if "Egress" in p["spec"]["policyTypes"])
         matches = [rule for rule in egress["spec"]["egress"]
                    if rule["to"][0].get("podSelector", {}).get("matchLabels")
-                   == {"app.kubernetes.io/name": "inbox"}]
+                   == {"app.kubernetes.io/name": "inbox-intake"}]
         self.assertEqual(len(matches), 1)
         rule = matches[0]
         self.assertEqual(rule["to"][0]["namespaceSelector"]["matchLabels"],

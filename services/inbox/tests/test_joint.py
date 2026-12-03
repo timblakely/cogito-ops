@@ -251,6 +251,21 @@ class JointConditionTests(unittest.TestCase):
         self.assertEqual(store.get(rid)["status"], "operator-held")
         self.assertEqual(store.get(rid)["reason_code"], "lead_task_failed")
 
+    def test_idle_without_label_waits_then_late_done_finalizes(self):
+        intake, store, catalog, d = build(verdict="approve")
+        rid = submit(intake)
+        d.run_once()
+        agent_id = store.get_session(rid, "lead-task")["session_id"]
+        d.launcher.state = "idle"
+        d.reconcile_dispatched()
+        self.assertEqual(store.get(rid)["status"], STATUS_DISPATCHED)
+        self.assertEqual(len([c for c in d.launcher.created if c[1] == "lead-task"]), 1)
+        d.launcher.set_completion(agent_id, "done")
+        d.reconcile_dispatched()
+        row = store.get(rid)
+        self.assertEqual(row["status"], STATUS_DONE)
+        self.assertEqual(store.get_session(rid, "lead-task")["session_id"], agent_id)
+
     def test_purpose_text_never_reaches_the_admin_lead_task(self):
         intake, store, catalog, d = build(verdict="approve")
         needle = "pleassekrit-4217"
