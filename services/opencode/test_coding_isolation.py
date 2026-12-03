@@ -454,6 +454,70 @@ class PodCapability(unittest.TestCase):
         self.assertEqual(sorted(helpers),
                          ["github-credential-helper.py", "github.gitconfig"])
 
+class InboxDiscoverability(unittest.TestCase):
+    """A constrained route the sandbox cannot find is a route it works around.
+
+    The inbox is the only sanctioned way for a coding session to obtain a tool,
+    so its endpoint, contract and status vocabulary must live where the session
+    actually looks: this pod's own managed filesystem and its lead notes.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.inbox = ROOT / "services/opencode/inbox"
+        cls.client = (cls.inbox / "client.py").read_text()
+        cls.guide = (cls.inbox / "README.md").read_text()
+        cls.persistence = yaml.safe_load((CODING_APP / "helmrelease.yaml").read_text()) \
+            ["spec"]["values"]["persistence"]
+        cls.notes = role_overlay(CODING_APP / "paseo-role-config.yaml")["profileNotes"]
+
+    def test_client_and_guide_are_generated_and_mounted_read_only(self):
+        kustomization = yaml.safe_load((CODING_APP / "kustomization.yaml").read_text())
+        entry = next(g for g in kustomization["configMapGenerator"]
+                     if g["name"] == "coding-inbox-client")
+        self.assertEqual(sorted(f.split("=")[0] for f in entry["files"]),
+                         ["README.md", "client.py"])
+        for shipped in entry["files"]:
+            self.assertTrue((CODING_APP / shipped.split("=", 1)[1]).resolve().is_file(),
+                            shipped)
+        mount = self.persistence["inbox-client"]
+        self.assertEqual(mount["type"], "configMap")
+        self.assertEqual(mount["name"], "coding-inbox-client")
+        self.assertEqual(mount["advancedMounts"],
+                         {"opencode-coding": {"main": [
+                             {"path": "/etc/opencode/inbox", "readOnly": True}]}})
+
+    def test_client_is_stdlib_and_never_handles_a_credential_value(self):
+        self.assertIn("/var/run/secrets/inbox/token", self.client)
+        self.assertIn('"/v1/requests"', self.client)
+        self.assertIn("inbox.inbox.svc.cluster.local:8443", self.client)
+        modules = set(re.findall(r"^(?:import|from) ([a-z_][a-z_0-9]*)", self.client, re.M))
+        self.assertTrue(modules <= {"argparse", "json", "os", "pathlib", "urllib"}, modules)
+        self.assertNotIn("--token", self.client)
+        self.assertNotRegex(self.client, r"print\([^)]*token", re.I)
+        self.assertNotIn('"""', self.client)
+        for forbidden in ("subprocess", "kubectl", "config.json", "opencode-home"):
+            self.assertNotIn(forbidden, self.client)
+
+    def test_guide_states_the_contract_without_privileged_endpoints(self):
+        for required in ("client.py submit", "--catalog-id", "--version", "--purpose",
+                         "POST", "GET", "/v1/requests", "/healthz",
+                         "http://inbox.inbox.svc.cluster.local:8443",
+                         "Authorization: Bearer", "/var/run/secrets/inbox/token",
+                         "INBOX_URL", "INBOX_TOKEN_FILE",
+                         "approved-sources.json", "expired-hold", "dispatched",
+                         "deduplicated"):
+            self.assertIn(required, self.guide)
+        for privileged in ("vmcp", "toolhive", "camofox", "4483", ":6767", ":4096",
+                           "kubernetes.default", "svc.cluster.local:6", "Bearer <token>="):
+            self.assertNotIn(privileged, self.guide)
+
+    def test_lead_notes_point_at_the_route_without_a_credential(self):
+        self.assertIn("/etc/opencode/inbox/client.py", self.notes["lead"])
+        self.assertIn("/etc/opencode/inbox/README.md", self.notes["lead"])
+        self.assertNotIn("token", self.notes["lead"])
+
+
 class BuildKitCapability(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

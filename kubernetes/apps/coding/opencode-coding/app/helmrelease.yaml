@@ -226,6 +226,13 @@ spec:
           opencode-coding:
             main:
               - {path: /var/run/secrets/inbox, readOnly: true}
+      inbox-client:
+        type: configMap
+        name: coding-inbox-client
+        advancedMounts:
+          opencode-coding:
+            main:
+              - {path: /etc/opencode/inbox, readOnly: true}
       buildctl:
         type: emptyDir
         advancedMounts:

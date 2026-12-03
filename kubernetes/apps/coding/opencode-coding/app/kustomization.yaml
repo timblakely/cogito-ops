@@ -37,6 +37,14 @@ configMapGenerator:
       disableNameSuffixHash: true
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: coding-inbox-client
+    files:
+      - client.py=../../../../../services/opencode/inbox/client.py
+      - README.md=../../../../../services/opencode/inbox/README.md
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
   - name: opencode-coding-github
     files:
       - github.gitconfig

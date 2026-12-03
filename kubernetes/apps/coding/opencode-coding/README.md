@@ -253,3 +253,16 @@ to `http://inbox.inbox.svc.cluster.local:8443/v1/requests` using the
 audience-bound identity token projected at `/var/run/secrets/inbox/token`,
 and poll `GET /v1/requests/<id>` with the same token; nothing else about the
 inbox is reachable, and enforcement lives entirely server-side.
+
+That route was until now discoverable only from this file: a session found the
+projected token with nothing naming its purpose, so `/etc/opencode/inbox/` now
+carries the same `client.py` and `README.md` the sandbox needs — the submit and
+status commands, the three-field schema, the closed catalog location, the
+status vocabulary (`submitted`, `eligible`, `released`, `dispatched`, `done`,
+`policy-deny`, `evaluator-deny`, `operator-held`, `expired-hold`), and the
+dedupe rule (`principal` + canonical request hash, so an identical resubmission
+returns the same `request_id`). The client re-reads the projected file per call
+and never echoes it. Discovery is also in the coding lead's profile notes,
+because `configure-paseo.py` bakes notes at container start: both halves land
+together, and this Deployment carries `reloader.stakater.com/auto: "true"`, so
+the ConfigMap change rolls the pod. Sequence it against in-flight coding turns.

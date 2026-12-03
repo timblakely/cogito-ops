@@ -30,6 +30,16 @@ operator escalation sessions and never execute anything. The requester's
 `purpose` text never reaches any admin session; only sanitized catalog
 facts do.
 
+## Requester side
+
+`services/opencode/inbox/` holds the sandbox-facing half: a stdlib `client.py`
+(`submit`, `status`) and the `README.md` that states its contract. Both are
+projected into the coding pod at `/etc/opencode/inbox/` and named in that
+host's lead profile notes, so a session learns the route from its own runtime
+rather than from this repository. Keep them in step with `api.py` and
+`schema.py`: a route the sandbox cannot find is a route it will try to replace
+with a workaround.
+
 ## Paseo contract (live-verified 2026-12-03)
 
 `create_agent` (title 1..60, provider `opencode/cogito-sub/gpt-6.1-sol`,
