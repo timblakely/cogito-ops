@@ -127,9 +127,8 @@ The Flate binary search order and behavior are identical on both sides; the
 two renders only differ in the flux manifests at their two paths.
 
 The gate lives in `.github/workflows/flate.yaml` with summary job id
-`flate-status` and check name `Flate Success`. The legacy `flux-local`
-filename, job id, and `Flux Local Success` check name were retired on
-2026-11-28; any ruleset must require `Flate Success` instead.
+`flate-status` and check name `Flate Success`; any branch ruleset must require
+`Flate Success`.
 Full diffs and diagnostics are retained as artifacts; PR comments are limited
 to 10,000 bytes with a truncation notice. Render failures and partial-render
 diagnostics fail validation, regardless of whether the diff has output.

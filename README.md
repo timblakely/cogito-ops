@@ -125,13 +125,14 @@ Adding a new application follows a standard, repeatable pattern that ensures con
 
 ```text
 .
-├── .taskfiles/           # Taskfile definitions for automation
-├── bootstrap/            # CRDs and initial cluster resources
 ├── kubernetes/           # Main cluster manifests
 │   ├── apps/             # Application definitions (organized by namespace)
-│   ├── components/       # Reusable, composable Kustomize components (aclerici38-style)
+│   ├── bootstrap/        # CRDs and initial cluster resources
+│   ├── components/       # Reusable, composable Kustomize components
 │   └── flux/             # Flux CD bootstrapping and sync logic
-├── scripts/              # Helper scripts for DNS, Talos, and Flux
+├── plans/                # Design docs and benchmark summaries
+├── scripts/              # Helper scripts for DNS, Talos, Flate, and validation
+├── services/             # Custom container builds (in-cluster BuildKit -> LAN Zot)
 ├── talos/                # Talos Linux machine configurations (Jinja2) and schematics
 └── ...
 ```

@@ -20,9 +20,10 @@ that has been fully executed comes here.
 
 | File | Subject | Read instead |
 | --- | --- | --- |
-| `async-agentic-homelab-v4.md` | The v4 design for gateway + Foreman + LiteLLM tiers (implemented) | `kubernetes/acceptance/async-agentic-v4.md`, `kubernetes/apps/llm/opencode/AUTONOMY.md` |
-| `matrix_development_coordination.md` | Design narrative of the pre-Foreman coordinator/Argo project | `kubernetes/acceptance/async-agentic-v4.md`, `kubernetes/apps/llm/opencode/AUTONOMY.md` |
-| `foreman_migration_pathway.md` | The Argo → Foreman migration itself | `kubernetes/acceptance/async-agentic-v4.md`, `kubernetes/apps/llm/opencode/AUTONOMY.md` |
+| `async-agentic-homelab-v4.md` | The v4 design for gateway + Foreman + LiteLLM tiers (implemented) | `plans/archive/async-agentic-v4-acceptance.md`, `kubernetes/apps/llm/opencode/AUTONOMY.md` |
+| `async-agentic-v4-acceptance.md` | Historical v4 acceptance evidence (moved out of `kubernetes/acceptance/`) | `kubernetes/apps/llm/opencode/AUTONOMY.md` |
+| `matrix_development_coordination.md` | Design narrative of the pre-Foreman coordinator/Argo project | `plans/archive/async-agentic-v4-acceptance.md`, `kubernetes/apps/llm/opencode/AUTONOMY.md` |
+| `foreman_migration_pathway.md` | The Argo → Foreman migration itself | `plans/archive/async-agentic-v4-acceptance.md`, `kubernetes/apps/llm/opencode/AUTONOMY.md` |
 | `hermes-incluster-ops.md` | The un-built in-cluster Hermes self-deploy loop: PAT, runner image, `/work` PVC, RBAC tier, post-roll watchdog | `kubernetes/apps/llm/opencode/AUTONOMY.md`, `scripts/agent-notify.md` |
 | `iggy_surgery.md` | Iggy's 2026-09 AMD R9700 cutover (later reversed) | `plans/talos/2026-10-iggy-stock-nvidia.md` |
 | `2026-09-iggy-gpu-p2p.md` | The patched-P2P-driver era on Iggy | `plans/talos/2026-10-iggy-stock-nvidia.md`, `plans/llm/qwen-p2p-benchmark-2026-09-23.md` |

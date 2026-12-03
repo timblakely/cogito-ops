@@ -1,5 +1,7 @@
 # Agentic homelab benchmark notes
 
+> **Raw artifacts offloaded (2026-12-02):** `plans/llm/artifacts/` (44 MB / ~1,267 raw benchmark dumps, logs, and one-off scripts) was archived to NAS share `nuglab-storage.internal:/volume1/nuglab/CogitoLegacyArtifacts/2026-12-02-repo-cleanup/` (and remains in `jj` history prior to this commit).
+
 > **Frozen ledger, not a live scratch pad (last written 2026-09-25).** The
 > `qwen3-8-27b` row marked **current** here is scaled to zero; the Muse "G6
 > restored 2x131k" baseline is gone (the lane now runs the abliterated Q4_K_M

@@ -50,10 +50,9 @@ resources:
     export FLUX_GITHUB_PUBLIC_KEYS=$( \
         curl -fsSL https://api.github.com/meta | \
           jq --raw-output '"github.com "+.ssh_keys[]')  &&\
-    op run --env-file {{ kube_bootstrap_dir }}/.secrets.env --no-masking -- \
+    ~/.local/bin/op-headless run --env-file {{ kube_bootstrap_dir }}/.secrets.env --no-masking -- \
         bash -c 'export ONEPASSWORD_CREDENTIALS_B64=$(echo "$ONEPASSWORD_CREDENTIALS") && \
         minijinja-cli --env {{ kube_bootstrap_dir }}/apps/resources.yaml.j2' | \
-        tee /tmp/bootstrap.yaml | \
         kubectl apply --server-side --filename -
 
 

@@ -3,7 +3,6 @@
 set quiet := true
 set shell := ['bash', '-euo', 'pipefail', '-c']
 
-mod bootstrap "bootstrap"
 mod bs "kubernetes/bootstrap"
 mod kick "kubernetes/flux"
 mod kube "kubernetes"
