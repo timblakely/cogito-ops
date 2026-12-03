@@ -34,7 +34,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: intake
-          image: registry.timblakely.com/timblakely/inbox:homeops-8b4405b5ee959ccf@sha256:419432bfc8aae3e71cf92f85432cb3d9ab68a42c4527c31fd5b09ed306fa61b9
+          image: registry.timblakely.com/timblakely/inbox:homeops-e66069ff9c61a6e1@sha256:af4ecd0d0daac1c97c8e3a92f5649545c594dae4d606954756d5cf9cfebf16b5
           imagePullPolicy: IfNotPresent
           ports:
             - name: api
@@ -42,6 +42,8 @@ spec:
           env:
             - name: INBOX_ROLE
               value: intake
+            - name: INBOX_LISTEN_PORT
+              value: "8443"
             - name: INBOX_INTAKE_DB
               value: /var/lib/inbox/intake.db
             - name: INBOX_TOKEN_FILE
@@ -114,7 +116,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: dispatcher
-          image: registry.timblakely.com/timblakely/inbox:homeops-8b4405b5ee959ccf@sha256:419432bfc8aae3e71cf92f85432cb3d9ab68a42c4527c31fd5b09ed306fa61b9
+          image: registry.timblakely.com/timblakely/inbox:homeops-e66069ff9c61a6e1@sha256:af4ecd0d0daac1c97c8e3a92f5649545c594dae4d606954756d5cf9cfebf16b5
           imagePullPolicy: IfNotPresent
           env:
             - name: INBOX_ROLE

@@ -1,7 +1,7 @@
 """Entry point with hard role separation selected by INBOX_ROLE.
 
 intake:   public API only. Env: INBOX_INTAKE_DB, INBOX_TOKEN_FILE,
-          INBOX_PRINCIPAL_ALLOWLIST, INBOX_INTERNAL_USER, INBOX_PORT.
+          INBOX_PRINCIPAL_ALLOWLIST, INBOX_INTERNAL_USER, INBOX_LISTEN_PORT.
           Never reads evaluator keys or Paseo credentials.
 dispatcher: privileged loop only. Env: INBOX_STATE_DB, INBOX_CATALOG,
           INBOX_INTAKE_URL, INBOX_INTAKE_TOKEN_FILE,
@@ -38,8 +38,8 @@ def run_intake(env=os.environ):
         env["INBOX_TOKEN_FILE"], {env["INBOX_INTERNAL_USER"]: env["INBOX_INTERNAL_USER"]},
         audience=env.get("INBOX_INTERNAL_AUDIENCE", "inbox-internal"))
     server = serve(intake, auth, internal_auth, env["INBOX_INTERNAL_USER"],
-                   port=int(env.get("INBOX_PORT", "8443")))
-    log.info("inbox intake listening on %s", env.get("INBOX_PORT", "8443"))
+                   port=int(env.get("INBOX_LISTEN_PORT", "8443")))
+    log.info("inbox intake listening on %s", env.get("INBOX_LISTEN_PORT", "8443"))
     server.serve_forever()
 
 

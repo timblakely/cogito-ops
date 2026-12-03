@@ -168,6 +168,11 @@ class Deployment(unittest.TestCase):
         self.assertEqual(token["audience"], "inbox-internal")
         self.assertLessEqual(token["expirationSeconds"], 3600)
 
+    def test_intake_pins_listen_port_against_service_env_injection(self):
+        env = self.env(self.intake)
+        self.assertEqual(env["INBOX_LISTEN_PORT"], "8443")
+        self.assertNotIn("INBOX_PORT", env)
+
     def test_both_lanes_pull_from_the_private_registry(self):
         for deploy in self.by_name.values():
             self.assertEqual(self.pod(deploy)["imagePullSecrets"],
