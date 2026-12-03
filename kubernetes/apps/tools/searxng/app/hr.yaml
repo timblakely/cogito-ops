@@ -42,11 +42,7 @@ spec:
               SEARXNG_URL: *url
               SEARXNG_PORT: &port 8080
               SEARXNG_VALKEY_URL: redis://dragonfly-db.database.svc.cluster.local:6379/4
-              UWSGI_THREADS:
-                valueFrom:
-                  resourceFieldRef:
-                    containerName: main
-                    resource: limits.cpu
+              UWSGI_THREADS: "4"
               UWSGI_WORKERS: 1
             envFrom:
               - secretRef:

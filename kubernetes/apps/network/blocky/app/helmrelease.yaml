@@ -126,7 +126,7 @@ spec:
           - dns.${DOMAIN_NAME}
         parentRefs:
           - name: envoy-external
-            namespace: envoy-gateway
+            namespace: envoy-system
             sectionName: https
         rules:
           - matches:
@@ -241,7 +241,7 @@ spec:
                 - AAAA
 
             redis:
-              address: blocky-dragonfly-db:6379
+              address: dragonfly-db.database.svc.cluster.local:6379
               connectionAttempts: 10
               connectionCooldown: 60s
             

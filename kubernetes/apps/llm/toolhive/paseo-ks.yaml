@@ -16,6 +16,10 @@ spec:
   postBuild:
     substitute:
       APP_URL: toolhive.${DOMAIN_NAME}
+    substituteFrom:
+      - kind: Secret
+        name: cluster-settings
+        optional: false
   sourceRef:
     kind: GitRepository
     name: flux-system
