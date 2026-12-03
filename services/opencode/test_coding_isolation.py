@@ -7,7 +7,9 @@ capability. These static assertions pin both halves so a later edit cannot:
   * let the two catalogues drift apart (config <-> key scopes <-> admin),
   * re-introduce an admin capability (SA token, RBAC, kubeconfig, Camofox
     browser identity, the ToolHive fleet gateway, the GitHub App private key
-    on the pod, or a write-scoped token),
+    on the pod, or a write-scoped token) - the ONE sanctioned identity is the
+    audience-bound `toolbridge` projected token for the tool-request inbox,
+    which carries no RBAC grant anywhere in the coding track,
   * share a Secret/claim/vault-item name with the admin agent,
   * weaken the NetworkPolicy internet boundary — checked against the REAL
     substituted exclusion set (cluster-settings.yaml variables, Service CIDR
@@ -321,15 +323,37 @@ class PodCapability(unittest.TestCase):
                           self.controller["containers"]["paseo"]):
             self.assertEqual(container["image"], coding_image)
 
-    def test_no_service_account_no_token_no_rbac_objects(self):
+    def test_service_account_stays_off_except_one_inbox_identity_token(self):
         self.assertNotIn("serviceAccount", self.controller)
         self.assertIs(self.controller["pod"]["automountServiceAccountToken"], False)
-        self.assertNotIn("serviceAccountToken", json.dumps(self.values))
+        blob = json.dumps(self.values)
+        self.assertEqual(blob.count("serviceAccountToken"), 1,
+                         "coding may hold exactly one projected token: the "
+                         "audience-bound inbox identity")
+        volume = self.values["persistence"]["inbox-identity"]
+        token = volume["volumeSpec"]["projected"]["sources"][0]["serviceAccountToken"]
+        self.assertEqual(token["audience"], "toolbridge")
+        self.assertLessEqual(token["expirationSeconds"], 3600)
+        mounts = volume["advancedMounts"]["opencode-coding"]["main"]
+        self.assertTrue(all(m.get("readOnly") for m in mounts))
         forbidden_kinds = {"ServiceAccount", "Role", "RoleBinding",
                            "ClusterRole", "ClusterRoleBinding"}
         for f in sorted(CODING.rglob("*.yaml")):
             for d in docs(f):
                 self.assertNotIn(d.get("kind"), forbidden_kinds, f"{f}")
+
+    def test_inbox_egress_is_the_one_new_cluster_peer_allowance(self):
+        policies = docs(CODING_APP / "networkpolicy.yaml")
+        egress = next(p for p in policies if "Egress" in p["spec"]["policyTypes"])
+        matches = [rule for rule in egress["spec"]["egress"]
+                   if rule["to"][0].get("podSelector", {}).get("matchLabels")
+                   == {"app.kubernetes.io/name": "inbox"}]
+        self.assertEqual(len(matches), 1)
+        rule = matches[0]
+        self.assertEqual(rule["to"][0]["namespaceSelector"]["matchLabels"],
+                         {"kubernetes.io/metadata.name": "inbox"})
+        self.assertEqual([(p["port"], p["protocol"]) for p in rule["ports"]],
+                         [(8443, "TCP")])
 
     def test_only_coding_scoped_secrets_are_consumed(self):
         allowed_env = {"opencode-coding-server", "paseo-coding-server",
@@ -547,7 +571,7 @@ class NetworkBoundary(unittest.TestCase):
         egress = next(p for p in self.policies if "Egress" in p["spec"]["policyTypes"])
         self.assertEqual(egress["spec"]["policyTypes"], ["Egress"])
         rules = egress["spec"]["egress"]
-        self.assertEqual(len(rules), 6)
+        self.assertEqual(len(rules), 7)
         dns = next(rule for rule in rules if rule["to"][0].get("podSelector", {})
                    .get("matchLabels") == {"k8s-app": "kube-dns"})
         model = next(rule for rule in rules if rule["to"][0].get("podSelector", {})

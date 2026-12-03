@@ -247,3 +247,9 @@ once the LiteLLMVirtualKeys have been issued AND their PushSecrets synced,
 which is exactly what the litellm Kustomization gates with wait: true.
 Without this dependsOn, a first deploy starts the coding pod against
 Secrets that cannot exist yet.
+
+Tool-request inbox. Sessions here may submit `{catalog_id, version, purpose}`
+to `http://inbox.inbox.svc.cluster.local:8443/v1/requests` using the
+audience-bound identity token projected at `/var/run/secrets/inbox/token`,
+and poll `GET /v1/requests/<id>` with the same token; nothing else about the
+inbox is reachable, and enforcement lives entirely server-side.

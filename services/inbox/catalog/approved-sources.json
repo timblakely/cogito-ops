@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "ripgrep",
+      "version": "14.1.1",
+      "method": "mise-install",
+      "sha256": "4cf9f2741e6c465ffdb7c26f38056a59e2a2544b51f7cc128ef28337eeae4d8e",
+      "target": "$HOME/.local/bin/rg",
+      "source": "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-x86_64-unknown-linux-musl.tar.gz",
+      "notes": "mise core ripgrep plugin; digest is the upstream-published tarball sha256"
+    },
+    {
+      "id": "orjson",
+      "version": "3.10.12",
+      "method": "pip-hash-install",
+      "sha256": "accfe93f42713c899fdac2747e8d0d5c659592df2792888c6c5f829472e4f85e",
+      "target": "$HOME/.local/lib/python3.13/site-packages/orjson",
+      "require_hashes": true,
+      "source": "https://files.pythonhosted.org/packages/2e/77/55835914894e00332601a74540840f7665e81f20b3e2b9a97614af8565ed/orjson-3.10.12-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "notes": "pip --require-hashes against the exact cp313 manylinux x86_64 wheel digest"
+    },
+    {
+      "id": "jq",
+      "version": "1.7.1",
+      "method": "static-binary-fetch",
+      "sha256": "5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5",
+      "target": "$HOME/.local/bin/jq",
+      "source": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64",
+      "owner_verified": true,
+      "notes": "digest from the release's sha256sum.txt, jqlang org"
+    }
+  ]
+}

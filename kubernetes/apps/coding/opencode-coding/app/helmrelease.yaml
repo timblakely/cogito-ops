@@ -184,6 +184,20 @@ spec:
               - identifier: main
                 port: *port
     persistence:
+      inbox-identity:
+        type: custom
+        volumeSpec:
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  audience: toolbridge
+                  expirationSeconds: 3600
+                  path: token
+        advancedMounts:
+          opencode-coding:
+            main:
+              - {path: /var/run/secrets/inbox, readOnly: true}
       buildctl:
         type: emptyDir
         advancedMounts:

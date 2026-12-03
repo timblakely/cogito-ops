@@ -19,6 +19,16 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
+              kubernetes.io/metadata.name: inbox
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: inbox
+      ports:
+        - protocol: TCP
+          port: 8443
+    - to:
+        - namespaceSelector:
+            matchLabels:
               kubernetes.io/metadata.name: llm
           podSelector:
             matchLabels:

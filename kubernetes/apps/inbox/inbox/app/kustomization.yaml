@@ -1,0 +1,21 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./rbac.yaml
+  - ./networkpolicy.yaml
+  - ./externalsecret-evaluator-key.yaml
+  - ./externalsecret-paseo.yaml
+  - ./externalsecret-registry-pull.yaml
+  - ./pvc.yaml
+  - ./deployment.yaml
+  - ./service.yaml
+configMapGenerator:
+  - name: inbox-catalog
+    files:
+      - approved-sources.json=../../../../../services/inbox/catalog/approved-sources.json
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

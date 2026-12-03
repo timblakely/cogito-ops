@@ -1,0 +1,25 @@
+---
+# Sandbox-visible lane: submissions and mirrored display status only.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: inbox-intake-data
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Authorization state (approvals, claims, sessions, audit). Mounted by the
+# dispatcher container only; the intake container cannot see this volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: inbox-state
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 1Gi

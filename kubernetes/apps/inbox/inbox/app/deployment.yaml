@@ -1,0 +1,183 @@
+---
+# Public, sandbox-facing lane. Holds NO privileged credential: no evaluator
+# key, no Paseo bearer, no authorization database. Full compromise of this
+# container buys an attacker catalog-shaped submissions and a lying status
+# display, nothing else.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inbox-intake
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: inbox-intake
+      app.kubernetes.io/instance: inbox
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: inbox-intake
+        app.kubernetes.io/instance: inbox
+    spec:
+      serviceAccountName: inbox-intake
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: inbox-registry-pull
+      nodeSelector:
+        kubernetes.io/hostname: kristeva
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: intake
+          image: registry.timblakely.com/timblakely/inbox:homeops-8b4405b5ee959ccf@sha256:419432bfc8aae3e71cf92f85432cb3d9ab68a42c4527c31fd5b09ed306fa61b9
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: api
+              containerPort: 8443
+          env:
+            - name: INBOX_ROLE
+              value: intake
+            - name: INBOX_INTAKE_DB
+              value: /var/lib/inbox/intake.db
+            - name: INBOX_TOKEN_FILE
+              value: /var/run/secrets/tokenreview/token
+            - name: INBOX_INTERNAL_AUDIENCE
+              value: inbox-internal
+            - name: INBOX_INTERNAL_USER
+              value: system:serviceaccount:inbox:inbox-dispatcher
+            - name: INBOX_PRINCIPAL_ALLOWLIST
+              value: >-
+                {"system:serviceaccount:coding:opencode-coding": "coding-sandbox"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          livenessProbe:
+            httpGet: {path: /healthz, port: api}
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/inbox
+            - name: tokenreview-token
+              mountPath: /var/run/secrets/tokenreview
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: inbox-intake-data}
+        - name: tokenreview-token
+          projected:
+            defaultMode: 0400
+            sources:
+              - serviceAccountToken:
+                  expirationSeconds: 3600
+                  path: token
+---
+# Privileged lane. Holds the evaluator key and Paseo bearer and is the only
+# holder of the authorization database. Never serves the sandbox port, never
+# calls the cluster API itself (its projected token authenticates it TO the
+# intake; that token carries zero RBAC).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inbox-dispatcher
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: inbox-dispatcher
+      app.kubernetes.io/instance: inbox
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: inbox-dispatcher
+        app.kubernetes.io/instance: inbox
+    spec:
+      serviceAccountName: inbox-dispatcher
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: inbox-registry-pull
+      nodeSelector:
+        kubernetes.io/hostname: kristeva
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: dispatcher
+          image: registry.timblakely.com/timblakely/inbox:homeops-8b4405b5ee959ccf@sha256:419432bfc8aae3e71cf92f85432cb3d9ab68a42c4527c31fd5b09ed306fa61b9
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: INBOX_ROLE
+              value: dispatcher
+            - name: INBOX_STATE_DB
+              value: /var/lib/inbox/state.db
+            - name: INBOX_CATALOG
+              value: /etc/inbox/catalog/approved-sources.json
+            - name: INBOX_INTAKE_URL
+              value: http://inbox.inbox.svc.cluster.local:8443
+            - name: INBOX_INTAKE_TOKEN_FILE
+              value: /var/run/secrets/internal/token
+            - name: INBOX_EVALUATOR_KEY_FILE
+              value: /etc/inbox/evaluator/api-key
+            - name: INBOX_LITELLM_URL
+              value: http://litellm.llm.svc.cluster.local:4000
+            - name: INBOX_PASEO_URL
+              value: http://opencode-paseo.llm.svc.cluster.local:6767/mcp/agents
+            - name: INBOX_PASEO_AUTH_FILE
+              value: /etc/inbox/paseo/authorization
+            - name: INBOX_CLAIMANT
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/inbox
+            - name: catalog
+              mountPath: /etc/inbox/catalog
+              readOnly: true
+            - name: evaluator-key
+              mountPath: /etc/inbox/evaluator
+              readOnly: true
+            - name: paseo-auth
+              mountPath: /etc/inbox/paseo
+              readOnly: true
+            - name: internal-token
+              mountPath: /var/run/secrets/internal
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: inbox-state}
+        - name: catalog
+          configMap: {name: inbox-catalog}
+        - name: evaluator-key
+          secret:
+            secretName: inbox-evaluator-key
+            defaultMode: 0400
+        - name: paseo-auth
+          secret:
+            secretName: inbox-paseo-auth
+            defaultMode: 0400
+        - name: internal-token
+          projected:
+            defaultMode: 0400
+            sources:
+              - serviceAccountToken:
+                  audience: inbox-internal
+                  expirationSeconds: 3600
+                  path: token

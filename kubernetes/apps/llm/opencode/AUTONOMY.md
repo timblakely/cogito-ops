@@ -167,6 +167,19 @@ Independently initiated laptop recovery is the initial operating model.
 Distributed automatic failover is not implied by separate daemons or by
 installing a recovery preflight.
 
+## Tool-request inbox (narrow trusted-router class)
+
+Coding sessions may submit `catalog_id + version` requests to the inbox; that
+submission is the only administration-adjacent capability the coding track
+holds. The inbox derives the requester from its own TokenReview check (one
+RBAC grant, audience-bound projected token), never from payload fields; it
+acts only when deterministic policy eligibility AND a hash-and-catalog-epoch
+bound Astra/Low approve hold together, and every other outcome holds for the
+operator. Approved work is executed inside this administration domain by a
+visible admin Lead session through the normal repo -> Flux path; the inbox is
+never a proxy that runs coding's instructions, and coding credentials, text,
+and logs never enter the administration domain.
+
 ## Acceptance evidence
 
 - Authorized administration completes through validation, publication,
