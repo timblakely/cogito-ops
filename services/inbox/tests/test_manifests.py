@@ -225,7 +225,7 @@ class Network(unittest.TestCase):
         coding_policies = docs(CODING_APP / "networkpolicy.yaml")
         inbox_rules = [rule for p in coding_policies for rule in p["spec"].get("egress", [])
                        if rule["to"][0].get("podSelector", {}).get("matchLabels")
-                       == {"app.kubernetes.io/name": "inbox"}]
+                       == {"app.kubernetes.io/name": "inbox-intake"}]
         self.assertEqual(len(inbox_rules), 1)
         for other in (ROOT / "kubernetes/apps/llm").rglob("networkpolicy.yaml"):
             for p in docs(other):
