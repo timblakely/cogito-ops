@@ -1,0 +1,48 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kopiur.home-operations.com/clusterrepository_v1alpha1.json
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: ClusterRepository
+metadata:
+  name: nas
+spec:
+  allowedNamespaces:
+    all: true
+  credentialProjection:
+    allowed: true
+  backend:
+    filesystem:
+      path: /mnt/repository
+      volume:
+        nfs:
+          server: nuglab-storage.internal
+          path: /volume1/nuglab/VolsyncKopia
+  encryption:
+    passwordSecretRef:
+      name: kopiur-nas-repo
+      namespace: storage
+      key: KOPIA_PASSWORD
+  create:
+    enabled: false
+  bootstrap:
+    failurePolicy:
+      activeDeadlineSeconds: 900
+  maintenance:
+    enabled: true
+    namespace: storage
+    takeoverPolicy: Never
+  moverDefaults:
+    cache:
+      mode: Ephemeral
+      contentCacheSizeMb: 512
+      metadataCacheSizeMb: 1024
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: node-role.kubernetes.io/machine-learning
+                  operator: DoesNotExist
+                - key: workload.cogito/gaming
+                  operator: DoesNotExist
+  scheduleDefaults:
+    timezone: ${TZ}
