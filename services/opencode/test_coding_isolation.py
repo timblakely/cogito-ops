@@ -126,7 +126,7 @@ class Registration(unittest.TestCase):
         self.assertIn("APP=opencode-coding", literals)
         self.assertIn("SUBDOMAIN=opencode-coding", literals)
         self.assertIn("../../../components/ks/app/subdomain", k["components"])
-        self.assertIn("../../../components/kustomize/volsync-multi", k["components"])
+        self.assertIn("../../../components/kustomize/kopiur/deps", k["components"])
         depends = k["patches"][0]["patch"]
         self.assertIn("name: litellm", depends)
         self.assertIn("namespace: llm", depends)
@@ -690,14 +690,14 @@ class StateAndHostnames(unittest.TestCase):
         for p in pvcs:
             self.assertEqual(p["metadata"]["annotations"],
                              {"kustomize.toolkit.fluxcd.io/prune": "disabled"})
-        repo = by_kind(CODING_APP / "kopiur.yaml", "Repository")[0]
-        self.assertEqual(repo["metadata"]["name"], "opencode-coding")
-        self.assertEqual(repo["spec"]["encryption"]["passwordSecretRef"]["name"],
-                         "opencode-coding-volsync-secret")
+        self.assertEqual(by_kind(CODING_APP / "kopiur.yaml", "Repository"), [])
         policies = by_kind(CODING_APP / "kopiur.yaml", "SnapshotPolicy")
         self.assertEqual({p["spec"]["sources"][0]["pvc"]["name"] for p in policies},
                          names)
         for p in policies:
+            self.assertEqual(p["spec"]["repository"],
+                             {"kind": "ClusterRepository", "name": "nas"})
+            self.assertTrue(p["spec"]["credentialProjection"]["enabled"])
             self.assertEqual(p["spec"]["identity"],
                              {"username": "opencode-coding", "hostname": "coding"})
 

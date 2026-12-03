@@ -6,10 +6,7 @@ configMapGenerator:
   - name: APP-app-vars
     literals:
       - APP=mosquitto
-      - VOLSYNC_CAPACITY=5Gi
-      - VOLSYNC_ACCESSMODES=ReadWriteMany
-      - VOLSYNC_STORAGECLASS=ceph-filesystem
-      - VOLSYNC_SNAPSHOTCLASS=csi-ceph-filesystem
+      - KOPIUR_SNAPSHOTCLASS=csi-ceph-filesystem
 components:
   - ../../../components/ks/app
-  - ../../../components/kustomize/volsync
+  - ../../../components/kustomize/kopiur/adopt

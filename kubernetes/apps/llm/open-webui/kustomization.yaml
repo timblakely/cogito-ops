@@ -8,13 +8,12 @@ configMapGenerator:
       - APP=open-webui
       - SUBDOMAIN=chat
       - CNPG_CAPACITY=10Gi
-      - VOLSYNC_CAPACITY=10Gi
 components:
   - ../../../components/ks/app/subdomain
   - ../../../components/kustomize/cnpg/restore
   - ../../../components/kustomize/external-secret
   - ../../../components/kustomize/pocket-id
-  - ../../../components/kustomize/volsync
+  - ../../../components/kustomize/kopiur/adopt
 patches:
   - patch: |-
       - op: add

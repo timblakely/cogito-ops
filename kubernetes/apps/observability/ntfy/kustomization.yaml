@@ -6,7 +6,8 @@ configMapGenerator:
   - name: APP-app-vars
     literals:
       - APP=ntfy
-      - VOLSYNC_CAPACITY=2Gi
+      - KOPIUR_SOURCE_PATH=/var/cache/ntfy
 components:
   - ../../../components/ks/app
-  - ../../../components/kustomize/volsync
+  - ../../../components/kustomize/external-secret/deps
+  - ../../../components/kustomize/kopiur/adopt

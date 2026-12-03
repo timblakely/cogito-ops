@@ -6,13 +6,13 @@ configMapGenerator:
   - name: APP-app-vars
     literals:
       - APP=frigate
-      - VOLSYNC_CAPACITY=5Gi
-      - VOLSYNC_PUID=0
-      - VOLSYNC_PGID=0
+      - KOPIUR_PUID=0
+      - KOPIUR_PGID=0
 components:
   - ../../../components/ks/app
+  - ../../../components/kustomize/external-secret/deps
   - ../../../components/kustomize/pocket-id/deps
-  - ../../../components/kustomize/volsync
+  - ../../../components/kustomize/kopiur/adopt
 patches:
   - target:
       kind: Kustomization

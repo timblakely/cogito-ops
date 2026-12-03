@@ -7,11 +7,8 @@ configMapGenerator:
     literals:
       - APP=obsidian-remote
       - SUBDOMAIN=notes
-      - VOLSYNC_CAPACITY=4Gi
-      - VOLSYNC_ACCESSMODES=ReadWriteMany
-      - VOLSYNC_STORAGECLASS=ceph-filesystem
-      - VOLSYNC_SNAPSHOTCLASS=csi-ceph-filesystem
+      - KOPIUR_SNAPSHOTCLASS=csi-ceph-filesystem
 components:
   - ../../../components/ks/app/subdomain
   - ../../../components/kustomize/pocket-id
-  - ../../../components/kustomize/volsync
+  - ../../../components/kustomize/kopiur/adopt
