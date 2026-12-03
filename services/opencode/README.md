@@ -117,11 +117,23 @@ the `opencode` and `opencode-worker` provider catalogues, and the Lead and Worke
 launch bundles. `profiles/lead-system-prompt.md` is the Lead's orchestration
 mandate as plain text; the profile names it through `systemPromptFile` instead of
 inlining a JSON-escaped copy. Kustomize generates the same `opencode-profiles`
-ConfigMap in `llm` and `coding` from those two files.
+ConfigMap in `llm` and `coding`, including every referenced prompt file and
+`configure-paseo.py`. The initContainer mounts that script read-only over the
+image's `/opt/paseo-compat/configure-paseo.py`, so the assembler and its inputs
+deploy together without requiring an image rebuild. Neither running daemon
+mounts this script. The administration-only Inbox Evaluator profile uses
+`profiles/inbox-evaluator-prompt.md`; the coding role does not expose it.
+
+The December 2026 startup outage came from deploying the `host` role selector
+against older image-baked assemblers that rejected it. The evaluator prompt
+was also absent from the generated ConfigMaps. `test_paseo_mounts.py` now
+executes the mounted assembler using only each ConfigMap's shipped files and
+its actual role overlay, checking both successful startup and role visibility.
 
 Each host contributes only its own role overlay, in a separate object:
 `paseo-role-config.yaml` in the app ConfigMap directory, carrying `profileNotes`
-for each managed profile and an optional `removeProfiles` list. It is deliberately
+for each visible managed profile, a `host` role selector, and an optional
+`removeProfiles` list. It is deliberately
 not the older `paseo-config.yaml`, which still holds the full managed template that
 images predating the shared source seed from. A migrated host mounts
 `opencode-profiles` at `/etc/opencode/profiles` and `paseo-role-config` at

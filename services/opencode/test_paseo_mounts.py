@@ -7,6 +7,9 @@ without mounts, mounts without objects, or a legacy template left mounted.
 """
 
 import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -99,11 +102,43 @@ class HostManifests(unittest.TestCase):
                 generator = next(entry for entry in kustomization["configMapGenerator"]
                                  if entry["name"] == "opencode-profiles")
                 self.assertEqual({entry.split("=", 1)[0] for entry in generator["files"]},
-                                 {"profiles.json", "lead-system-prompt.md"})
+                                 {"profiles.json", "lead-system-prompt.md",
+                                  "inbox-evaluator-prompt.md", "configure-paseo.py"})
                 self.assertTrue(generator["options"]["disableNameSuffixHash"])
                 self.assertEqual(
                     generator["options"]["annotations"]["kustomize.toolkit.fluxcd.io/substitute"],
                     "disabled")
+
+    def test_mounted_assembler_runs_with_only_the_shipped_config_map_files(self):
+        for name, spec in self.hosts.items():
+            with self.subTest(host=name), tempfile.TemporaryDirectory() as directory:
+                shared = Path(directory) / "profiles"
+                shared.mkdir()
+                kustomization = load(spec["app"] / "kustomization.yaml")
+                generator = next(entry for entry in kustomization["configMapGenerator"]
+                                 if entry["name"] == "opencode-profiles")
+                for entry in generator["files"]:
+                    key, source = entry.split("=", 1)
+                    (shared / key).write_bytes((spec["app"] / source).read_bytes())
+                values, _ = self.host(name)
+                mounts = values["persistence"]["shared-profiles"]["advancedMounts"]
+                script_mount = next(mount for mount in mounts[spec["release"]]["configure-paseo"]
+                                    if mount["path"] == "/opt/paseo-compat/configure-paseo.py")
+                self.assertTrue(script_mount["readOnly"])
+                overlay = Path(directory) / "role.json"
+                overlay.write_text(load(spec["app"] / "paseo-role-config.yaml")["data"]["config.json"])
+                destination = Path(directory) / "config.json"
+                result = subprocess.run(
+                    [sys.executable, str(shared / script_mount["subPath"]),
+                     str(shared), str(overlay), str(destination)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                profiles = json.loads(destination.read_text())["daemon"]["agentProfiles"]
+                self.assertEqual({profile["id"] for profile in profiles},
+                                 {"lead", "worker"} |
+                                 ({"inbox-evaluator"} if name == "administration" else set()))
+                for profile in profiles:
+                    if profile["id"] != "worker":
+                        self.assertTrue(profile["systemPrompt"].strip())
 
     def test_overlay_and_legacy_template_carry_what_the_assembler_expects(self):
         for name, spec in self.hosts.items():
