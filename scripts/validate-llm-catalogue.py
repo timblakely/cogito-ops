@@ -230,6 +230,7 @@ def check(state):
     expected_role_scopes = {
         "coder": {"coder"},
         "worker": {"worker"},
+        "inbox-evaluator": {"gpt-6-astra"},
     }
     for role, expected in expected_role_scopes.items():
         key = state["key_roles"].get(role)

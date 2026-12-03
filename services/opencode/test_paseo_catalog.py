@@ -118,11 +118,13 @@ class PaseoCatalogTests(unittest.TestCase):
         paseo = admin_paseo()
         profiles = paseo["daemon"]["agentProfiles"]
         providers = paseo["agents"]["providers"]
-        self.assertEqual([profile["id"] for profile in profiles], ["lead", "worker"])
-        self.assertIn("opencode-worker/cogito/flashnext-deleuze", profiles[0]["notes"])
-        self.assertIn("agents.find_tool", profiles[1]["notes"])
-        self.assertIn("agents.call_tool", profiles[1]["notes"])
-        self.assertIn("initialPrompt", profiles[0]["notes"])
+        self.assertEqual([profile["id"] for profile in profiles],
+                         ["lead", "worker", "inbox-evaluator"])
+        by_id = {profile["id"]: profile for profile in profiles}
+        self.assertIn("opencode-worker/cogito/flashnext-deleuze", by_id["lead"]["notes"])
+        self.assertIn("agents.find_tool", by_id["worker"]["notes"])
+        self.assertIn("agents.call_tool", by_id["worker"]["notes"])
+        self.assertIn("initialPrompt", by_id["lead"]["notes"])
         for profile in profiles:
             with self.subTest(profile=profile["id"]):
                 for key in ("id", "name", "provider", "notes"):

@@ -654,6 +654,16 @@
   },
   "agentProfiles": [
     {
+      "id": "inbox-evaluator",
+      "name": "Inbox Evaluator",
+      "provider": "opencode",
+      "model": "cogito-sub/gpt-6-astra",
+      "modeId": "build",
+      "thinkingOptionId": "low",
+      "hosts": ["administration"],
+      "systemPromptFile": "inbox-evaluator-prompt.md"
+    },
+    {
       "id": "lead",
       "name": "Lead",
       "provider": "opencode",
@@ -679,7 +689,8 @@
   ],
   "managedProfiles": [
     "lead",
-    "worker"
+    "worker",
+    "inbox-evaluator"
   ],
   "removeProfiles": []
 }

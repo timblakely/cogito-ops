@@ -393,16 +393,104 @@ class SharedSourceFiles(unittest.TestCase):
 
     def test_each_role_overlay_assembles_the_managed_pair(self):
         from paseo_effective import effective_paseo
-        for app in ("kubernetes/apps/llm/opencode/app/paseo-role-config.yaml",
-                    "kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml"):
+        expected = {
+            "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml":
+                ["lead", "worker", "inbox-evaluator"],
+            "kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml":
+                ["lead", "worker"],
+        }
+        for app, ids in expected.items():
             with self.subTest(overlay=app):
                 config = effective_paseo(ROOT / app)
                 managed = config["daemon"]["agentProfiles"]
-                self.assertEqual([profile["id"] for profile in managed], ["lead", "worker"])
+                self.assertEqual([profile["id"] for profile in managed], ids)
                 self.assertTrue(all(profile["notes"].strip() for profile in managed))
                 self.assertEqual(config["daemon"]["relay"], {"enabled": False})
-                self.assertIn("systemPrompt", managed[0])
-                self.assertNotIn("systemPrompt", managed[1])
+                by_id = {profile["id"]: profile for profile in managed}
+                self.assertIn("systemPrompt", by_id["lead"])
+                self.assertNotIn("systemPrompt", by_id["worker"])
+                if "inbox-evaluator" in by_id:
+                    self.assertTrue(by_id["inbox-evaluator"]["systemPrompt"].strip())
+
+    def test_inbox_evaluator_profile_is_admin_only(self):
+        from paseo_effective import effective_paseo
+        admin = effective_paseo(ROOT / "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml")
+        coder = effective_paseo(
+            ROOT / "kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml")
+        admin_ids = [profile["id"] for profile in admin["daemon"]["agentProfiles"]]
+        coder_ids = [profile["id"] for profile in coder["daemon"]["agentProfiles"]]
+        self.assertIn("inbox-evaluator", admin_ids)
+        self.assertNotIn("inbox-evaluator", coder_ids)
+        evaluator = next(profile for profile in admin["daemon"]["agentProfiles"]
+                         if profile["id"] == "inbox-evaluator")
+        self.assertEqual(evaluator["provider"], "opencode")
+        self.assertEqual(evaluator["model"], "cogito-sub/gpt-6-astra")
+        self.assertEqual(evaluator["thinkingOptionId"], "low")
+        self.assertNotIn("hosts", evaluator)
+        from paseo_effective import role_overlay
+        self.assertIn("never an isolation boundary",
+                      role_overlay(ROOT / "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml")
+                      ["profileNotes"]["inbox-evaluator"])
+
+    def test_host_scoped_profile_is_hidden_without_matching_host(self):
+        with tempfile.TemporaryDirectory() as directory:
+            shared_dir = Path(directory)
+            shared = {
+                "version": 1,
+                "plugins": {"genui": {"source": "directory", "path": "/opt/genui",
+                                      "enabled": True}},
+                "daemon": {"mcp": {"enabled": True},
+                           "agentProfiles": [
+                        {"id": "shared", "name": "Shared", "provider": "opencode",
+                         "model": "cogito/flashnext-deleuze"},
+                        {"id": "restricted", "name": "Restricted", "provider": "opencode",
+                         "model": "cogito/flashnext-deleuze", "hosts": ["administration"]}]},
+                "agents": {"providers": {}},
+                "providers": {"opencode": {"enabled": True, "models": [
+                    {"id": "cogito/flashnext-deleuze",
+                     "thinkingOptions": [{"id": "xhigh", "label": "Extra High"}]}]}},
+                "agentProfiles": [
+                    {"id": "shared", "name": "Shared", "provider": "opencode",
+                     "model": "cogito/flashnext-deleuze"},
+                    {"id": "restricted", "name": "Restricted", "provider": "opencode",
+                     "model": "cogito/flashnext-deleuze", "hosts": ["administration"]}],
+                "managedProfiles": ["shared", "restricted"],
+            }
+            (shared_dir / "profiles.json").write_text(json.dumps(shared))
+            notes = {"shared": "n", "restricted": "n"}
+            unhosted = {"profileNotes": notes, "removeProfiles": []}
+            managed, managed_ids, _ = configure_paseo.build_managed(shared, unhosted, shared_dir)
+            built = managed["daemon"]["agentProfiles"]
+            self.assertEqual([profile["id"] for profile in built], ["shared"])
+            self.assertEqual(managed_ids, {"shared", "restricted"})
+
+            administration = {"host": "administration", "profileNotes": notes,
+                              "removeProfiles": []}
+            managed, _, _ = configure_paseo.build_managed(shared, administration, shared_dir)
+            self.assertEqual([profile["id"] for profile in managed["daemon"]["agentProfiles"]],
+                             ["shared", "restricted"])
+
+    def test_invalid_hosts_declaration_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            shared_dir = Path(directory)
+            shared = {
+                "version": 1,
+                "plugins": {"genui": {"source": "directory", "path": "/opt/genui",
+                                      "enabled": True}},
+                "daemon": {"agentProfiles": [{"id": "p", "name": "P", "provider": "opencode",
+                                              "model": "cogito/flashnext-deleuze"}]},
+                "agents": {"providers": {}},
+                "providers": {"opencode": {"enabled": True, "models": [
+                    {"id": "cogito/flashnext-deleuze",
+                     "thinkingOptions": [{"id": "xhigh", "label": "Extra High"}]}]}},
+                "agentProfiles": [{"id": "p", "name": "P", "provider": "opencode",
+                                   "model": "cogito/flashnext-deleuze", "hosts": []}],
+                "managedProfiles": ["p"],
+            }
+            (shared_dir / "profiles.json").write_text(json.dumps(shared))
+            overlay = {"host": "coding", "profileNotes": {"p": "n"}, "removeProfiles": []}
+            with self.assertRaises(configure_paseo.ConfigError):
+                configure_paseo.build_managed(shared, overlay, shared_dir)
 
     def test_fleet_gateway_guidance_is_admin_only(self):
         from paseo_effective import role_overlay

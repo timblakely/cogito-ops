@@ -110,8 +110,11 @@ class HostManifests(unittest.TestCase):
             with self.subTest(host=name):
                 overlay = json.loads(load(spec["app"] / "paseo-role-config.yaml")
                                      ["data"]["config.json"])
-                self.assertEqual(set(overlay), {"profileNotes", "removeProfiles"})
-                self.assertEqual(set(overlay["profileNotes"]), {"lead", "worker"})
+                self.assertEqual(set(overlay), {"host", "profileNotes", "removeProfiles"})
+                self.assertIn(overlay["host"], {"administration", "coding"})
+                self.assertEqual(set(overlay["profileNotes"]),
+                                 {"lead", "worker"} |
+                                 ({"inbox-evaluator"} if overlay["host"] == "administration" else set()))
                 legacy = json.loads(load(spec["app"] / "paseo-config.yaml")
                                     ["data"]["config.json"])
                 self.assertEqual(legacy["version"], 1)

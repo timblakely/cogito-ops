@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-OVERLAY_KEYS = {"profileNotes", "removeProfiles"}
+OVERLAY_KEYS = {"profileNotes", "removeProfiles", "host"}
 PROFILE_ORDER = ("id", "name", "provider", "model", "modeId",
                  "thinkingOptionId", "options", "systemPrompt", "notes")
 
@@ -88,6 +88,16 @@ def build_profile(profile, shared, overlay_notes, shared_dir):
     return built
 
 
+def host_visible(profile, overlay_host):
+    hosts = profile.get("hosts")
+    if hosts is None:
+        return True
+    require(isinstance(hosts, list) and hosts
+            and all(isinstance(host, str) and host.strip() for host in hosts),
+            f"profile {profile.get('id')} hosts must be a non-empty list of host role names")
+    return isinstance(overlay_host, str) and overlay_host in hosts
+
+
 def build_managed(shared, overlay, shared_dir):
     require(isinstance(shared, dict), "shared source must be a JSON object")
     require(shared.get("version") == 1, "shared source must declare version 1")
@@ -114,6 +124,13 @@ def build_managed(shared, overlay, shared_dir):
     require(isinstance(overlay_notes, dict), "profileNotes must be an object keyed by profile id")
     unknown_notes = sorted(set(overlay_notes) - set(ids))
     require(not unknown_notes, f"profileNotes references unknown managed profiles: {unknown_notes}")
+    host = overlay.get("host")
+    require(host is None or (isinstance(host, str) and host.strip()),
+            "role overlay host must be a non-empty string when present")
+    visible = [profile for profile in profiles if host_visible(profile, host)]
+    absent_notes = sorted(p["id"] for p in visible if p["id"] not in overlay_notes)
+    require(not absent_notes,
+            f"role overlay is missing profileNotes for host-visible managed profiles: {absent_notes}")
     remove = shared.get("removeProfiles", [])
     overlay_remove = overlay.get("removeProfiles", [])
     for candidate in (remove, overlay_remove):
@@ -124,7 +141,7 @@ def build_managed(shared, overlay, shared_dir):
     overlap = sorted(set(remove + overlay_remove) & set(managed_ids))
     require(not overlap, f"removeProfiles cannot remove managed profiles: {overlap}")
 
-    built = [build_profile(profile, shared, overlay_notes, shared_dir) for profile in profiles]
+    built = [build_profile(profile, shared, overlay_notes, shared_dir) for profile in visible]
     built.sort(key=lambda profile: managed_ids.index(profile["id"]))
     daemon = {key: value for key, value in shared["daemon"].items() if key != "agentProfiles"}
     daemon["agentProfiles"] = [{key: profile[key] for key in PROFILE_ORDER if key in profile}
