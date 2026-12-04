@@ -38,7 +38,7 @@ data:
       api-key-env: RADIANCE_API_KEY
       # Bundle home FIRST: with the installed home first the image's baked v1 vector wins
       # silently. Staged layout: vectors/hyv4flash-control-vector.gguf (rank 32 = max).
-      radiance-home: /models/radiance/hy4-flash/control-vectors/cast_8expert_dev_v3:/opt/radiance/share/radiance
+      radiance-home: /models/radiance/hy4-flash/cast_8expert_dev_v3:/opt/radiance/share/radiance
       kernels: libr4d_hy4flash,libavx,spechub
     memory:
       gpu-headroom-mib: 128
@@ -87,8 +87,8 @@ data:
         # Text lane: refuse media with a 501 instead of the gfx1201 ViT crash class.
         mm-max-patches: 0
         # off loads the bundle vector and starts requests unsteered. The variant matches
-        # by the BARE name: clients steer with model="auto" (hy4-flash:auto silently
-        # serves stock); confirm the listed ids via /v1/models at first boot.
+        # internally by its bare name; the public fleet API exposes hy4-flash:auto.
+        # Verified via /v1/models and the variant's control_vector=false rejection.
         control-vector: "off"
         control-vector-variant: auto
         # Off for the first boot (also the engine default; stated as a decision).
@@ -106,8 +106,9 @@ spec:
   imagePullSecrets:
   - name: registry-pull-auth
   replicas: 1
-  # Parked; step 2 suspends radiance, step 3 flips this to false once the cards are free.
-  suspend: true
+  # Unsuspended at cutover step 3, and only after step 2 is verified: no radiance pod
+  # left on deleuze and both amd.com/gpu free (the lanes never hold both cards at once).
+  suspend: false
   skipModelInit: true
   nodeSelector:
     kubernetes.io/hostname: deleuze
@@ -168,3 +169,9 @@ spec:
   podSecurityContext:
     seccompProfile:
       type: Unconfined
+  # Host pools and Engram must stay locked; the runtime's 8 MiB memlock limit is too low.
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+      add: [IPC_LOCK]

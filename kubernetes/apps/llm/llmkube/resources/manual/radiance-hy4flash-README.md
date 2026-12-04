@@ -24,7 +24,7 @@ Flux.
   cards (see below). Companion `config.json` (143 B, sha256
   `4d0d3e5a0104fd07945ba721e79634ab20023139a48af4eb355ab19d4498bdb9`) staged alongside.
 - Control-vector bundle: `cast_8expert_dev_v3` (cast mode, 8 routes) staged at
-  `radiance/hy4-flash/control-vectors/cast_8expert_dev_v3/vectors/hyv4flash-control-vector.gguf`,
+  `radiance/hy4-flash/cast_8expert_dev_v3/vectors/hyv4flash-control-vector.gguf`,
   17,452,384 B sha256
   `565a44be1c69affbb58a2f26214029eec6a811fab6aa45bd77e9e5c481067507`. The external vector's
   rank (32) matches the hyv4flash plugin's declared maximum. `cast_8expert_universal_v3`
@@ -45,11 +45,12 @@ Flux.
 - `radiance-home` puts the bundle home BEFORE `/opt/radiance/share/radiance`: the image
   ships its own `vectors/hyv4flash-control-vector.gguf`, and with the installed home first
   that baked vector wins silently (homes search in order, first wins).
-- Control vector: `control-vector: "off"` loads the bundle vector and starts requests
-  unsteered; `control-vector-variant: auto` lists a steered name. The runtime audit against
-  source e3be3111 found the variant matched by the BARE name - clients steer with
-  `model="auto"`, and a `hy4-flash:auto`-style id silently serves stock. At first boot read
-  `/v1/models` and record the exact ids this build lists before wiring any client.
+- Control vector: `control-vector: "off"` loads the bundle vector and starts base-model
+  requests unsteered. `control-vector-variant: auto` exposes `hy4-flash:auto` through the
+  public fleet API; bare `auto` returns 404. Both ids and behavior were verified live:
+  stock and steered completions work, and the steered variant rejects
+  `control_vector: false` with HTTP 400. The initial source-only audit missed the fleet
+  wrapper's name translation; use the live `/v1/models` ids, not its preliminary advice.
 - DFly2 speculation follows the model card's recommended serving block: 5 draft tokens,
   `draft-coupling: "on"`, `draft-window: fixed`, `draft-verify: traversal`,
   `draft-depth: adaptive`, `draft-depth-load: "on"`, `draft-depth-load-from: 1`,
@@ -70,6 +71,9 @@ Flux.
 - `RADIANCE_HY4_ENGRAM_EPS=f32` env: required by the card's KL measurements; the engine at
   e3be3111 already defaults unset->f32 (arch/hyv4flash/hyv4flash_engram.h), stated to pin
   the numeric contract across engine bumps.
+- `IPC_LOCK` is the only added capability (all others dropped). Initial startup warned
+  that the runtime's 8 MiB memlock limit prevented locking the host pool; this capability
+  permits the model's pinned host memory to be locked without raising host-wide limits.
 - `ttc-default-mode: "off"`: native TTC stays off for the first boot (also the engine
   default; written as an explicit decision).
 - `aliases: [hy4]` is supported (fleet model key in core/fleet/config.cpp); the entry name
@@ -106,11 +110,23 @@ Warm-up proof (readiness `/health` alone does NOT prove the model loaded): after
 POST a chat completion:
 `curl -sS https://radiance.timblakely.com/v1/chat/completions -H "authorization: Bearer $RADIANCE_API_KEY" -H content-type:application/json -d '{"model":"hy4-flash","messages":[{"role":"user","content":"reply with the single word: ready"}],"max_tokens":8}'`
 (expect a completion naming model `hy4-flash`), plus the same against the in-cluster
-service, plus one request with `"model":"auto"` to confirm the steered variant answers
-with model `auto`. Then check `/admin/fleet` shows `hy4-flash` resident and record the
+service, plus one request with `"model":"hy4-flash:auto"` to confirm the steered variant
+answers. Then check `/admin/fleet` shows `hy4-flash` resident and record the
 boot-log pin lines (Engram pinned size, pool accepted, `expert-profile` accepted). A
 profile from a different model is refused at startup by the trunk-layer check. Measure
 actual residency with this host-pool size rather than assuming the model card's ratio.
+
+Verified live after the final rollout: stock and CAST-v3 chat completions, the variant's
+forced-steering guard (HTTP 400 when steering is explicitly disabled), function calling
+(`add` with integer arguments), streaming through `[DONE]`, and dashboard HTML. The
+control-vector API reports `mode: cast`, eight experts/routes, and the staged dev bundle.
+The original Deployment remains at zero replicas; its files and configuration persist.
+
+Access: browser dashboard at `https://radiance.timblakely.com` (existing PocketID login),
+in-cluster API base `http://radiance-hy4flash.llm.svc.cluster.local:8080/v1`, stock model
+`hy4-flash`, steered model `hy4-flash:auto`. Existing LiteLLM FlashNext routes are left
+unchanged and unavailable while their original Radiance service is suspended; a Hy4
+LiteLLM entry can be added separately without renaming the old model.
 
 ## Rollback (additive; never move `main` backwards over published work)
 Nothing is deleted by any step: suspend preserves the manifest and scales the Deployment
@@ -126,3 +142,27 @@ and Zot image persist (Zot allows no deletes at all).
   entry was never changed, so gateway rollback needs no step.
 - A hy4 entry in LiteLLM is a separate additive decision AFTER the lane proves itself;
   never repoint the existing qwen entry (wrong model class, and it is the rollback path).
+
+## Temporary controller-unavailable handoff
+
+At cutover, llmkube's controller was Pending because both its node selector and shared
+cache were pinned to offline `iggy`. Those unrelated controller/storage settings are
+left intact. Flux still applies InferenceServices, but cannot make their runtime objects
+converge without the controller; InferenceService status is therefore not readiness proof.
+
+After publishing the original service's suspension, explicitly scale Deployment `radiance`
+to zero and wait for its running pod to terminate. Publish the Hy4 enablement, then run
+`python3 manual/radiance-hy4flash-materialize.py > /tmp/hy4-runtime.json` from this
+directory (with a working `kubectl` and `KUBECONFIG`). Review/dry-run the result, then apply
+it. The helper asserts the original Deployment is at zero, reads the live Hy4 service
+spec, and emits its Deployment and Service with the correct InferenceService owner.
+It neither changes the controller nor deletes any persistent resources.
+
+The helper accepts `--kubeconfig PATH --kubectl PATH` to avoid workstation Mise shims
+overriding the intended kubeconfig in this additional jj workspace.
+
+For rollback while the controller remains unavailable, publish Hy4's suspension, manually
+scale its Deployment to zero and wait for its serving pod to terminate. Then publish the
+original service's resumption and route restoration and explicitly scale Deployment
+`radiance` to one. Keep both Deployments and all model files. Once the controller is
+restored, its declared service specs remain the intended source of truth.

@@ -19,6 +19,8 @@ spec:
     backendRefs:
     - group: ''
       kind: Service
-      name: radiance
+      # Cutover to the Hy4 lane. Route name/hostname/parentRefs unchanged, so the
+      # radiance-oidc SecurityPolicy and PocketID client ride along; rollback = revert.
+      name: radiance-hy4flash
       port: 8080
       weight: 1
