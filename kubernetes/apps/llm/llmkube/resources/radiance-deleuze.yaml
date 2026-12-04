@@ -37,7 +37,9 @@ spec:
   runtime: generic
   image: docker.io/stilldeadcode/radiance:2.4.1@sha256:31011253951c17a48e75dffa45fe48db4ef58768ca2b9ff83e6abb2770ad831f # amd64 child of index sha256:35eeee19
   replicas: 1
-  suspend: false
+  # Hy4-flash cutover step 2: scale the serving Deployment to zero (replicas preserved) so
+  # the two lanes never hold both cards at once. Rollback resumes it; see manual/README.
+  suspend: true
   skipModelInit: true
   nodeSelector:
     kubernetes.io/hostname: deleuze
