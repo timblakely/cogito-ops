@@ -13,6 +13,7 @@ resources:
   - ./gemma-4-12b-amnesia.yaml
   - ./radiance-api-key.yaml
   - ./radiance-deleuze.yaml
+  - ./radiance-hy4flash.yaml
   - ./radiance-httproute.yaml
   - ./radiance-oidc.yaml
 configurations:
@@ -21,6 +22,17 @@ patches:
   - target:
       kind: InferenceService
       name: radiance
+    patch: |-
+      - op: add
+        path: /spec/tolerations
+        value:
+          - key: workload.cogito/dedicated
+            operator: Equal
+            value: ml
+            effect: NoSchedule
+  - target:
+      kind: InferenceService
+      name: radiance-hy4flash
     patch: |-
       - op: add
         path: /spec/tolerations

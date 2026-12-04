@@ -1,0 +1,36 @@
+# Manual target-CPU validation; retained as evidence, not registered with Flux.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: radiance-hy4flash-hostbench-v1
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: deleuze
+      tolerations:
+      - key: workload.cogito/dedicated
+        operator: Equal
+        value: ml
+        effect: NoSchedule
+      imagePullSecrets:
+      - name: registry-pull-auth
+      securityContext:
+        seccompProfile:
+          type: Unconfined
+      containers:
+      - name: hostbench
+        image: registry.timblakely.com/timblakely/radiance-hy4flash:e3be3111cc8e-tests@sha256:599e67c68a0b84ea4f25b3f2f2d6860252ede0514a81f39083b80d74e6216120
+        args: ["perf_"]
+        resources:
+          requests:
+            cpu: "500m"
+            memory: 512Mi
+          limits:
+            cpu: "4"
+            memory: 4Gi

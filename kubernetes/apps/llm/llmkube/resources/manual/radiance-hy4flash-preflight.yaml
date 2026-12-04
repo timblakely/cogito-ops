@@ -1,0 +1,81 @@
+# NOT in the Flux kustomization (same convention as the other manual/ notes): one-shot
+# pre-flight for the radiance-hy4flash lane, applied out-of-band with kubectl BEFORE the
+# deployment configuration is published. A failed one-shot Job inside the prune+wait llmkube-resources
+# KS would stall its health check forever, so it lives here instead.
+#
+# Runs `radiance --check` against the LIVE radiance-hy4-flash-fleet-config ConfigMap and
+# the staged PVC: every key against the build's schema (unknown keys are fatal at
+# startup). It does not open model weights. CPU-only on purpose:
+# no GPU request at all, so it never contends with a running lane. It proves the file
+# parses; it does NOT build the server plan, so model loading and host-pin fit are a
+# boot-log question at cutover (see manual/radiance-hy4flash-README.md warm-up notes).
+#
+# The image digest matches the verified Zot manifest. Retain the completed Job as evidence.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: radiance-hy4flash-preflight-v1
+  labels:
+    app: radiance-hy4flash-preflight
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels:
+        app: radiance-hy4flash-preflight
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: deleuze
+      tolerations:
+      - key: workload.cogito/dedicated
+        operator: Equal
+        value: ml
+        effect: NoSchedule
+      securityContext:
+        seccompProfile:
+          type: Unconfined
+      imagePullSecrets:
+      - name: registry-pull-auth
+      volumes:
+      - name: weights
+        persistentVolumeClaim:
+          claimName: radiance-deleuze
+      - name: config
+        configMap:
+          name: radiance-hy4-flash-fleet-config
+          defaultMode: 420
+      containers:
+      - name: check
+        image: registry.timblakely.com/timblakely/radiance-hy4flash:e3be3111cc8e@sha256:9f68482955df85cfc9a1761477ae0f936b7277e88a39a0443befc5a513d1e297
+        command:
+        - /opt/radiance/bin/radiance
+        args:
+        - --config
+        - /etc/radiance/radiance.yaml
+        - --check
+        env:
+        - name: RADIANCE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: radiance-api-key
+              key: api-key
+        - name: RADIANCE_HY4_ENGRAM_EPS
+          value: f32
+        volumeMounts:
+        - name: weights
+          mountPath: /models
+          readOnly: true
+        - name: config
+          mountPath: /etc/radiance
+          readOnly: true
+        resources:
+          requests:
+            cpu: "500m"
+            memory: 8Gi
+          limits:
+            cpu: "2"
+            memory: 32Gi
