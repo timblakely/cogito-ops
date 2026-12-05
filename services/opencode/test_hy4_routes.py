@@ -1,10 +1,12 @@
-"""Workstation Hy4 routes must match the deployed runtime and remain locally scoped."""
+"""Shared Hy4 catalogues must match the deployed routes and reasoning controls."""
 
 import json
 from pathlib import Path
 import unittest
 
 import yaml
+
+from paseo_effective import effective_paseo
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/litellm/app"
@@ -40,11 +42,32 @@ class Hy4Routes(unittest.TestCase):
         for alias in ALIASES:
             self.assertEqual(caps[alias], {"supported_efforts": EFFORTS, "mandatory": False})
 
-    def test_workstation_key_is_authorized_without_widening_coding(self):
+    def test_both_role_keys_are_authorized(self):
         admin = resource(APP / "virtualkeys/opencode.yaml", "LiteLLMVirtualKey")["spec"]
         coding = resource(APP / "virtualkeys/opencode-coding.yaml", "LiteLLMVirtualKey")["spec"]
         self.assertTrue(set(ALIASES) <= set(admin["models"]))
-        self.assertFalse(set(ALIASES) & set(coding["models"]))
+        self.assertTrue(set(ALIASES) <= set(coding["models"]))
+
+    def test_admin_and_coding_catalogues_share_verified_reasoning_controls(self):
+        for app in (ROOT / "kubernetes/apps/llm/opencode/app",
+                    ROOT / "kubernetes/apps/coding/opencode-coding/app"):
+            with self.subTest(app=str(app)):
+                config = resource(app / "opencode-config.yaml", "ConfigMap")
+                models = json.loads(config["data"]["opencode.json"])["providers"]["cogito"]["models"]
+                for alias in ALIASES:
+                    model = models[alias]
+                    self.assertEqual(model["modelID"], alias)
+                    self.assertEqual(model["capabilities"]["input"], ["text"])
+                    self.assertEqual(model["compatibility"]["reasoningField"], "reasoning_content")
+                    self.assertEqual(model["variants"], [
+                        {"id": effort, "settings": {"reasoningEffort": effort}}
+                        for effort in EFFORTS])
+                paseo = effective_paseo(app / "paseo-role-config.yaml")
+                for provider in ("opencode", "opencode-worker"):
+                    offered = {m["id"]: m for m in paseo["agents"]["providers"][provider]["models"]}
+                    for alias in ALIASES:
+                        self.assertEqual([o["id"] for o in offered["cogito/" + alias]["thinkingOptions"]],
+                                         EFFORTS)
 
 
 if __name__ == "__main__":

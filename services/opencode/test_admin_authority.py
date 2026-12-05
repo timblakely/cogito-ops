@@ -87,12 +87,13 @@ class AdminAuthorityTests(unittest.TestCase):
             rule = next(r for r in rules if r["resource"] == resource)
             self.assertEqual(rule["effect"], "deny")
 
-    def test_model_catalogue_is_untouched_by_the_permission_change(self):
+    def test_expected_model_catalogue_preserves_the_default(self):
         config = json.loads(documents(APP / "opencode-config.yaml")[0]["data"]["opencode.json"])
         self.assertEqual(config["model"], "cogito/flashnext-deleuze")
         self.assertEqual(set(config["providers"]["cogito"]["models"]),
-                         {"flashnext-deleuze", "glimmer-deleuze", "heretic-deleuze",
-                          "inkling-deleuze", "gemma-4-12b"})
+                          {"flashnext-deleuze", "glimmer-deleuze", "heretic-deleuze",
+                           "inkling-deleuze", "gemma-4-12b", "hy4-flash-deleuze",
+                           "hy4-flash-cast-deleuze"})
         self.assertEqual(set(config["providers"]["cogito-sub"]["models"]),
                          {"gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-luna",
                           "gpt-6-sol", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra"})
