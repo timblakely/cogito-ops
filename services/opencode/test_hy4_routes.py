@@ -1,0 +1,51 @@
+"""Workstation Hy4 routes must match the deployed runtime and remain locally scoped."""
+
+import json
+from pathlib import Path
+import unittest
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "kubernetes/apps/llm/litellm/app"
+ALIASES = {"hy4-flash-deleuze": "hy4-flash",
+           "hy4-flash-cast-deleuze": "hy4-flash:auto"}
+EFFORTS = ["none", "high", "max"]
+
+
+def resource(path, kind):
+    return next(d for d in yaml.safe_load_all(path.read_text())
+                if d and d.get("kind") == kind)
+
+
+class Hy4Routes(unittest.TestCase):
+    def test_registered_routes_target_stock_and_cast_on_the_new_service(self):
+        registered = yaml.safe_load((APP / "models/kustomization.yaml").read_text())["resources"]
+        for alias, wire_name in ALIASES.items():
+            with self.subTest(alias=alias):
+                self.assertIn("./" + alias + ".yaml", registered)
+                spec = resource(APP / "models" / (alias + ".yaml"), "LiteLLMModel")["spec"]
+                self.assertEqual(spec["modelName"], alias)
+                self.assertEqual(spec["params"]["model"], "openai/" + wire_name)
+                self.assertEqual(spec["params"]["apiBase"],
+                                 "http://radiance-hy4flash.llm.svc.cluster.local:8080/v1")
+                self.assertEqual(spec["params"]["apiKey"], "os.environ/RADIANCE_API_KEY")
+                self.assertIn("reasoning_effort", spec["params"]["additional"]["allowed_openai_params"])
+                self.assertFalse(spec["info"]["supportsVision"])
+                self.assertTrue(spec["info"]["supportsFunctionCalling"])
+                self.assertEqual(spec["info"]["extra"]["thinking_levels"], EFFORTS)
+
+    def test_capability_catalog_uses_the_same_canonical_thinking_levels(self):
+        caps = json.loads(resource(APP / "model-caps.yaml", "ConfigMap")["data"]["caps.json"])
+        for alias in ALIASES:
+            self.assertEqual(caps[alias], {"supported_efforts": EFFORTS, "mandatory": False})
+
+    def test_workstation_key_is_authorized_without_widening_coding(self):
+        admin = resource(APP / "virtualkeys/opencode.yaml", "LiteLLMVirtualKey")["spec"]
+        coding = resource(APP / "virtualkeys/opencode-coding.yaml", "LiteLLMVirtualKey")["spec"]
+        self.assertTrue(set(ALIASES) <= set(admin["models"]))
+        self.assertFalse(set(ALIASES) & set(coding["models"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

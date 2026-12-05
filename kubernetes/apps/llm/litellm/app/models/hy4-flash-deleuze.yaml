@@ -1,0 +1,25 @@
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMModel
+metadata:
+  name: hy4-flash-deleuze
+spec:
+  modelName: hy4-flash-deleuze
+  proxyRef: litellm
+  params:
+    model: openai/hy4-flash
+    apiBase: http://radiance-hy4flash.llm.svc.cluster.local:8080/v1
+    apiKey: os.environ/RADIANCE_API_KEY
+    additional:
+      timeout: 1800
+      allowed_openai_params:
+      - reasoning_effort
+  info:
+    supportsVision: false
+    supportsFunctionCalling: true
+    maxInputTokens: 262144
+    maxOutputTokens: 16384
+    extra:
+      input_cost_per_token: 0
+      output_cost_per_token: 0
+      supports_reasoning: true
+      thinking_levels: [none, high, max]

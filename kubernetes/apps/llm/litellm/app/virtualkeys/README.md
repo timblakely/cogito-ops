@@ -122,9 +122,14 @@ services/opencode/test_coding_isolation.py.
 
 ## `kubernetes/apps/llm/litellm/app/virtualkeys/opencode-coding.yaml`
 
+The admin `opencode` credential also serves frogtop. Its explicit workstation-only
+Hy4 stock/CAST aliases are not granted to the coding key; the shared coding/admin
+catalogue and subscription scopes otherwise remain identical. Scope changes to an
+already-issued key require `/key/update` as noted above; the operator does not apply them.
+
 Credential boundary for the CODING agent (kubernetes/apps/coding/opencode-coding).
-Same served models as the admin agent's `role-opencode` key — the point of the
-split is the CREDENTIAL, not the catalogue — issued as a brand-new key so it
+Same coding catalogue as the admin agent, excluding the explicit frogtop-only
+Hy4 aliases above. Issued as a brand-new key so it
 provisions fully declaratively (CR → Secret → PushSecret into 1Password, no
 /key/update DB fix; see the cogito-ops key-scope note: the operator gap only
 bites edits to ALREADY-ISSUED keys).
@@ -157,8 +162,8 @@ closed per key (clean 429s) rather than one that starves the other. The
 admin agent keeps the higher 8 so administration never loses to coding
 load.
 
-Byte-for-byte the admin `role-opencode` scope (see virtualkeys/opencode.yaml
-for why each entry is here and what displaced-model caveat applies).
+The admin `role-opencode` scope minus the two workstation-only Hy4 aliases
+(see virtualkeys/opencode.yaml for the displaced-model caveat).
 
 embedder / reranker / worker stay out: not chat models, nothing for
 OpenCode's picker to offer.
@@ -307,4 +312,3 @@ spend money; the budget is a tripwire, not an allowance. maxParallelRequests
 matches the backend's eight seats (A1-pinned) so a runaway coordinator queues
 at the proxy with clean per-key 429s instead of stacking silent timeouts in
 vLLM's scheduler.
-

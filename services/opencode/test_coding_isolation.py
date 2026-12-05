@@ -40,6 +40,7 @@ CODING = ROOT / "kubernetes/apps/coding"
 CODING_APP = CODING / "opencode-coding/app"
 ADMIN_APP = ROOT / "kubernetes/apps/llm/opencode/app"
 VK = ROOT / "kubernetes/apps/llm/litellm/app/virtualkeys"
+WORKSTATION_LOCAL_MODELS = {"hy4-flash-deleuze", "hy4-flash-cast-deleuze"}
 CLUSTER_SETTINGS = ROOT / "kubernetes/flux/meta/cluster-settings.yaml"
 TALOS_BASE = ROOT / "talos/machineconfig/base.yaml.j2"
 
@@ -143,13 +144,16 @@ class Credentials(unittest.TestCase):
         for name in ("opencode-coding", "opencode-coding-subscription"):
             self.assertIn(name, self.keys)
 
-    def test_scopes_mirror_admin_keys_exactly(self):
-        """No drift: the served catalogue is shared; only the credentials split."""
+    def test_scopes_mirror_admin_except_explicit_workstation_models(self):
+        """The shared admin key also serves frogtop; do not widen coding for it."""
         for pair in (("opencode-coding", "opencode"),
                      ("opencode-coding-subscription", "opencode-subscription")):
             with self.subTest(coding=pair[0], admin=pair[1]):
-                self.assertEqual(sorted(self.keys[pair[0]][0]["models"]),
-                                 sorted(self.keys[pair[1]][0]["models"]))
+                coding = set(self.keys[pair[0]][0]["models"])
+                admin = set(self.keys[pair[1]][0]["models"])
+                extras = WORKSTATION_LOCAL_MODELS if pair[1] == "opencode" else set()
+                self.assertEqual(admin - coding, extras)
+                self.assertEqual(coding, admin - extras)
 
     def test_credentials_are_disjoint_from_admin(self):
         admin = {self.keys[k][0]["keyAlias"] for k in ("opencode", "opencode-subscription")}
