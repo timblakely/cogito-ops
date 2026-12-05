@@ -491,9 +491,9 @@ provider condition, so any wording there is handed to workers too.
 thinking option default, so a client with no stored preferences, and a request
 with no model, resolve through the daemon's catalogue default and
 defaultThinkingOptionId to the same launch the Lead profile describes.
-`opencode-worker` marks cogito/flashnext-deleuze `isDefault` with no default
+`opencode-worker` marks cogito/hy4-flash-cast-deleuze `isDefault` with no default
 thinking option, so the catalogue alone would launch a worker at the runtime's
-own effort; the managed Worker bundle is what pins `xhigh`, matching what this
+own effort; the managed Worker bundle is what pins `high`, matching what this
 host has actually been running. opencode-config.yaml's own `model` is unchanged:
 it applies to direct OpenCode use, while Paseo always sends a model once one is
 resolved.
@@ -513,7 +513,7 @@ plus one `create_agent` worker whose config carries neither, and
 Profiles are advisory for agents: `create_agent` has no `profile` parameter,
 so an orchestrator copies provider/model/modeId/options out of
 `list_profiles`. MEASURED: `create_agent` does accept the combined form
-`provider: "opencode-worker/cogito/flashnext-deleuze"` -- it splits on the
+`provider: "opencode-worker/cogito/hy4-flash-cast-deleuze"` -- it splits on the
 FIRST slash (agent/tools/paseo-tools.js resolveProviderModel), leaving the
 model id its own slash. Real launches now pass as well, after the GenUI fix;
 a successful parse alone would not establish provider usability.
@@ -593,7 +593,7 @@ image-only rolls.
    `coding` profile is still carried over, `mcp.servers` is still empty in
    `/home/opencode/.config/opencode/opencode.json`, no administration mount or
    credential is present, a Lead session renders GenUI, and a
-   `opencode-worker/cogito/flashnext-deleuze` `create_agent` launch completes
+   `opencode-worker/cogito/hy4-flash-cast-deleuze` `create_agent` launch completes
    native file, search and shell work. Accept the changed default explicitly:
    `lead-defaults` is now active on this host, so a fresh `opencode`-provider
    session must log `lead-defaults: profile=lead applied=modeId,model,providerOptions,systemPrompt,thinkingOptionId`

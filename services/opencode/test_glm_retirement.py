@@ -48,7 +48,7 @@ class GlmRetirementGuards(unittest.TestCase):
         providers = self.paseo["agents"]["providers"]
         defaults_expected = {
             "opencode": "cogito-sub/gpt-6.1-sol",
-            "opencode-worker": "cogito/flashnext-deleuze",
+            "opencode-worker": "cogito/hy4-flash-cast-deleuze",
         }
         for provider_id in ("opencode", "opencode-worker"):
             with self.subTest(provider=provider_id):

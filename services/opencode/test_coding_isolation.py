@@ -283,7 +283,7 @@ class ModelCatalogue(unittest.TestCase):
                 self.assertTrue(profile["options"]["auto_accept"])
         self.assertNotIn("systemPrompt", self.profiles["worker"])
         self.assertEqual(self.profiles["lead"]["thinkingOptionId"], "high")
-        self.assertEqual(self.profiles["worker"]["thinkingOptionId"], "xhigh")
+        self.assertEqual(self.profiles["worker"]["thinkingOptionId"], "high")
 
     def test_worker_notes_stay_on_native_tools(self):
         for blob in (self.profiles["worker"]["notes"], self.profiles["lead"]["notes"]):

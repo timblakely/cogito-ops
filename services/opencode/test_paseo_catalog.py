@@ -121,7 +121,7 @@ class PaseoCatalogTests(unittest.TestCase):
         self.assertEqual([profile["id"] for profile in profiles],
                          ["lead", "worker", "inbox-evaluator"])
         by_id = {profile["id"]: profile for profile in profiles}
-        self.assertIn("opencode-worker/cogito/flashnext-deleuze", by_id["lead"]["notes"])
+        self.assertIn("opencode-worker/cogito/hy4-flash-cast-deleuze", by_id["lead"]["notes"])
         self.assertIn("agents.find_tool", by_id["worker"]["notes"])
         self.assertIn("agents.call_tool", by_id["worker"]["notes"])
         self.assertIn("initialPrompt", by_id["lead"]["notes"])
@@ -211,7 +211,7 @@ class LeadDefaultsTests(unittest.TestCase):
                          [worker["model"]])
         self.assertNotIn("systemPrompt", worker)
         self.assertEqual(worker["modeId"], "build")
-        self.assertEqual(worker["thinkingOptionId"], "xhigh")
+        self.assertEqual(worker["thinkingOptionId"], "high")
         self.assertTrue(worker["options"]["auto_accept"])
         self.assertEqual(default_thinking_options(
             next(model for model in self.providers["opencode-worker"]["models"]
