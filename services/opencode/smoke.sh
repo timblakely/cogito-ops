@@ -4,7 +4,7 @@ set -eu
 for tool in git jj bash rg curl jq yq yamlfmt yamllint shellcheck shfmt \
     kubectl helm kustomize flux flate gh sops age mise python3 pip3 uv node npm \
     ssh rsync tar unzip zstd just gcc g++ make patch diff find ps dig openssl \
-    talosctl talhelper op op-headless; do
+    talosctl talhelper op op-headless cmake ctest ninja; do
     command -v "$tool" >/dev/null
 done
 env -S true
@@ -30,6 +30,9 @@ env -i PATH="$PATH" HOME="$HOME" OP_SERVICE_ACCOUNT_TOKEN=ops_smoketest_not_a_re
 env -i PATH="$PATH" HOME="$HOME" OP_SERVICE_ACCOUNT_TOKEN=ops_smoketest_not_a_real_token \
     op-headless signin >/dev/null 2>&1 && rc=0 || rc=$?
 [ "$rc" = 2 ] || exit 1
+cmake --version | grep -Fx 'cmake version 4.2.3'
+ctest --version | grep -Fx 'ctest version 4.2.3'
+ninja --version | grep -Fx '1.13.2'
 jj --version
 yq --version
 python3 -c 'import yaml; assert yaml.safe_load("ok: true")["ok"]'

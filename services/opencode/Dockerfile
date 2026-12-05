@@ -9,6 +9,11 @@ COPY packages.txt /tmp/packages.txt
 RUN xargs apk add --no-cache < /tmp/packages.txt \
     && apk info -vv > /opt/opencode-apk-packages.txt \
     && rm /tmp/packages.txt
+ARG CMAKE_VERSION=4.2.3-r0
+ARG NINJA_VERSION=1.13.2-r1
+RUN apk add --no-cache cmake="${CMAKE_VERSION}" ninja-build="${NINJA_VERSION}" \
+    ninja-is-really-ninja="${NINJA_VERSION}"
+
 COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
 
 ARG KUBECTL_VERSION=1.34.2

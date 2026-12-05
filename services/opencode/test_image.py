@@ -16,6 +16,15 @@ class ImageRecipeTests(unittest.TestCase):
         self.assertFalse(required - set(packages))
         self.assertTrue(all(re.fullmatch(r"[a-z0-9+-]+", p) for p in packages))
 
+    def test_pinned_cpu_build_tools(self):
+        dockerfile = (ROOT / "Dockerfile").read_text()
+        self.assertIn("CMAKE_VERSION=4.2.3-r0", dockerfile)
+        self.assertIn("NINJA_VERSION=1.13.2-r1", dockerfile)
+        self.assertIn("ninja-is-really-ninja", dockerfile)
+        smoke = (ROOT / "smoke.sh").read_text()
+        for tool in ("cmake", "ctest", "ninja"):
+            self.assertIn(tool, smoke)
+
     def test_pinned_bases_and_nonroot_smoke(self):
         dockerfile = (ROOT / "Dockerfile").read_text()
         self.assertIn("KUBECTL_VERSION=1.34.2", dockerfile)

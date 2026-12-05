@@ -71,7 +71,7 @@ class CatalogPinIsTheManifest(unittest.TestCase):
     def test_installer_keeps_host_image_and_pod_safety(self):
         image = INSTALLER["image"]
         self.assertEqual(image["repository"],
-                         "registry.timblakely.com/timblakely/coding/opencode-cogito")
+                         "registry.timblakely.com/timblakely/opencode-cogito")
         self.assertRegex(image["tag"], r"@sha256:[a-f0-9]{64}$")
         self.assertEqual(image["repository"], CONTROLLER["containers"]["main"]["image"]["repository"])
         security = INSTALLER["securityContext"]

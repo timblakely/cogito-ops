@@ -93,6 +93,16 @@ source or this overlay restarts the coding pod through the Reloader and ends its
 Paseo sessions; rollout ordering against the administration host is documented in
 `kubernetes/apps/llm/opencode/app/README.md`.
 
+## Coding pod resources
+
+The `main` container asks for 8 CPUs and 16Gi memory and has a 64Gi memory limit
+but no CPU limit. Requests are the scheduler's floor; the memory limit is a hard
+ceiling, while the absent CPU limit leaves CPU able to burst above 8 cores. The
+`paseo` sidecar keeps its 100m/256Mi request and 2Gi limit. The pod therefore
+requests 8.1 CPUs and 16.25Gi and can use up to 66Gi memory in total. Keep these
+values in `services/opencode/test_coding_isolation.py` so request-versus-limit
+semantics and the uncapped CPU boundary cannot drift silently.
+
 ## The egress boundary, concretely
 
 Public-internet HTTP/HTTPS is required for the job — package registries,

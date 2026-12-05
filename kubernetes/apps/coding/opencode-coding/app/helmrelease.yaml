@@ -63,8 +63,8 @@ spec:
               capabilities: {drop: [ALL]}
           configure-paseo:
             image: &image
-              repository: registry.timblakely.com/timblakely/coding/opencode-cogito
-              tag: candidate-0d05ba372ab2@sha256:0d05ba372ab299b611304d015a2faadd7fb3d7df949ec331c6e6fb37fca9a39b
+              repository: registry.timblakely.com/timblakely/opencode-cogito
+              tag: homeops-5c9d4270cc308105@sha256:97b7a98fa1d3658aeb7dc5c58c05331fd254076442d91c41c300e0adc7741551
             command: [/bin/sh, -ec]
             args:
               - |
@@ -78,8 +78,8 @@ spec:
               capabilities: { drop: ["ALL"] }
           install-jq:
             image:
-              repository: registry.timblakely.com/timblakely/coding/opencode-cogito
-              tag: candidate-0d05ba372ab2@sha256:0d05ba372ab299b611304d015a2faadd7fb3d7df949ec331c6e6fb37fca9a39b
+              repository: registry.timblakely.com/timblakely/opencode-cogito
+              tag: homeops-5c9d4270cc308105@sha256:97b7a98fa1d3658aeb7dc5c58c05331fd254076442d91c41c300e0adc7741551
             env:
               JQ_SOURCE: https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64
               JQ_SHA256: 5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5
@@ -144,10 +144,10 @@ spec:
               readiness: *probes
             resources:
               requests:
-                cpu: 500m
-                memory: 1Gi
+                cpu: "8"
+                memory: 16Gi
               limits:
-                memory: 8Gi
+                memory: 64Gi
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true

@@ -322,6 +322,17 @@ class PodCapability(unittest.TestCase):
                           self.controller["containers"]["paseo"]):
             self.assertEqual(container["image"], coding_image)
 
+    def test_main_has_cpu_floor_and_bounded_memory_ceiling(self):
+        main = self.controller["containers"]["main"]
+        resources = main["resources"]
+        self.assertEqual(resources["requests"]["cpu"], "8")
+        self.assertEqual(resources["requests"]["memory"], "16Gi")
+        self.assertEqual(resources["limits"]["memory"], "64Gi")
+        self.assertNotIn("cpu", resources["limits"])
+        sidecar = self.controller["containers"]["paseo"]["resources"]
+        self.assertEqual(sidecar["requests"], {"cpu": "100m", "memory": "256Mi"})
+        self.assertEqual(sidecar["limits"], {"memory": "2Gi"})
+
     def test_service_account_stays_off_except_one_inbox_identity_token(self):
         self.assertNotIn("serviceAccount", self.controller)
         self.assertIs(self.controller["pod"]["automountServiceAccountToken"], False)
