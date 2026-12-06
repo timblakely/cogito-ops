@@ -5,16 +5,14 @@ administrator. Deployment is a separate, policy-bound request executed by the
 trusted administration host. These files describe the implementation, not a
 record of completed deployment or isolation tests.
 
-## Ordinary builds do not use this handoff
+## Ordinary source builds do not use this handoff
 
-A normal coder-owned Dockerfile build calls `/usr/local/bin/buildctl` directly
-over the mounted mTLS endpoint with `--output type=local,dest=/workspace/...`.
-It needs no receipt, registry push, broker submission or admin execution; put
-tests in Dockerfile `RUN` steps and interrupt the foreground client to cancel.
-The full command and the executor-vs-sandbox resource distinction are in
-[`services/opencode/README.md`](../README.md) under “Ordinary coder-owned
-builds”. This handoff exists only for publishing a candidate image and
-requesting a policy-bound rollout.
+Normal compilation and tests run directly in the coding sandbox with tools
+such as CMake, Ninja, CTest and GCC/G++; the coder owns the project source,
+build directory, logs and processes. See
+[`services/opencode/README.md`](../README.md) under “Ordinary native builds
+start here”. This handoff is only for a user-requested **image** build,
+publishing a candidate image and requesting a policy-bound rollout.
 
 ## Boundaries and components
 

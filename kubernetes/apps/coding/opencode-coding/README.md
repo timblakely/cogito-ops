@@ -21,15 +21,17 @@ Browser/Paseo client -- HTTPS/WS --> opencode-coding.<domain>  (Pocket ID OIDC)
                   litellm.llm:4000
 ```
 
-## Building things
+## Building and testing things
 
-For an ordinary build, start with the coder-owned `buildctl` entrypoint in
-`services/opencode/README.md` (“Ordinary coder-owned builds”) and the short
-pointer in `services/opencode/handoff/README.md`. Both are readable in the
-coding checkout at `/workspace/worktrees/cogito-sharedprofiles/...` after a
-normal `jj git fetch`; no admin filesystem path or handoff receipt is needed.
-The receipt and broker flow is only for publishing a candidate image and
-requesting a rollout.
+Ordinary builds and tests run natively in this sandbox with the installed
+GCC/G++, CMake/CTest, Ninja and Python; the coder owns the source, build
+directories, logs and processes. Start with `services/opencode/README.md`
+(“Ordinary native builds start here”). A published copy is readable from the
+coding checkout with `jj git fetch --remote origin` followed by
+`jj file show -r main@origin services/opencode/README.md`; fetch updates refs,
+not the working copy, and unrelated work must not be rebased or reset. BuildKit
+and the handoff receipt flow are only for a user-requested image build or
+rollout, not for source compilation.
 
 ## What separates it from the admin agent
 

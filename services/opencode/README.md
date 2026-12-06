@@ -382,71 +382,67 @@ catalogue default, the untouched worker default, and where the Lead's versioned
 `systemPrompt` is merged into the saved profile -- are documented in
 `kubernetes/apps/llm/opencode/app/README.md`.
 
-## Coding builds and bounded rollout handoff
+## Coding source builds, optional images, and bounded rollout handoff
 
-### Ordinary coder-owned builds (start here)
+### Ordinary native builds start here
 
-For a normal Dockerfile build, use the mounted `buildctl` directly against the
-dedicated coding BuildKit daemon. No inbox item, receipt, registry push,
-rollout request, admin execution, new Job or project-specific recipe is
-involved: the coder owns the context, Dockerfile, dependencies, build-time
-tests, cancellation and the local artifacts. The example runs in the coding
-container from a prepared checkout; TLS material stays as mounted file paths
-and no certificate bytes are copied into the command or logs.
+Coding's purpose is to run ordinary tools directly inside its own sandbox:
+compilers, build systems and test runners operating on project source in the
+persistent `/workspace`. The coder owns the source checkout, user-local or
+project dependencies, build directories, logs, and starting/stopping processes.
+No image build, remote executor, receipt, registry push, handoff request or
+admin action is part of an ordinary source build.
+
+System packages provisioned by the admin image recipe
+(`services/opencode/Dockerfile` and `packages.txt`) include GCC/G++ through
+`build-base`, CMake/CTest `4.2.3-r0`, Ninja `1.13.2-r1`, Python 3 and make. The
+running coding container is nonroot with a read-only root filesystem; install
+compatible dependencies into writable persistent `/workspace` (user-local or
+project-local), not into system directories. Do not assume Clang/LLVM, Bazel or
+any other unlisted tool is installed, and do not install tools merely to make
+an example work. Mise is present but its presence is not a guarantee of musl
+compatibility. A missing exact system tool or version is a bounded admin
+provisioning request; the closed inbox catalogue cannot express arbitrary
+dependencies, and this does not create a gateway or new API.
+
+A generic CMake/Ninja/CTest project looks like this; replace the placeholder
+with your prepared project path. It is an example, not a command that was run
+for this change:
 
 ```sh
-cd /workspace/worktrees/cogito-sharedprofiles   # or the checkout you are editing
-out=/workspace/builds/myproject
-mkdir -p "$out"
-/usr/local/bin/buildctl \
-  --addr tcp://coding-buildkit.coding.svc.cluster.local:1234 \
-  --tlscacert /var/run/secrets/coding-buildkit/ca.crt \
-  --tlscert /var/run/secrets/coding-buildkit/tls.crt \
-  --tlskey /var/run/secrets/coding-buildkit/tls.key \
-  build --frontend dockerfile.v0 \
-  --local context=. --local dockerfile=. \
-  --opt platform=linux/amd64 \
-  --progress plain \
-  --output type=local,dest="$out" \
-  > "$out/build.log" 2>&1
-status=$?
-cat "$out/build.log"
-echo "buildctl exit=$status"
+cd '/workspace/worktrees/your-project' &&
+mkdir -p build &&
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release &&
+cmake --build build --parallel 2 &&
+ctest --test-dir build --output-on-failure
 ```
 
-Use a non-build connectivity check first if needed:
-`buildctl --addr tcp://coding-buildkit.coding.svc.cluster.local:1234
---tlscacert /var/run/secrets/coding-buildkit/ca.crt --tlscert
-/var/run/secrets/coding-buildkit/tls.crt --tlskey
-/var/run/secrets/coding-buildkit/tls.key debug workers`.
-Put tests in Dockerfile `RUN` instructions so a failing test fails the build;
-`RUN` is build time, not the container's general runtime command. Foreground
-progress is written to `build.log` and the exit status comes from `buildctl`,
-not from a formatting pipeline. Interrupt the foreground `buildctl` to cancel;
-there is no Job or executor to clean up and a partial output directory can be
-removed by the coder. The daemon's 25Gi cache is shared, so do not prune or
-reconfigure it for an ordinary build.
+Output stays live in the foreground, and the `&&` chain stops at the first
+failure so a failed configure or build prevents later commands. Cancellation
+is the normal interrupt of the running process; the coder removes or keeps its
+own build directory and can redirect logs separately if needed. The
+main coding container requests 8 CPU/16Gi, has no CPU limit and a 64Gi memory
+limit. Remote executor budgets belong only to the optional image section below.
 
-The executor is a separate, rootless BuildKit pod with request 1 CPU/2Gi and
-limit 4 CPU/8Gi plus the dedicated 25Gi cache. That is not the coding main
-container's budget: the coder main container requests 8 CPU/16Gi, has no CPU
-limit and a 64Gi memory limit. Do not resize either for a generic build.
-BuildKit runs in its own rootless user namespace with no-process-sandbox mode
-and Unconfined seccomp/AppArmor inside that dedicated trust domain; it has no
-agent workspace, host socket, admin credential or widened private network
-access. These are isolation tradeoffs of that daemon, not a permission to run
-untrusted images on the admin host.
+A source-level incompatibility such as a missing `execinfo.h` is one specific
+compatibility gap to investigate with the project's supported options first.
+It is not permission to change the image base, add a nested environment, or
+assume an unconditional glibc requirement. The retired
+`services/cpu-glibc-build` and `services/gfx1201-build` recipes are admin-only
+historical diagnostics, not default enablement and not autostarted; their
+files, logs and cache remain preserved.
 
-The `client.py` receipt/push flow and the handoff broker below are for
-publishing a candidate image and requesting a rollout only. The retired
-`services/cpu-glibc-build` and `services/gfx1201-build` recipes were bounded
-diagnostics, not the default build path and not started automatically. The
-coder-facing copy of these docs is readable at
-`/workspace/worktrees/cogito-sharedprofiles/services/opencode/README.md` and
-`/workspace/worktrees/cogito-sharedprofiles/services/opencode/handoff/README.md`
-after the usual `jj git fetch` in that checkout.
+To read a published doc from the coding checkout without touching its working
+copy, `jj git fetch --remote origin` updates remote refs only, then
+`jj file show -r main@origin services/opencode/README.md` prints that file.
+Do not rebase, edit or reset unrelated coder work to obtain it. Ordinary native
+builds do not require a Cogito clone at all.
 
-The shared host image does not collapse the coding/admin trust boundary.
+### Optional image builds and rollout
+
+This subsection covers a user-requested **image** build or an image rollout,
+not ordinary source compilation. The rest of this guide is unchanged. The
+shared host image does not collapse the coding/admin trust boundary.
 Coding's [build and handoff guide](handoff/README.md) covers a separate rootless
 BuildKit pod over mTLS and the mounted client at
 `/etc/opencode/coding/client.py`. `buildctl` comes from a digest-pinned init
