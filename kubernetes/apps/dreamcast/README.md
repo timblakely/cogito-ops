@@ -99,7 +99,7 @@ Nothing in this stack floats. Everything is digest-pinned.
 | CRDs | vendored at `kubernetes/crds/fenrir/`, from fork `37a1dbd9` | HelmRelease runs `crds: Skip` (both install and upgrade) so the chart's **older bundled CRDs** can never clobber the vendored ones |
 | operator | `ghcr.io/timblakely/fenrir-operator:37a1dbd9…-appregister-47621234034@sha256:5669803a…` | shrinedogg `37a1dbd9` + [`services/fenrir/app-registration-37a1dbd9.patch`](../../../services/fenrir/app-registration-37a1dbd9.patch) |
 | moonlight proxy | `ghcr.io/timblakely/fenrir-moonlight-proxy:37a1dbd9…-47620998952@sha256:a3b76c37…` | shrinedogg `37a1dbd9` as-is, built by CI |
-| Wolf sidecar | `ghcr.io/games-on-whales/wolf:stable@sha256:1e90e85a…` | upstream `v2026.12` (`1794ab44`); no local patch |
+| Wolf sidecar | `ghcr.io/games-on-whales/wolf:sha-f545ac9@sha256:ba2f229c…` | upstream PR [#567](https://github.com/games-on-whales/wolf/pull/567) image (`f545ac9`); pins gst-wayland-display `1c274e9`, which removes the duplicate `wl_drm` global that aborts Sway on NVIDIA |
 | wolf-agent | `docker.io/shrinedogg/wolf-agent@sha256:f51e52ce…` | fork image |
 | Steam app | `ghcr.io/games-on-whales/steam:fedora@sha256:936e47ba…` | upstream GoW image |
 | uinput plugin | `ghcr.io/squat/generic-device-plugin:2cc50b0@sha256:dc192e16…` | upstream |
@@ -113,7 +113,9 @@ pair against these CRDs.
 
 ### Rebuilding the operator or proxy
 
-- Wolf is upstream `stable` (`v2026.12`); there is no local Wolf build or patch.
+- Wolf is the upstream PR #567 image (`f545ac9`); there is no local Wolf build
+  or patch. Return to `stable` when a release includes gst-wayland-display
+  `1c274e9` or newer.
 - Proxy: [`.github/workflows/amnesia-fenrir-proxy-image.yaml`](../../../.github/workflows/amnesia-fenrir-proxy-image.yaml)
   — plain build of `37a1dbd9`.
 - Operator: [`.github/workflows/amnesia-fenrir-operator-image.yaml`](../../../.github/workflows/amnesia-fenrir-operator-image.yaml)
@@ -509,6 +511,7 @@ stream instead of falling back to Wolf's virtual sink. Silent Steam.
 
 | Symptom | Status |
 | --- | --- |
+| Sway aborts with `legacy_drm_handle_device: Assertion 'wl->drm_render_name == NULL' failed` on NVIDIA, app container exit 134 | [gst-wayland-display#77](https://github.com/games-on-whales/gst-wayland-display/issues/77): the plugin revision pinned by Wolf `stable` advertises two `wl_drm` globals. Fixed by [PR #55](https://github.com/games-on-whales/gst-wayland-display/pull/55), present in the PR #567 Wolf image pinned above. |
 | Ctrl-click transfers or held Ctrl/Shift actions fail, while some text shortcuts work | Fixed upstream by [wolf#459](https://github.com/games-on-whales/wolf/pull/459) and present in v2026.12; no local patch. Verify Factorio Ctrl/Shift-click after reconnecting. |
 | Apps registered via the Wolf API get **no video until Wolf restarts** — empty `video_producer_buffer_caps`, malformed `waylanddisplaysrc … ! , width=…`, no frames | [wolf#489](https://github.com/games-on-whales/wolf/issues/489) is fixed in v2026.12 by PR #595, which carries caps on API-added apps. Verify the first registration on a fresh PVC. |
 | Controller prompts flip Xbox → keyboard within seconds (Steam Controller only; Xbox pad is stable; reproduces on stable and nightly Moonlight) | **Open, cause unproven.** No USB/IP anywhere in Fenrir or Wolf — input is Moonlight packets → Wolf `uinput`/`uhid`. Narrowed to the Steam Controller/client path. Needs live `/dev/input` inspection plus client mouse-event evidence before touching the host input design. Check the per-game *Disable Steam Input* setting first (§6). |
