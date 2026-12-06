@@ -122,6 +122,10 @@ separately as the measured host-test result. `overall.exit` combines them.
 The corrected test and finalizer scripts live in `test-scripts/` and are copied
 only into the `test` stage. The heavy ffmpeg, LLVM and build stages keep their
 original `scripts/` context digest, so their compiled cache is reused on a
-rerun. A cache-preserving rerun stages `test-scripts/` on the PVC and replaces
-only the `Dockerfile` key of the ConfigMap; all other keys stay byte-identical.
-Confirm cache reuse from `# ... CACHED` lines in `buildctl.log`.
+rerun. A cache-preserving rerun uses a separate `gfx1201-rerun` ConfigMap and
+`rerun/rerun.sh` as the Job command: the original `/scripts` ConfigMap stays
+byte-identical, so `COPY scripts/ /scripts/` and `COPY src/ /src` keep their
+digests, while the corrected Dockerfile and test scripts are staged at the
+context root and `test-scripts/` only. Confirm cache reuse from `# ... CACHED`
+lines in `buildctl.log`. The original attempt's logs are kept alongside the
+rerun's, and Job/export success is never reported as build or test success.

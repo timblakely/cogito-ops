@@ -125,6 +125,7 @@ class JobBounds(unittest.TestCase):
         self.assertEqual(CONTAINER["command"], ["/bin/sh", "/scripts/build.sh"])
 
 
+RERUN = (RECIPE / "rerun/rerun.sh").read_text()
 STEP_TEST_FIXED = (RECIPE / "test-scripts/step-test.sh").read_text()
 FINALIZE_FIXED = (RECIPE / "test-scripts/finalize.sh").read_text()
 
@@ -276,6 +277,17 @@ class CorrectedRecipeGuards(unittest.TestCase):
                       "gfx1201-proof.txt", "export-gate.exit",
                       "ctest-junit.xml", "Job Complete and buildctl export success"):
             self.assertIn(token, FINALIZE_FIXED)
+
+    def test_rerun_preserves_heavy_context_digests(self):
+        self.assertIn('cp /scripts/*.sh /scripts/Dockerfile /scripts/Dockerfile.upstream "$scripts/"', RERUN)
+        self.assertIn('cp /scripts/Dockerfile "$context/Dockerfile"', RERUN)
+        self.assertLess(RERUN.index('cp /scripts/Dockerfile "$context/Dockerfile"'),
+                        RERUN.index('cp /rerun/Dockerfile "$context/Dockerfile"'))
+        self.assertIn('cp /rerun/step-test.sh "$context/test-scripts/step-test.sh"', RERUN)
+        self.assertIn('cp /rerun/finalize.sh "$context/test-scripts/finalize.sh"', RERUN)
+        self.assertNotIn('rm -rf "$scripts"', RERUN)
+        self.assertIn('--opt build-arg:GPU_TARGETS=gfx1201', RERUN)
+        self.assertIn('--opt target=export', RERUN)
 
     def test_dockerfile_correction_is_test_stage_only(self):
         lines = DOCKERFILE.splitlines()
