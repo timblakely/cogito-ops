@@ -125,5 +125,171 @@ class JobBounds(unittest.TestCase):
         self.assertEqual(CONTAINER["command"], ["/bin/sh", "/scripts/build.sh"])
 
 
+STEP_TEST_FIXED = (RECIPE / "test-scripts/step-test.sh").read_text()
+FINALIZE_FIXED = (RECIPE / "test-scripts/finalize.sh").read_text()
+
+
+class TestStageHarness(unittest.TestCase):
+    def setUp(self):
+        import os
+        import tempfile
+        self.root = Path(tempfile.mkdtemp(prefix="gfx1201-harness-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.root, True))
+        self.bin = self.root / "bin"
+        self.artifacts = self.root / "artifacts"
+        self.bin.mkdir()
+        self.artifacts.mkdir()
+        mock = self.bin / "ctest"
+        mock.write_text(
+            "#!/bin/sh\n"
+            'printf "%s\\n" "$*" > "$CTEST_ARGV"\n'
+            'if [ -n "${RAD_TEST_CPU_BUDGET_SCALE+x}" ]; then\n'
+            '  printf "set:%s\\n" "$RAD_TEST_CPU_BUDGET_SCALE" > "$CTEST_ENV"\n'
+            "else\n"
+            '  printf "absent\\n" > "$CTEST_ENV"\n'
+            "fi\n"
+            "exit 7\n"
+        )
+        mock.chmod(0o755)
+        (self.root / "step.sh").write_text(
+            "#!/bin/bash\nset -u\n"
+            "unset RAD_TEST_CPU_BUDGET_SCALE 2>/dev/null || true\n"
+            '. "$1"\n'
+            "record ctest ctest_host\n"
+            'printf "DONE\\n"\n'
+        )
+        defs = STEP_TEST_FIXED.split("record llvm-check llvm_check")[0].replace(
+            "/artifacts", str(self.artifacts))
+        (self.root / "defs.sh").write_text(defs)
+        self.env = {
+            k: v for k, v in __import__("os").environ.items()
+            if k not in ("TEST_CPU_BUDGET_SCALE", "RAD_TEST_CPU_BUDGET_SCALE")
+        }
+        self.env.update({
+            "PATH": f"{self.bin}:{self.env.get('PATH', '/usr/bin:/bin')}",
+            "JOBS": "2",
+            "CTEST_ARGV": str(self.root / "argv"),
+            "CTEST_ENV": str(self.root / "env"),
+        })
+
+    def run_stage(self):
+        import subprocess
+        return subprocess.run(
+            ["bash", str(self.root / "step.sh"), str(self.root / "defs.sh")],
+            env=self.env, capture_output=True, text=True, timeout=60,
+        )
+
+    def test_ctest_runs_with_budget_env_absent_and_exit_seven_preserved(self):
+        result = self.run_stage()
+        self.assertIn("DONE", result.stdout, result.stderr)
+        self.assertEqual((self.artifacts / "ctest.exit").read_text().strip(), "7") if (
+            self.artifacts / "ctest.exit"
+        ).exists() else self.fail("ctest.exit was not written")
+        argv = (self.root / "argv").read_text()
+        self.assertIn("-LE gpu|oot|parity", argv)
+        self.assertIn(f"--output-junit {self.artifacts}/ctest-junit.xml", argv)
+        self.assertEqual((self.root / "env").read_text().strip(), "absent")
+
+    def test_supplied_override_is_applied_explicitly(self):
+        self.env["TEST_CPU_BUDGET_SCALE"] = "2.5"
+        result = self.run_stage()
+        self.assertIn("DONE", result.stdout, result.stderr)
+        self.assertEqual((self.root / "env").read_text().strip(), "set:2.5")
+        self.assertEqual((self.artifacts / "ctest.exit").read_text().strip(), "7")
+
+
+class FinalizeGateHarness(unittest.TestCase):
+    def setUp(self):
+        import os
+        import tempfile
+        self.root = Path(tempfile.mkdtemp(prefix="gfx1201-finalize-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.root, True))
+        script = FINALIZE_FIXED.replace("/artifacts", str(self.root))
+        (self.root / "finalize.sh").write_text(script)
+
+    def run_finalize(self):
+        import subprocess
+        return subprocess.run(["bash", str(self.root / "finalize.sh")],
+                              capture_output=True, text=True, timeout=60)
+
+    def empty_evidence(self):
+        for name in ("source.txt", "source-files.sha256", "CMakeCache.txt",
+                     "configure-proof.txt", "toolchain.txt", "artifact-inventory.txt",
+                     "llvm-check.log", "test-exclusions.txt", "ctest.log", "ctest-junit.xml"):
+            (self.root / name).write_text("evidence\n")
+        (self.root / "configure-proof.txt").write_text("RAD_GPU_TARGETS:STRING=gfx1201\n")
+        (self.root / "artifact-inventory.txt").write_text(
+            "/build/libr4d_hy4flash/libr4d_hy4flash.so\n"
+            "/build/libr4d_hy4flash/CMakeFiles/libr4d_hy4flash.dir/r4d_hc_bf16.hip.o\n")
+
+    def test_missing_exits_fail_closed(self):
+        self.empty_evidence()
+        result = self.run_finalize()
+        self.assertEqual(result.returncode, 0)
+        gates = (self.root / "gate-failures.txt").read_text()
+        self.assertIn("MISSING_EXIT", gates)
+        self.assertEqual((self.root / "export-gate.exit").read_text().strip(), "1")
+
+    def test_architecture_unproven_fails_closed_even_with_all_zero_exits(self):
+        self.empty_evidence()
+        exits = [f"ffmpeg/{f}.exit" for f in ("ffmpeg-fetch", "ffmpeg-checksum", "ffmpeg-extract",
+                 "ffmpeg-configure", "ffmpeg-make", "ffmpeg-install", "ffmpeg-docs")]
+        exits += [f"llvm/{f}.exit" for f in ("llvm-fetch", "llvm-patch-verify", "llvm-apply",
+                  "llvm-configure", "llvm-build", "llvm-export")]
+        exits += ["shadow-setup.exit", "configure.exit", "build.exit", "install.exit",
+                  "llvm-check.exit", "ctest.exit"]
+        for name in exits:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("0\n")
+        result = self.run_finalize()
+        self.assertEqual(result.returncode, 0)
+        gates = (self.root / "gate-failures.txt").read_text()
+        self.assertIn("ARCHITECTURE_UNPROVEN_NO_GFX1201_CODE_OBJECT", gates)
+        self.assertEqual((self.root / "export-gate.exit").read_text().strip(), "1")
+        self.assertIn("architecture_verification=unproven",
+                      (self.root / "gfx1201-proof.txt").read_text())
+
+    def test_non_integer_infrastructure_exit_is_rejected(self):
+        self.empty_evidence()
+        for name in ("ffmpeg/ffmpeg-fetch.exit", "llvm/llvm-fetch.exit", "configure.exit",
+                     "llvm-check.exit", "ctest.exit"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("0\n")
+        (self.root / "configure.exit").write_text("nan\n")
+        self.run_finalize()
+        self.assertIn("NON_INTEGER_EXIT", (self.root / "gate-failures.txt").read_text())
+
+
+class CorrectedRecipeGuards(unittest.TestCase):
+    def test_no_override_keeps_env_absent_and_argv_exact(self):
+        self.assertIn('unset RAD_TEST_CPU_BUDGET_SCALE', STEP_TEST_FIXED)
+        self.assertIn('-LE \'gpu|oot|parity\'', STEP_TEST_FIXED)
+        self.assertIn('--output-junit /artifacts/ctest-junit.xml', STEP_TEST_FIXED)
+        self.assertNotIn('RAD_TEST_CPU_BUDGET_SCALE="${TEST_CPU_BUDGET_SCALE}"', STEP_TEST_FIXED)
+
+    def test_finalizer_requirements(self):
+        for token in ("MISSING_EXIT", "NON_INTEGER_EXIT", "NONZERO_INFRA_EXIT",
+                      "MISSING_EVIDENCE", "ARCHITECTURE_UNPROVEN_NO_GFX1201_CODE_OBJECT",
+                      "OBJDUMP=/opt/rocm/lib/llvm/bin/llvm-objdump", '"$OBJDUMP" --offloading',
+                      "gfx1201-proof.txt", "export-gate.exit",
+                      "ctest-junit.xml", "Job Complete and buildctl export success"):
+            self.assertIn(token, FINALIZE_FIXED)
+
+    def test_dockerfile_correction_is_test_stage_only(self):
+        lines = DOCKERFILE.splitlines()
+        build = lines.index("FROM rocm-base AS build")
+        test = lines.index("FROM build AS test")
+        heavy = "\n".join(lines[build:test])
+        self.assertNotIn("test-scripts/", heavy)
+        self.assertNotIn("/artifacts/ffmpeg/", heavy)
+        corrected = "\n".join(lines[test:])
+        self.assertIn("COPY test-scripts/step-test.sh", corrected)
+        self.assertIn("COPY test-scripts/finalize.sh", corrected)
+        self.assertIn("COPY --from=ffmpeg /artifacts/ /artifacts/ffmpeg/", corrected)
+        self.assertIn("COPY --from=llvm /artifacts/ /artifacts/llvm/", corrected)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -96,3 +96,32 @@ and `/stage` install tree. `buildctl.log` and `buildkitd.log` are at `/scratch`.
 
 `infrastructure.exit` is nonzero only for stage failures; `ctest.exit` is kept
 separately as the measured host-test result. `overall.exit` combines them.
+
+## Test/export gate clarifications
+
+- CTest is invoked with `RAD_TEST_CPU_BUDGET_SCALE` genuinely absent when no
+  override is supplied; a supplied nonempty `TEST_CPU_BUDGET_SCALE` is exported
+  explicitly. There is no implicit or default budget scaling.
+- The finalizer requires integer-valued zero exits from every ffmpeg, LLVM,
+  compiler, patch, shadow-tree, build, install and llvm-check stage, and an
+  integer `ctest.exit`. CTest's nonzero exit is a measured host-test FAILURE and
+  never counts as overall success. Missing JUnit, logs or proof files fail the
+  export gate closed while raw partial artifacts are still exported.
+- `gfx1201-proof.txt` records the pinned ROCm `llvm-objdump --offloading` and
+  `llvm-readelf --notes` output for every ELF code object in the inventory. A
+  filename or a bare target string is not accepted: architecture verification
+  is `proven` only when that tooling reports gfx1201 in an actual code object,
+  otherwise it is `unproven` and the export gate fails closed.
+- `Job Complete`, `BUILDCTL_EXIT=0` and a successful local export only mean the
+  harness ran. `export-gate.exit`, `infrastructure.exit`, `ctest.exit` and
+  `architecture_verification` are the authoritative results, summarized in
+  `summary.txt` with any reasons in `gate-failures.txt`.
+
+## Cache-preserving test-stage correction
+
+The corrected test and finalizer scripts live in `test-scripts/` and are copied
+only into the `test` stage. The heavy ffmpeg, LLVM and build stages keep their
+original `scripts/` context digest, so their compiled cache is reused on a
+rerun. A cache-preserving rerun stages `test-scripts/` on the PVC and replaces
+only the `Dockerfile` key of the ConfigMap; all other keys stay byte-identical.
+Confirm cache reuse from `# ... CACHED` lines in `buildctl.log`.

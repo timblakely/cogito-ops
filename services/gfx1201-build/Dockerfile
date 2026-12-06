@@ -72,6 +72,11 @@ RUN chmod +x /scripts/*.sh && /scripts/step-build.sh
 FROM build AS test
 ARG JOBS
 ENV JOBS=${JOBS}
+# Test-stage-only corrections: preserve the heavy stages' context and layer digests.
+COPY --from=ffmpeg /artifacts/ /artifacts/ffmpeg/
+COPY --from=llvm /artifacts/ /artifacts/llvm/
+COPY test-scripts/step-test.sh /scripts/step-test.sh
+COPY test-scripts/finalize.sh /scripts/finalize.sh
 RUN chmod +x /scripts/*.sh && /scripts/step-test.sh && /scripts/finalize.sh
 
 FROM scratch AS export
