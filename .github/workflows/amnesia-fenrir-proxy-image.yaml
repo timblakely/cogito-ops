@@ -3,6 +3,7 @@
 name: Amnesia Fenrir Proxy Image
 
 on:
+  workflow_dispatch:
   push:
     branches: [amnesia-gaming]
     paths:
@@ -20,12 +21,12 @@ jobs:
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           repository: shrinedogg/fenrir
-          ref: 29eb075afe1ab61490196a7272fd21b5b6313cfc
+          ref: 37a1dbd9caa8a9bb15c418726e90686100b5e277
           path: fenrir
           persist-credentials: false
 
       - name: Verify source revision
-        run: test "$(git -C fenrir rev-parse HEAD)" = 29eb075afe1ab61490196a7272fd21b5b6313cfc
+        run: test "$(git -C fenrir rev-parse HEAD)" = 37a1dbd9caa8a9bb15c418726e90686100b5e277
 
       - name: Authenticate to GHCR
         env:
@@ -35,7 +36,7 @@ jobs:
       - name: Build and publish source-aligned proxy
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/fenrir-moonlight-proxy
-          SOURCE_REVISION: 29eb075afe1ab61490196a7272fd21b5b6313cfc
+          SOURCE_REVISION: 37a1dbd9caa8a9bb15c418726e90686100b5e277
           RUN_ID: ${{ github.run_id }}
         run: |
           TAG="$SOURCE_REVISION-$RUN_ID"

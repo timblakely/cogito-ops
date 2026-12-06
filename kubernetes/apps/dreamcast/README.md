@@ -96,12 +96,12 @@ Nothing in this stack floats. Everything is digest-pinned.
 | Component | Image | Why this and not the published tag |
 | --- | --- | --- |
 | chart | `oci://ghcr.io/games-on-whales/charts/direwolf-operator@sha256:d097c154…` | Upstream chart, digest-pinned |
-| CRDs | vendored at `kubernetes/crds/fenrir/`, from fork `29eb075` | HelmRelease runs `crds: Skip` (both install and upgrade) so the chart's **older bundled CRDs** can never clobber the vendored ones |
-| operator | `ghcr.io/timblakely/fenrir-operator@sha256:7a73d323…` | shrinedogg `29eb075` + [`patches/fenrir-operator-fixes.patch`](../../../patches/fenrir-operator-fixes.patch), built by CI |
-| moonlight proxy | `ghcr.io/timblakely/fenrir-moonlight-proxy@sha256:9c8576cc…` | shrinedogg `29eb075` as-is, built by CI |
-| Wolf sidecar | `ghcr.io/timblakely/wolf@sha256:4e5d97f7…` | Wolf `5ee830a` + upstream held-modifier fix #459; retains Shrinedogg `9d062c45…` runtime/compositor layers |
+| CRDs | vendored at `kubernetes/crds/fenrir/`, from fork `37a1dbd9` | HelmRelease runs `crds: Skip` (both install and upgrade) so the chart's **older bundled CRDs** can never clobber the vendored ones |
+| operator | `ghcr.io/timblakely/fenrir-operator:37a1dbd9…-appregister-47621234034@sha256:5669803a…` | shrinedogg `37a1dbd9` + [`services/fenrir/app-registration-37a1dbd9.patch`](../../../services/fenrir/app-registration-37a1dbd9.patch) |
+| moonlight proxy | `ghcr.io/timblakely/fenrir-moonlight-proxy:37a1dbd9…-47620998952@sha256:a3b76c37…` | shrinedogg `37a1dbd9` as-is, built by CI |
+| Wolf sidecar | `ghcr.io/games-on-whales/wolf:stable@sha256:1e90e85a…` | upstream `v2026.12` (`1794ab44`); no local patch |
 | wolf-agent | `docker.io/shrinedogg/wolf-agent@sha256:f51e52ce…` | fork image |
-| Steam app | `ghcr.io/games-on-whales/steam@sha256:4f88a5e3…` | upstream GoW image |
+| Steam app | `ghcr.io/games-on-whales/steam:fedora@sha256:936e47ba…` | upstream GoW image |
 | uinput plugin | `ghcr.io/squat/generic-device-plugin:2cc50b0@sha256:dc192e16…` | upstream |
 
 **Do not "helpfully" bump these tags or swap our builds for
@@ -111,58 +111,36 @@ build attestations show operator `v0.1.3` ← `14b57e1`, agent `v0.1.3` ←
 published proxy does not understand the pin page's username field and cannot
 pair against these CRDs.
 
-### Rebuilding Wolf, the operator, or proxy
+### Rebuilding the operator or proxy
 
-- Wolf: [`.github/workflows/amnesia-wolf-image.yaml`](../../../.github/workflows/amnesia-wolf-image.yaml)
-  checks out the original image's Wolf source `5ee830ae0e03322a6cf044652f5ea271f60161f0`,
-  applies [`patches/wolf-held-modifiers.patch`](../../../patches/wolf-held-modifiers.patch)
-  from upstream commit `579e72adc88b593c1c5e3805a7baffeb14942e29`
-  ([wolf#459](https://github.com/games-on-whales/wolf/pull/459)), and replaces
-  only `/wolf/wolf` in the pinned Shrinedogg base. Its GStreamer, patched
-  compositor, fake-udev and audio supervision remain from that base. The build
-  verifies that the original handler fails and the backport passes an
-  event-level regression test before publishing to GHCR. Push the
-  `amnesia-wolf-held-modifiers` bookmark with a build-file change, or manually
-  dispatch the workflow; pin the emitted digest as `WOLF_IMAGE` afterward.
-  This backport retains Wolf's original API.
-  Verify an anonymous pull before deploying: this namespace has no registry
-  pull secret. If the package is private, change its visibility in GHCR
-  package settings first. The published backport passed the anonymous check.
-  After changing `WOLF_IMAGE`, end the old Session in Moonlight and launch
-  again: this operator updates only metadata on an existing session Deployment,
-  so a fresh Session is needed to adopt the new image and stream state. The
-  Steam PVC survives this lifecycle (§7).
+- Wolf is upstream `stable` (`v2026.12`); there is no local Wolf build or patch.
 - Proxy: [`.github/workflows/amnesia-fenrir-proxy-image.yaml`](../../../.github/workflows/amnesia-fenrir-proxy-image.yaml)
-  — plain build of pinned `29eb075`.
+  — plain build of `37a1dbd9`.
 - Operator: [`.github/workflows/amnesia-fenrir-operator-image.yaml`](../../../.github/workflows/amnesia-fenrir-operator-image.yaml)
-  — checks out `29eb075`, `git apply`s the repo patch (verified with
-  `--check` first), builds, pushes to GHCR with `GITHUB_TOKEN`.
-- The operator/proxy workflows are triggered by pushes to **specific legacy branch names**
-  (`amnesia-operator-timeout`, `amnesia-app-selection`,
-  `amnesia-wolf-app-registration`, `amnesia-steam-600-video`,
-  `amnesia-gaming`). Pushing `main` builds nothing. Those bookmarks still exist
-  in the repo; reuse one, or edit the workflow's `on.push.branches`, then pin
-  the resulting digest in `fenrir/app/helmrelease.yaml`.
+  — checks out `37a1dbd9`, `git apply`s
+  [`services/fenrir/app-registration-37a1dbd9.patch`](../../../services/fenrir/app-registration-37a1dbd9.patch)
+  after a `--check`, builds and pushes to GHCR with `GITHUB_TOKEN`.
+- Both workflows support `workflow_dispatch`; pin the emitted digest in
+  `fenrir/app/helmrelease.yaml`. End the old Moonlight Session and start a new
+  one: this operator only updates metadata on an existing Session Deployment.
+  The Steam PVC survives this lifecycle (§7).
 
-### What our patch actually changes (`patches/fenrir-operator-fixes.patch`)
+### What our patch actually changes (`services/fenrir/app-registration-37a1dbd9.patch`)
 
-Upstream and the fork both leave Wolf's app discovery/selection **commented
-out**. Three behaviours, all live-verified:
+The fork still leaves Wolf's app discovery/selection **commented out**. Two
+behaviours, both live-verified:
 
-1. **Bounded agent dial.** The session controller dials the fresh agent Service
-   with no dial timeout; a cold CNI-programming path blocked ~90 s, the
-   one-minute session reaper killed the `Session`, and the client sat on
-   "Starting…". A 3-second `net.Dialer` timeout lets the fork's own workqueue
-   retry do its job.
-2. **App registration.** Resolve the requested title through Wolf `ListApps`
+1. **App registration.** Resolve the requested title through Wolf `ListApps`
    (case-insensitive); if absent, `AddApp` using the K8s `App`'s numeric `id`
    as the Wolf app ID, copy the video/audio GStreamer pipelines from the
    `Wolf UI` entry (falls back to `apps[0]`), honour `App` `wolfConfig` flags,
    and fail loudly on an ID collision or an empty pipeline template.
-3. **App selection.** The patched build sends `AppID` when starting the stream.
+2. **App selection.** The patched build sends `AppID` when starting the stream.
    Without it Wolf streams its default Wayland app: Moonlight goes fullscreen
    with *changing decoder statistics* and a black picture — which looks like a
    network failure and is not.
+
+`37a1dbd9` already carries the bounded agent dial and readiness gate.
 
 Default Wolf process runner is `/bin/sleep 86400`. The placeholder in
 upstream's commented example (`sh -c 'while :; do …'`) **exits code 2 under
@@ -178,7 +156,7 @@ sharing key, no `--proxy-service-name`, no username-scoped pairing, and the
 Wolf `ListApps`/`AddApp`/`AppID` paths are commented out.
 
 **shrinedogg's fork** (`shrinedogg/fenrir`) adds what a real multi-user
-deployment needs. Our baseline is `29eb075` on `feat/multi-user`:
+deployment needs. Our baseline is `37a1dbd9` on `feat/multi-user`:
 
 - per-session port-block allocation and scoped Service cleanup;
 - `--lb-sharing-key` / `--proxy-service-name` so every per-session Service
@@ -192,32 +170,10 @@ deployment needs. Our baseline is `29eb075` on `feat/multi-user`:
 - the operator appends `NVIDIA_DRIVER_CAPABILITIES=all` to the app container
   itself (per the fork author's deployment notes) — never declare it yourself.
 
-**shrinedogg's later work (2026-10-13, after our pin)** on the same branch:
-
-- `c7a46898` — gate stream setup on a ready session pod, plus a 5 s connect /
-  30 s request timeout on Wolf API calls. Overlaps our dial timeout; the fork
-  also reports that a fresh Deployment's transient 0/0 status used to pass the
-  readiness gate.
-- `fb1663fa` — send `client_settings.motion_controller_override`. Wolf parses
-  `client_settings` **strictly** (once the object is present every field is
-  required), so newer Wolf images reject every `AddSession` from an older
-  operator and the reaper kills the session ~60 s after launch.
-
-**If you upgrade to Wolf ≥ 0.2.0, take these two commits too.** They are not
-in `29eb075`, so our patched operator will fail against Wolf ≥ 0.2.0. The
-held-modifier backport keeps the original API and does not need them. Note also
-that the fork's author independently converged on the same diagnosis we made in
-§9 (privileged Wolf for NVENC) and §12 (Steam Input pads can never be scoped
-per session) — read his notes before re-deriving them.
-
-**Our Wolf difference (2026-10-15):** Shrinedogg's pinned `9d062c45…` image
-was created on June 11 and labels its Wolf source as `5ee830a`; it predates
-the September 7 merge of [wolf#459](https://github.com/games-on-whales/wolf/pull/459).
-Factorio Ctrl-click transfers failed from Moonlight on Linux with default
-game bindings. We backport the upstream fix while preserving that image's
-compositor and the older Fenrir API. This finding applies to the inspected
-digest; it does not establish the contents of Shrinedogg's current tags or
-the behavior of his current deployment.
+`37a1dbd9` includes the readiness gate and bounded Wolf API dial (`c7a46898`)
+and the strict `client_settings` field (`fb1663fa`) required by Wolf v2026.12.
+The fork's author independently converged on our §9 and §12 findings — read his
+notes before re-deriving them.
 
 ## 6. Permissions — the part that actually cost time
 
@@ -485,17 +441,14 @@ Moonlight connects with audio but no video.
 | Env var | Where | Why |
 | --- | --- | --- |
 | `GBM_BACKENDS_PATH=/usr/local/lib/gbm:/usr/lib/x86_64-linux-gnu/gbm` | Wolf sidecar **and** Steam | the CDI hook drops the NVIDIA GBM backend in `/usr/local/lib/gbm`; Mesa only searches the distro path |
-| `VK_DRIVER_FILES=/etc/vulkan/icd.d/nvidia_icd.json` | Steam | Steam is privileged so it sees every adapter, and Mesa's loader enumerates AMD as device 0 → Gamescope aborts on modifier negotiation |
-| `RUN_GAMESCOPE=true` | Steam | see below |
+| `VK_DRIVER_FILES=/etc/vulkan/icd.d/nvidia_icd.json` | Steam | Steam is privileged so it sees every adapter; pin the NVIDIA ICD |
+| `RUN_SWAY=true` | Steam | Sway `gst-wayland-display` is the compositor for the v2026.12 stack |
 | `STEAM_STARTUP_FLAGS=-bigpicture` | Steam | Big Picture is the only sane UI at 4K over a stream |
 | `dshm` 4 GiB `emptyDir: Memory` | Steam | the 64 MiB default exhausts under Steam's CEF UI → black screen with a cursor |
 
-`RUN_SWAY=true` was removed in PR #210: Sway made the first Big Picture game
-overlay run at ~1 fps when Steam was hidden; Gamescope (`gamescope-wl`) gives a
-fast first launch and the second-launch-was-fast pattern disappeared. Note
-shrinedogg's opposite finding on dual 5090s — Gamescope's Vulkan compositing
-triggered NVRM Xid 109 there, so his deployment runs Sway. If Xid 109 shows up
-after a driver change, that is the first tradeoff to revisit.
+Sway was replaced by Gamescope in PR #210 for an overlay-lag workaround; the
+v2026.12 stack restores Sway. Revisit that tradeoff if the first-launch overlay
+regresses or Xid 109 appears after a driver change.
 
 ### `/dev/nvidia-modeset` (615 regression, black windows)
 
@@ -538,28 +491,14 @@ built the driver with `--no-wine-files`, stripping them.
 
 ## 11. Audio
 
-Wolf's `POST /api/v1/apps/add` drops `start_audio_server` —
-[wolf#465](https://github.com/games-on-whales/wolf/issues/465), fixed in
-[wolf#466](https://github.com/games-on-whales/wolf/pull/466), merged into native
-`stable` 2026-08-08. **The pinned `shrinedogg/wolf` image predates the fix**, so
-apps our operator registers persist `start_audio_server = false` even though the
-request sets it true. Steam had video and no sound; `pactl` showed only the
-`auto_null` fallback sink. The log lines about creating a virtual sink and
-starting an Opus consumer do **not** prove the sink exists — check `pactl` and
-the persisted config.
-
-The workaround is part of the Wolf root entrypoint (§6): it rewrites
-`start_audio_server` to `true` for the retained `Steam` entry in
-`/mnt/data/wolf/cfg/config.toml` before Wolf reads it. Verified symptom-free:
-Wolf then logs `Starting audio producer: pulsesrc device="virtual_sink_…"` and
+Wolf's `POST /api/v1/apps/add` used to drop `start_audio_server`
+([wolf#465](https://github.com/games-on-whales/wolf/issues/465), fixed by
+[wolf#466](https://github.com/games-on-whales/wolf/pull/466)). Upstream v2026.12
+contains the fix, so the root-entrypoint config rewrite was removed. Still
+verify audio with `pactl` and the persisted config: log lines about creating a
+virtual sink or starting an Opus consumer do not prove the sink exists. Healthy
+sessions log `Starting audio producer: pulsesrc device="virtual_sink_…"` and
 `Created virtual sink: N`.
-
-Because the fix is a **string match** on
-```
-    start_audio_server = false\n    start_virtual_compositor = true\n    title = 'Steam'
-```
-it silently no-ops if Wolf's config layout changes or a second app appears.
-After pinning a Wolf build that contains #466, delete the block.
 
 Also: do **not** export `PULSE_SINK`/`PULSE_SOURCE` on the Steam container. The
 image has no `pactl`, so upstream's lookup exports an empty/bogus name, and
@@ -570,19 +509,16 @@ stream instead of falling back to Wolf's virtual sink. Silent Steam.
 
 | Symptom | Status |
 | --- | --- |
-| Ctrl-click transfers or held Ctrl/Shift actions fail, while some text shortcuts work | Upstream [wolf#459](https://github.com/games-on-whales/wolf/pull/459) fixes premature modifier release. Our pinned Wolf backports it onto `5ee830a` and tests the actual output events (§6). Verify Factorio Ctrl/Shift-click after reconnecting. |
-| Apps registered via the Wolf API get **no video until Wolf restarts** — empty `video_producer_buffer_caps`, malformed `waylanddisplaysrc … ! , width=…`, no frames | **Open upstream** [wolf#489](https://github.com/games-on-whales/wolf/issues/489). Masked in practice: the app is registered once and the retained `config.toml` produces valid CUDA caps on the next Wolf pod. A first-ever registration on a fresh PVC needs a Wolf restart. |
+| Ctrl-click transfers or held Ctrl/Shift actions fail, while some text shortcuts work | Fixed upstream by [wolf#459](https://github.com/games-on-whales/wolf/pull/459) and present in v2026.12; no local patch. Verify Factorio Ctrl/Shift-click after reconnecting. |
+| Apps registered via the Wolf API get **no video until Wolf restarts** — empty `video_producer_buffer_caps`, malformed `waylanddisplaysrc … ! , width=…`, no frames | [wolf#489](https://github.com/games-on-whales/wolf/issues/489) is fixed in v2026.12 by PR #595, which carries caps on API-added apps. Verify the first registration on a fresh PVC. |
 | Controller prompts flip Xbox → keyboard within seconds (Steam Controller only; Xbox pad is stable; reproduces on stable and nightly Moonlight) | **Open, cause unproven.** No USB/IP anywhere in Fenrir or Wolf — input is Moonlight packets → Wolf `uinput`/`uhid`. Narrowed to the Steam Controller/client path. Needs live `/dev/input` inspection plus client mouse-event evidence before touching the host input design. Check the per-game *Disable Steam Input* setting first (§6). |
 | Severe 10–15 s jitter every few minutes during long sessions | **Open.** Host side was clean (no NIC errors/drops, no Xid, BGP up). Client is 6 GHz Wi-Fi at ~−67 dBm with power saving on, pushed ~70 Mbps. Client profiles lowered to 1080p60/20 Mbps. Use the Moonlight overlay during a stall to separate network loss from encode/decode delay before changing Cilium. |
 | `User.status.publicPinURL` stayed empty after the Service port fix, even after re-annotating the User | **Open.** The pairing fragment URL from proxy logs completes pairing manually; it now populates correctly (`http://192.168.69.100:47989/pin/`), root cause never established. |
 | Test Ball audio ticks, sustained frame loss, reconnect, reboot persistence, backup/restore | **Never measured.** Not evidence of health. |
 
-Upstream filing status: our local fixes exist only as the repo patch plus
-merged Cogito PRs. **No upstream Fenrir issue or PR has been filed.** Wolf #465/#489
-are upstream reports; #459 is an already-merged upstream fix backported here.
-Ask the fork maintainer for a coherent versioned source/image set including
-#459 and #466. The latter would remove the audio entrypoint workaround; the
-modifier-only rebuild deliberately retains it.
+Upstream filing status: the Wolf fixes (#459, #466, #489) are all in v2026.12.
+The fork's `37a1dbd9` still lacks app registration/selection, so that remains a
+local operator patch. No upstream Fenrir issue has been filed.
 
 ## 13. Deploying this stack elsewhere
 

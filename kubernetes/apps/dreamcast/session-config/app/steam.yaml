@@ -24,7 +24,7 @@ spec:
       hostIPC: true
       containers:
         - name: app
-          image: ghcr.io/games-on-whales/steam@sha256:4f88a5e363c783791fbbe432661d70d6775629fa8c74038b21622477cf20e0ab
+          image: ghcr.io/games-on-whales/steam:fedora@sha256:936e47ba0435f62070f2fa8fe35c6cfa3a5fd14953eb6994275e7e9d44ad08bc
           resources:
             requests:
               nvidia.com/gpu: "1"
@@ -41,7 +41,7 @@ spec:
               value: /usr/local/lib/gbm:/usr/lib/x86_64-linux-gnu/gbm
             - name: VK_DRIVER_FILES
               value: /etc/vulkan/icd.d/nvidia_icd.json
-            - name: RUN_GAMESCOPE
+            - name: RUN_SWAY
               value: "true"
             - name: STEAM_STARTUP_FLAGS
               value: -bigpicture
@@ -53,17 +53,13 @@ spec:
                 echo 'Waiting for Wayland and Pulse sockets'
                 sleep 1
               done
-              # The operator mounts a fresh per-app subdirectory of the PVC.
               chown -R "${PUID:-1000}:${PGID:-1000}" /home/retro
-              # The custom Talos 615 stack loads nvidia_modeset but omits its
-              # device node. Vulkan Xwayland presentation needs it; keep access
-              # limited to the gaming user in this container's private /dev.
+              # Custom Talos 615 omits the modeset node; Vulkan Xwayland needs it.
               if [ ! -e /dev/nvidia-modeset ]; then
                 mknod -m 600 /dev/nvidia-modeset c 195 254
                 chown "${PUID:-1000}:${PGID:-1000}" /dev/nvidia-modeset
               fi
-              # Fall back to the Steam PVC's version-matched NGX bridges when
-              # the host extension has not already injected its driver DLLs.
+              # PVC-cached NGX bridges cover missing CDI driver DLL injection.
               nvidia_version="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -n 1)"
               nvidia_wine_dir="/home/retro/.local/share/nvidia/wine/$nvidia_version"
               if [ -s "$nvidia_wine_dir/nvngx.dll" ] && [ -s "$nvidia_wine_dir/_nvngx.dll" ]; then

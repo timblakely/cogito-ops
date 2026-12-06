@@ -2,28 +2,16 @@ diff --git a/pkg/controllers/session.go b/pkg/controllers/session.go
 index e7964b7..a0fbad2 100644
 --- a/pkg/controllers/session.go
 +++ b/pkg/controllers/session.go
-@@ -5,9 +5,12 @@ import (
+@@ -4,6 +4,8 @@
+ 	"bytes"
  	"context"
- 	"crypto/tls"
  	"fmt"
-+	"net"
- 	"net/http"
- 	"os"
- 	"reflect"
 +	"strconv"
 +	"strings"
+ 	"os"
+ 	"reflect"
  	"sync"
- 	"time"
- 
-@@ -1754,6 +1757,7 @@ func (c *SessionController) reconcileActiveStreams(
- 	// external agent port (it forwards to the agent's fixed in-pod 8443).
- 	wolfclient := wolfapi.NewClient(fmt.Sprintf("https://%s:%d", service.Spec.ClusterIP, session.Status.Ports.Agent), &http.Client{
- 		Transport: &http.Transport{
-+			DialContext:     (&net.Dialer{Timeout: 3 * time.Second}).DialContext,
- 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
- 		},
- 	})
-@@ -1787,86 +1791,68 @@ func (c *SessionController) reconcileActiveStreams(
+@@ -1814,86 +1816,68 @@
  	}
  
  	if !found && app != nil {
@@ -172,7 +160,7 @@ index e7964b7..a0fbad2 100644
  
  		//!TODO: Add the ports into the request for this to support multiple
  		// sessions per Gateway.
-@@ -1881,7 +1867,7 @@ func (c *SessionController) reconcileActiveStreams(
+@@ -1908,7 +1892,7 @@
  			VideoWidth:       session.Spec.Config.VideoWidth,
  			VideoHeight:      session.Spec.Config.VideoHeight,
  			VideoRefreshRate: session.Spec.Config.VideoRefreshRate,
