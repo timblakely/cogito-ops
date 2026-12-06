@@ -4,7 +4,11 @@ set +e
 mkdir -p /artifacts /stage /src
 echo 1000 > /proc/self/oom_score_adj 2>/dev/null || true
 
-record() { /scripts/capture.sh "$@"; }
+record() {
+  name=$1; shift
+  "$@" > "/artifacts/$name.log" 2>&1
+  printf '%s\n' "$?" > "/artifacts/$name.exit"
+}
 
 shadow_setup() {
   (

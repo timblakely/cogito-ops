@@ -5,7 +5,11 @@ mkdir -p /artifacts /opt/ffmpeg/share/doc/ffmpeg
 echo 1000 > /proc/self/oom_score_adj 2>/dev/null || true
 cd /tmp
 
-record() { /scripts/capture.sh "$@"; }
+record() {
+  name=$1; shift
+  "$@" > "/artifacts/$name.log" 2>&1
+  printf '%s\n' "$?" > "/artifacts/$name.exit"
+}
 
 ffmpeg_fetch() {
   curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" -o ffmpeg.tar.xz

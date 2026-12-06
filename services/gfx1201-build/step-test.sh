@@ -3,7 +3,11 @@ set -u
 set +e
 mkdir -p /artifacts
 
-record() { /scripts/capture.sh "$@"; }
+record() {
+  name=$1; shift
+  "$@" > "/artifacts/$name.log" 2>&1
+  printf '%s\n' "$?" > "/artifacts/$name.exit"
+}
 
 llvm_check() {
   cd /build && bash /src/docker/llvm-check.sh /build

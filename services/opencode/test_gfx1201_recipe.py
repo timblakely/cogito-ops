@@ -10,6 +10,7 @@ RECIPE = ROOT / "services/gfx1201-build"
 DOCKERFILE = (RECIPE / "Dockerfile").read_text()
 UPSTREAM = (RECIPE / "Dockerfile.upstream").read_text()
 BUILD = (RECIPE / "build.sh").read_text()
+STEP_FFMPEG = (RECIPE / "step-ffmpeg.sh").read_text()
 STEP_LLVM = (RECIPE / "step-llvm.sh").read_text()
 STEP_BUILD = (RECIPE / "step-build.sh").read_text()
 STEP_TEST = (RECIPE / "step-test.sh").read_text()
@@ -61,6 +62,12 @@ class ReferenceFidelity(unittest.TestCase):
         self.assertLess(STEP_LLVM.index("llvm-patch-verify"), STEP_LLVM.index("llvm-apply"))
         self.assertIn("llvm-clang-revision.txt", STEP_LLVM)
         self.assertIn("ROCm/llvm-project.git", STEP_LLVM)
+
+    def test_step_recording_is_in_process(self):
+        for script in (STEP_FFMPEG, STEP_LLVM, STEP_BUILD, STEP_TEST):
+            self.assertIn('name=$1; shift', script)
+            self.assertIn('"/artifacts/$name.log"', script)
+            self.assertNotIn('capture.sh', script)
 
     def test_llvm_gate_and_ctest_are_the_reference_ones(self):
         self.assertIn("bash /src/docker/llvm-check.sh /build", STEP_TEST)

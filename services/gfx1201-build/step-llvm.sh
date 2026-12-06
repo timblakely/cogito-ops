@@ -7,7 +7,11 @@ L=/opt/rocm/lib/llvm
 S=/opt/rocm/lib/rocm_sysdeps
 PATCH_SHA=e31a868975ffb21e30a394c8da0934f1440993c9214c9150be1db0696af31ce9
 
-record() { /scripts/capture.sh "$@"; }
+record() {
+  name=$1; shift
+  "$@" > "/artifacts/$name.log" 2>&1
+  printf '%s\n' "$?" > "/artifacts/$name.exit"
+}
 
 rev=$("$L/bin/clang" --version | sed -n 's|.*ROCm/llvm-project.git \([0-9a-f]\{40\}\).*|\1|p')
 printf '%s\n' "$rev" > /artifacts/llvm-clang-revision.txt

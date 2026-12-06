@@ -69,7 +69,7 @@ export KUBECONFIG=/etc/opencode/kube/config
 cd /workspace/worktrees/radiance-tooling/services/gfx1201-build
 kubectl -n cluster-infra create configmap gfx1201-build \
   --from-file=Dockerfile --from-file=Dockerfile.upstream --from-file=build.sh \
-  --from-file=buildkitd.toml --from-file=apt-sources.sh --from-file=capture.sh \
+  --from-file=buildkitd.toml --from-file=apt-sources.sh \
   --from-file=step-ffmpeg.sh --from-file=step-llvm.sh --from-file=step-build.sh \
   --from-file=step-test.sh --from-file=finalize.sh \
   --dry-run=client -o yaml > /tmp/opencode/gfx1201-cm.yaml
