@@ -444,13 +444,17 @@ Moonlight connects with audio but no video.
 | --- | --- | --- |
 | `GBM_BACKENDS_PATH=/usr/local/lib/gbm:/usr/lib/x86_64-linux-gnu/gbm` | Wolf sidecar **and** Steam | the CDI hook drops the NVIDIA GBM backend in `/usr/local/lib/gbm`; Mesa only searches the distro path |
 | `VK_DRIVER_FILES=/etc/vulkan/icd.d/nvidia_icd.json` | Steam | Steam is privileged so it sees every adapter; pin the NVIDIA ICD |
-| `RUN_SWAY=true` | Steam | Sway `gst-wayland-display` is the compositor for the v2026.12 stack |
+| `RUN_GAMESCOPE=true` | Steam | Gamescope (`gamescope-wl`) sets explicit `-W`/`-H`/`-r` pacing; Sway ran nested `WL-1` at `refresh: 0` with poor frame pacing |
+| `DXVK_CONFIG=dxvk.enableDescriptorHeap=False` | Steam | DXVK 3.1.1 (Proton Experimental) enables `VK_EXT_descriptor_heap` by default, triggering NVIDIA 615.78.08 `Xid 31` (`GPCCLIENT_GCC` `FAULT_PDE`) + `Xid 109` (`CTX SWITCH TIMEOUT`) |
 | `STEAM_STARTUP_FLAGS=-bigpicture` | Steam | Big Picture is the only sane UI at 4K over a stream |
 | `dshm` 4 GiB `emptyDir: Memory` | Steam | the 64 MiB default exhausts under Steam's CEF UI → black screen with a cursor |
 
-Sway was replaced by Gamescope in PR #210 for an overlay-lag workaround; the
-v2026.12 stack restores Sway. Revisit that tradeoff if the first-launch overlay
-regresses or Xid 109 appears after a driver change.
+Sway was tested again with the v2026.12 Wolf/Steam stack (2026-12-06) to avoid
+gamescope, but nested Sway reported `current_mode: 3840x2160, refresh: 0` with
+poor frame pacing and did not stop the `Nivalis Nights` `Xid 109`/`Xid 31`
+hangs (which were caused by DXVK 3.1.1 descriptor heaps on NVIDIA 615.78.08,
+not gamescope). Restored `RUN_GAMESCOPE=true` alongside
+`DXVK_CONFIG=dxvk.enableDescriptorHeap=False`.
 
 ### `/dev/nvidia-modeset` (615 regression, black windows)
 

@@ -41,8 +41,11 @@ spec:
               value: /usr/local/lib/gbm:/usr/lib/x86_64-linux-gnu/gbm
             - name: VK_DRIVER_FILES
               value: /etc/vulkan/icd.d/nvidia_icd.json
-            - name: RUN_SWAY
+            - name: RUN_GAMESCOPE
               value: "true"
+            # DXVK 3.1+ descriptor heaps trigger Xid 31/109 on NVIDIA 615.78.08.
+            - name: DXVK_CONFIG
+              value: dxvk.enableDescriptorHeap=False
             - name: STEAM_STARTUP_FLAGS
               value: -bigpicture
           command:
