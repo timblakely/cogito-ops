@@ -14,7 +14,8 @@ Flux.
   `c4a80918139f2bae4d097976fd2794ca3f1f56e9ea7eb60600188c45f4f5e7aa`. The card's np.rad
   (u4, 140.11 GiB) is the 4x 32 GB card option; this 2-card lane does not use it.
   Engram tables are embedded in the .rad (native E4M3 rows), so there is nothing extra to
-  download and ~60 GiB of the host pin comes from that copy under `ngram-placement: ram`.
+  download; `ngram-placement: disk` reads their rows from that read-only mount through the
+  row cache instead of pinning ~60 GiB of host copy.
   Staged by `llm/radiance-deleuze-stage-hy4-v1` (asset agent; additive Job, sha256-verified
   after transfer) onto PVC `radiance-deleuze` under `radiance/hy4-flash/`; COMPLETE with
   every file hash-verified.
@@ -58,16 +59,15 @@ Flux.
   `on/off`/`fixed` spellings match the existing fleet-file pattern).
 - `checkpoint-interval: 1984` under `max-num-batched-tokens: 2048`: the GUIDE 4.11 iks-A
   pairing (-16 % arrival TTFT at one decoder, -12 % at four).
-- Host memory: u3 with `ngram-placement: ram` pins ~60 GiB (CARDS.md §1); the engine's
-  pinned-host budget is 3/4 of the container limit. 112Gi limit -> 84Gi budget; 60 GiB
-  Engram + 16384 MiB pool (+8 Gi RSS) leaves ~8 Gi margin under the budget, matching the
-  measured iks lanes that run the same pin with a 16000 pool. The Moebius host's 39000 pool
-  (60+38 = 98 Gi) does not fit Deleuze and would be trimmed at boot, so it is not used.
-  100Gi reservation fits scheduling: node allocatable 123.09 Gi, static+daemon set ~3 Gi,
-  and the suspended radiance lane releases its 80 Gi request.
+- Host memory: `ngram-placement: disk` reads Engram rows from the container mapping via a
+  host gather, so no ~60 GiB pinned copy is made (CARDS.md §1). The 16384 MiB pool remains
+  the measured iks-lane value and is unchanged here. The 100Gi reservation is kept unchanged
+  and still fits scheduling: node
+  allocatable 123.09 Gi, static+daemon set ~3 Gi, and the suspended radiance lane releases
+  its 80 Gi request.
 - `max-num-seqs: 2` and `prefix-cache-mib: 0` are conservative first-boot values (widen
-  from measurements, not guesses). `ngram-placement: ram` (plain) avoids leaving a stale
-  tmpfs/dir tier that would later need deleting.
+  from measurements, not guesses). Plain `disk` needs no `disk=DIR` copy file, so no new
+  mount is required; the read-only `/models` mount is enough.
 - `RADIANCE_HY4_ENGRAM_EPS=f32` env: required by the card's KL measurements; the engine at
   e3be3111 already defaults unset->f32 (arch/hyv4flash/hyv4flash_engram.h), stated to pin
   the numeric contract across engine bumps.
@@ -112,7 +112,8 @@ POST a chat completion:
 (expect a completion naming model `hy4-flash`), plus the same against the in-cluster
 service, plus one request with `"model":"hy4-flash:auto"` to confirm the steered variant
 answers. Then check `/admin/fleet` shows `hy4-flash` resident and record the
-boot-log pin lines (Engram pinned size, pool accepted, `expert-profile` accepted). A
+boot-log ledger (`ngram_placement: disk`, no Engram pinned copy, pool accepted,
+`expert-profile` accepted). A
 profile from a different model is refused at startup by the trunk-layer check. Measure
 actual residency with this host-pool size rather than assuming the model card's ratio.
 

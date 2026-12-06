@@ -11,7 +11,7 @@ spec:
   # keptn/hy4-flash-iqr @ 2a4bbd5d, staged sha256-gated by Job llm/radiance-deleuze-stage-hy4-v1.
   # u3: 138,093,449,672 B, sha256:c4a80918139f2bae4d097976fd2794ca3f1f56e9ea7eb60600188c45f4f5e7aa.
   # The card's np.rad (u4, 140.11 GiB) is the 4x 32 GB card option, not this 2-card lane; not
-  # staged. Engram tables ship inside the .rad (E4M3 rows) - that is the ~60 GiB RAM pin.
+  # staged.
   source: pvc://radiance-deleuze/radiance/hy4-flash/hy4-flash-iqr-v4-u3.rad
   format: custom
   quantization: IQR-V4-u3
@@ -57,16 +57,11 @@ data:
         # .rad at the same revision, trunk-layer checked at startup. expert-pin-top stays
         # off: the card names no fraction. Rationale: manual/radiance-hy4flash-README.md.
         expert-profile: /models/radiance/hy4-flash/expert-profile.json
-        # Pinned-host budget = 3/4 x 112Gi limit = 84Gi; the Engram ram copy pins ~60GiB,
-        # so the pool that fits with margin is 16384 (the measured iks lanes' value). The
-        # Moebius host's 39000 does not fit here; raise only from a fresh boot-log report.
         host-pool-mib: 16384
-        # Plain ram: no ram=DIR/disk=DIR tier left behind to clean up on this host.
-        ngram-placement: ram
+        ngram-placement: disk
         kv-cache-dtype: i8
         max-model-len: 262144
-        # Conservative first boot: 2 sequences, and prefix cache off (the pinned budget is
-        # spoken for by Engram + pool).
+        # Conservative first boot: 2 sequences, and prefix cache off.
         max-num-seqs: 2
         prefix-cache-mib: 0
         max-num-batched-tokens: 2048
@@ -142,8 +137,6 @@ spec:
   - name: radiance-config
     mountPath: /etc/radiance
     readOnly: true
-  # Reserve 100Gi (Engram ~60Gi + pool 16Gi + RSS) so scheduling sees the lane; ceiling
-  # 112Gi gives the engine its 84Gi pinned budget and the node stays above MemoryPressure.
   resources:
     cpu: '8'
     memory: 100Gi
