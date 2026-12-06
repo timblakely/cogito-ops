@@ -1,3 +1,9 @@
+> Retired diagnostic recipe. Admin-only historical record; not the default
+> coding enablement and never started automatically. The manual Job was
+> cancelled by user instruction; do not rerun it for ordinary builds. Use
+> `services/opencode/README.md` → “Ordinary coder-owned builds”. Files, logs
+> and the cache PVC are preserved as instructed.
+
 # Bounded gfx1201 reference build/host-test (build only)
 
 Manual, bounded BuildKit job for a real HIP/device build and host test of the

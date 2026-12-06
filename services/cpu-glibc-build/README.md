@@ -1,3 +1,8 @@
+> Retired diagnostic recipe. Admin-only historical record; not the default
+> coding enablement and never started automatically. Do not run for ordinary
+> builds. Use `services/opencode/README.md` → “Ordinary coder-owned builds”.
+> Files and evidence are preserved as instructed.
+
 # CPU-only glibc build/host-test diagnostic
 
 Manual, bounded BuildKit job for a real compile/link and host-test result on the

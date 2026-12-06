@@ -21,6 +21,16 @@ Browser/Paseo client -- HTTPS/WS --> opencode-coding.<domain>  (Pocket ID OIDC)
                   litellm.llm:4000
 ```
 
+## Building things
+
+For an ordinary build, start with the coder-owned `buildctl` entrypoint in
+`services/opencode/README.md` (“Ordinary coder-owned builds”) and the short
+pointer in `services/opencode/handoff/README.md`. Both are readable in the
+coding checkout at `/workspace/worktrees/cogito-sharedprofiles/...` after a
+normal `jj git fetch`; no admin filesystem path or handoff receipt is needed.
+The receipt and broker flow is only for publishing a candidate image and
+requesting a rollout.
+
 ## What separates it from the admin agent
 
 | Surface | Admin (`llm/opencode`) | Coding (`coding/opencode-coding`) |

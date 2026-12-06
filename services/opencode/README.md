@@ -384,6 +384,68 @@ catalogue default, the untouched worker default, and where the Lead's versioned
 
 ## Coding builds and bounded rollout handoff
 
+### Ordinary coder-owned builds (start here)
+
+For a normal Dockerfile build, use the mounted `buildctl` directly against the
+dedicated coding BuildKit daemon. No inbox item, receipt, registry push,
+rollout request, admin execution, new Job or project-specific recipe is
+involved: the coder owns the context, Dockerfile, dependencies, build-time
+tests, cancellation and the local artifacts. The example runs in the coding
+container from a prepared checkout; TLS material stays as mounted file paths
+and no certificate bytes are copied into the command or logs.
+
+```sh
+cd /workspace/worktrees/cogito-sharedprofiles   # or the checkout you are editing
+out=/workspace/builds/myproject
+mkdir -p "$out"
+/usr/local/bin/buildctl \
+  --addr tcp://coding-buildkit.coding.svc.cluster.local:1234 \
+  --tlscacert /var/run/secrets/coding-buildkit/ca.crt \
+  --tlscert /var/run/secrets/coding-buildkit/tls.crt \
+  --tlskey /var/run/secrets/coding-buildkit/tls.key \
+  build --frontend dockerfile.v0 \
+  --local context=. --local dockerfile=. \
+  --opt platform=linux/amd64 \
+  --progress plain \
+  --output type=local,dest="$out" \
+  > "$out/build.log" 2>&1
+status=$?
+cat "$out/build.log"
+echo "buildctl exit=$status"
+```
+
+Use a non-build connectivity check first if needed:
+`buildctl --addr tcp://coding-buildkit.coding.svc.cluster.local:1234
+--tlscacert /var/run/secrets/coding-buildkit/ca.crt --tlscert
+/var/run/secrets/coding-buildkit/tls.crt --tlskey
+/var/run/secrets/coding-buildkit/tls.key debug workers`.
+Put tests in Dockerfile `RUN` instructions so a failing test fails the build;
+`RUN` is build time, not the container's general runtime command. Foreground
+progress is written to `build.log` and the exit status comes from `buildctl`,
+not from a formatting pipeline. Interrupt the foreground `buildctl` to cancel;
+there is no Job or executor to clean up and a partial output directory can be
+removed by the coder. The daemon's 25Gi cache is shared, so do not prune or
+reconfigure it for an ordinary build.
+
+The executor is a separate, rootless BuildKit pod with request 1 CPU/2Gi and
+limit 4 CPU/8Gi plus the dedicated 25Gi cache. That is not the coding main
+container's budget: the coder main container requests 8 CPU/16Gi, has no CPU
+limit and a 64Gi memory limit. Do not resize either for a generic build.
+BuildKit runs in its own rootless user namespace with no-process-sandbox mode
+and Unconfined seccomp/AppArmor inside that dedicated trust domain; it has no
+agent workspace, host socket, admin credential or widened private network
+access. These are isolation tradeoffs of that daemon, not a permission to run
+untrusted images on the admin host.
+
+The `client.py` receipt/push flow and the handoff broker below are for
+publishing a candidate image and requesting a rollout only. The retired
+`services/cpu-glibc-build` and `services/gfx1201-build` recipes were bounded
+diagnostics, not the default build path and not started automatically. The
+coder-facing copy of these docs is readable at
+`/workspace/worktrees/cogito-sharedprofiles/services/opencode/README.md` and
+`/workspace/worktrees/cogito-sharedprofiles/services/opencode/handoff/README.md`
+after the usual `jj git fetch` in that checkout.
+
 The shared host image does not collapse the coding/admin trust boundary.
 Coding's [build and handoff guide](handoff/README.md) covers a separate rootless
 BuildKit pod over mTLS and the mounted client at
