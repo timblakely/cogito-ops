@@ -450,6 +450,7 @@ Moonlight connects with audio but no video.
 | `GBM_BACKENDS_PATH=/usr/local/lib/gbm:/usr/lib/x86_64-linux-gnu/gbm` | Wolf sidecar **and** Steam | the CDI hook drops the NVIDIA GBM backend in `/usr/local/lib/gbm`; Mesa only searches the distro path |
 | `VK_DRIVER_FILES=/etc/vulkan/icd.d/nvidia_icd.json` | Steam | Steam is privileged so it sees every adapter; pin the NVIDIA ICD |
 | `RUN_GAMESCOPE=true` | Steam | Gamescope (`gamescope-wl`) sets explicit `-W`/`-H`/`-r` pacing; Sway ran nested `WL-1` at `refresh: 0` with poor frame pacing |
+| `GAMESCOPE_MODE=-b --force-grab-cursor` | Steam | Keeps Gamescope in relative mouse mode instead of flipping on cursor visibility, preventing 3D camera-look clamping (e.g. unable to look below horizontal in *Nivalis*) |
 | `DXVK_CONFIG=dxvk.enableDescriptorHeap=False` | Steam | DXVK 3.1.1 (Proton Experimental) enables `VK_EXT_descriptor_heap` by default, triggering NVIDIA 615.78.08 `Xid 31` (`GPCCLIENT_GCC` `FAULT_PDE`) + `Xid 109` (`CTX SWITCH TIMEOUT`) |
 | `STEAM_STARTUP_FLAGS=-bigpicture` | Steam | Big Picture is the only sane UI at 4K over a stream |
 | `dshm` 4 GiB `emptyDir: Memory` | Steam | the 64 MiB default exhausts under Steam's CEF UI → black screen with a cursor |
