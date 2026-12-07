@@ -13,5 +13,24 @@ data:
       gow_log "[ $${init_script}: executing... ]"
       source "$${init_script}"
     done
+    # Wolf v2026.12 prefers vulkanh265enc (no VBV cap, ~48 FPS / >255-pkt frames);
+    # reorder nvcodec ahead of vulkan in config.toml for zero-copy NVENC.
+    python3 - <<'PY'
+    import pathlib
+    p = pathlib.Path("/mnt/data/wolf/cfg/config.toml")
+    if p.exists():
+        text = p.read_text()
+        for kind in ("av1", "h264", "hevc"):
+            hdr = f"    [[gstreamer.video.{kind}_encoders]]\n"
+            parts = text.split(hdr)
+            if len(parts) > 2:
+                blocks = parts[1:]
+                vk = next((i for i, b in enumerate(blocks) if "plugin_name = 'vulkan'" in b), None)
+                nv = next((i for i, b in enumerate(blocks) if "plugin_name = 'nvcodec'" in b), None)
+                if vk is not None and nv is not None and vk < nv < len(blocks) - 1:
+                    blocks[vk], blocks[nv] = blocks[nv], blocks[vk]
+                    text = parts[0] + hdr + hdr.join(blocks)
+        p.write_text(text)
+    PY
     chmod +x /opt/gow/startup.sh
     exec /opt/gow/startup.sh

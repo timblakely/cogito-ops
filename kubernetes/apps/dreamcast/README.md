@@ -264,7 +264,12 @@ to break:
    appends the fourth, and duplicate env keys make the server-side-apply patch
    invalid — so the session Deployment is never created and the reaper kills the
    session after 60 s. No duplicate volume names either; same failure class.
-2. Repairs the retained Wolf config (§11 audio bug) at every pod start.
+2. Reorders `nvcodec` (`nvh265enc`/`nvh264enc`/`nvav1enc`) ahead of `vulkan`
+   (`vulkanh265enc`, etc.) in `/mnt/data/wolf/cfg/config.toml` at every pod
+   start. Wolf v2026.12 defaults to `vulkanh265enc`, which has no VBV cap,
+   emits oversized 300–440 packet frames that skip FEC (`>255` packets), and
+   caps 4K streams around ~48 FPS; `nvh265enc` with `vbv-buffer-size` and
+   `tune=ultra-low-latency` restores zero-copy 4K@144 encoding.
 
 `$${...}` escaping here is mandatory — see §3.
 
