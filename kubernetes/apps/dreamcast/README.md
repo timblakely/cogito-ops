@@ -500,6 +500,21 @@ built the driver with `--no-wine-files`, stripping them.
   DLSS stays greyed out despite an RTX card.
 - After any driver bump the cached DLLs must match the new driver version.
 
+### Host-to-guest clipboard sync
+
+Standard Moonlight/Wolf has no clipboard protocol. On the Linux Wayland
+workstation, `~/.local/bin/dreamcast-clip-sync` runs via the user unit
+`dreamcast-clip-sync.service`
+(`wl-paste --type text/plain --no-newline --watch`). On each plain-text copy,
+if a `Running` `tim-steam` pod exists in `dreamcast`, it `kubectl exec`s a
+detached `python3` + `libX11.so.6` selection owner as `retro` on `DISPLAY=:0`
+(no extra container packages or custom image). Holding X11 `CLIPBOARD` and
+`PRIMARY` (`TARGETS`, `UTF8_STRING`, `text/plain;charset=utf-8`, `text/plain`,
+`TEXT`, `STRING`) makes `Ctrl+V` work game-agnostically across Steam Big
+Picture, native Linux games, and Proton/Wine (which mirrors X11 `CLIPBOARD` to
+the Windows clipboard). Pause with `systemctl --user stop
+dreamcast-clip-sync.service` when copying sensitive host secrets.
+
 ## 11. Audio
 
 Wolf's `POST /api/v1/apps/add` used to drop `start_audio_server`
@@ -520,6 +535,9 @@ stream instead of falling back to Wolf's virtual sink. Silent Steam.
 
 | Symptom | Status |
 | --- | --- |
+| D3D11 Proton games (e.g. `Nivalis Nights`) freeze on load with `NVRM: Xid 109 (CTX SWITCH TIMEOUT)` and `Xid 31 (MMU Fault: ENGINE GRAPHICS … GPCCLIENT_GCC … FAULT_PDE)` | Fixed (2026-12-06): Proton Experimental ships DXVK 3.1.1, which enables `VK_EXT_descriptor_heap` by default on NVIDIA `615.78.08`. `steam.yaml` sets `DXVK_CONFIG=dxvk.enableDescriptorHeap=False`. |
+| 4K@144 stream caps around ~48 FPS and Wolf logs `Size of frame too large, 300–442 packets is bigger than the max (255); skipping FEC` | Fixed (2026-12-06): Wolf v2026.12 (`config_version = 8`) defaults to `vulkanh265enc`, which has no VBV cap or `tune=ultra-low-latency`. `wolf-entrypoint.yaml` reorders `nvcodec` ahead of `vulkan` in `/mnt/data/wolf/cfg/config.toml` at startup, restoring zero-copy `CUDAMemory` → `nvh265enc`. |
+| Rapid Moonlight relaunches time out on RTSP and new `tim-steam-*-rtp` Services get `.122`/`.123`/`.124` instead of sharing `192.168.69.100` | Mitigated (2026-12-02): caused by a deleted session's `tim-steam-*-rtp` Service lingering on port block 0 of `192.168.69.100` when `kube-controller-manager` GC lags (e.g., stale `metadata-informer` 404 reflectors for retired CRDs). Delete the stale `Session`/Service, or delete `lease/kube-controller-manager` in `kube-system` to trigger clean leader failover and refresh discovery. |
 | Sway aborts with `legacy_drm_handle_device: Assertion 'wl->drm_render_name == NULL' failed` on NVIDIA, app container exit 134 | [gst-wayland-display#77](https://github.com/games-on-whales/gst-wayland-display/issues/77): the plugin revision pinned by Wolf `stable` advertises two `wl_drm` globals. Fixed by [PR #55](https://github.com/games-on-whales/gst-wayland-display/pull/55), present in the PR #567 Wolf image pinned above. |
 | Ctrl-click transfers or held Ctrl/Shift actions fail, while some text shortcuts work | Fixed upstream by [wolf#459](https://github.com/games-on-whales/wolf/pull/459) and present in v2026.12; no local patch. Verify Factorio Ctrl/Shift-click after reconnecting. |
 | Apps registered via the Wolf API get **no video until Wolf restarts** — empty `video_producer_buffer_caps`, malformed `waylanddisplaysrc … ! , width=…`, no frames | [wolf#489](https://github.com/games-on-whales/wolf/issues/489) is fixed in v2026.12 by PR #595, which carries caps on API-added apps. Verify the first registration on a fresh PVC. |
