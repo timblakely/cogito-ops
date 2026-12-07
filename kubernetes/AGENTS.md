@@ -41,4 +41,6 @@
   per-subdirectory `README.md` files under `kubernetes/apps/`. Put custom code
   in `services/` and follow [kubernetes/NODE-TENANCY.md](NODE-TENANCY.md) for
   scheduling.
+- **Monitoring and alerts:** Alertmanager is disabled; do not add new
+  `PrometheusRule` manifests unless an active alerting receiver is configured.
 - **UniFi / VLAN / networking:** Mirror `onedr0p/home-ops` 1:1.

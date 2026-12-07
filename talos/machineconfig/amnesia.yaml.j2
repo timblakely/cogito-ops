@@ -12,7 +12,10 @@ machine:
     diskSelector:
       model: "Samsung SSD 9100 PRO 2TB"
       serial: S7YCNJ0L214027M
+    # LINT.IfChange
+    # Out-of-repo custom Talos installer with NVIDIA 615.78.08; do not replace with a Factory schematic.
     image: ghcr.io/timblakely/installer-amd64@sha256:864d59e41eba85ebc017fb6757f9a6be7cd8bdb5dade00caa00511670e6e44bf
+    # LINT.ThenChange(talos/AGENTS.md)
     wipe: false
   sysctls:
     kernel.yama.ptrace_scope: "1"

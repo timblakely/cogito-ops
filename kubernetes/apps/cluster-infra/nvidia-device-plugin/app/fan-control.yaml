@@ -41,7 +41,7 @@ spec:
             path: /usr/local/lib
       containers:
         - name: fan-control
-          image: docker.io/nvidia/cuda:13.0.2-devel-ubuntu24.04
+          image: docker.io/library/python:3.13-slim
           securityContext:
             privileged: true
           volumeMounts:
@@ -50,13 +50,7 @@ spec:
             - name: host-libs
               mountPath: /host-libs
               readOnly: true
-          command:
-            - /bin/sh
-            - -c
-            - |
-              apt-get update -qq >/dev/null 2>&1
-              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-minimal >/dev/null 2>&1
-              exec python3 -u /fanctl/fanctl.py
+          command: [python3, -u, /fanctl/fanctl.py]
           resources:
             requests:
               cpu: 50m

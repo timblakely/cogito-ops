@@ -11,27 +11,8 @@ spec:
   interval: 1h
   values:
     cleanPrometheusOperatorObjectNames: true
-    # TODO(blakely): Enable once alertManager is set up.
-    # alertmanager:
-    #   route:
-    #     main:
-    #       enabled: true
-    #       hostnames:
-    #         - alertmanager.${DOMAIN_NAME}
-    #       parentRefs:
-    #         - name: envoy-internal
-    #           namespace: envoy-system
-    #   alertmanagerSpec:
-    #     alertmanagerConfiguration:
-    #       name: alertmanager
-    #     externalUrl: https://alertmanager.${DOMAIN_NAME}
-    #     storage:
-    #       volumeClaimTemplate:
-    #         spec:
-    #           storageClassName: ceph-block
-    #           resources:
-    #             requests:
-    #               storage: 1Gi
+    alertmanager:
+      enabled: false
     kubeEtcd:
       service:
         selector:

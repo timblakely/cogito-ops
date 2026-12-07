@@ -53,16 +53,10 @@ storage. Never edit a local PV's node affinity to pretend the data moved.
 The LLMKube manager remains ML support on Iggy because it mounts the shared
 node-local hot model cache. Preserve that cache and the inference/model PVCs.
 
-LiteLLM's proxy token volume is CephFS and ntfy's application volume is Ceph RBD;
-move their Pods, not their data. ntfy's volume includes its authentication DB.
-
-ntfy's backup mover uses an ephemeral Kopia cache plus ordinary-node affinity.
-Its source data, repository identity, retention and snapshots are unchanged.
-Previously bound Amnesia cache PVCs are preserved, unused, for rollback; they
-are not application data to delete during this change. Completed historical
-Jobs need not be moved. New ad-hoc ML Jobs must include the appropriate
-dedication toleration (or the NVIDIA RuntimeClass when they actually need that
-runtime).
+LiteLLM's proxy token volume is CephFS; move its Pod, not its data.
+Completed historical Jobs need not be moved. New ad-hoc ML Jobs must include the
+appropriate dedication toleration (or the NVIDIA RuntimeClass when they actually
+need that runtime).
 
 ## Verification
 

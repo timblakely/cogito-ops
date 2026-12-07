@@ -11,8 +11,8 @@ public endpoint is `ophelia.internal` (Felicia, the Dreamcast's mascot).
 
 - App manifests: `kubernetes/apps/dreamcast/` (this directory)
 - CRDs: `kubernetes/crds/fenrir/` (vendored, own Flux Kustomization)
-- Host prerequisites: `amnesia` Talos machine config + schematics
-  (`talos/machineconfig/amnesia.yaml.j2`, `talos/schematics/amnesia.yaml.j2`)
+- Host prerequisites: `amnesia` Talos machine config
+  (`talos/machineconfig/amnesia.yaml.j2`, custom NVIDIA 615 installer)
 - Input device plugin: `kubernetes/apps/cluster-infra/uinput-device-plugin/`
 - GPU sharing profile: `kubernetes/apps/cluster-infra/nvidia-device-plugin/app/gpu-sharing-config.yaml`
 - Running differential log vs upstream/fork: [`plans/fenrir-upstream-findings.md`](../../../plans/fenrir-upstream-findings.md)
