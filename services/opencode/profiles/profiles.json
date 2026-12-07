@@ -716,7 +716,36 @@
       "enabled": false
     },
     "antigravity": {
-      "enabled": false
+      "enabled": true,
+      "env": {
+        "SSH_TTY": "paseo-headless"
+      },
+      "models": [
+        {
+          "id": "gemini-4-neon",
+          "label": "Gemini 4 Neon",
+          "isDefault": true,
+          "thinkingOptions": [
+            {
+              "id": "low",
+              "label": "Low"
+            },
+            {
+              "id": "medium",
+              "label": "Medium"
+            },
+            {
+              "id": "high",
+              "label": "High",
+              "isDefault": true
+            },
+            {
+              "id": "xhigh",
+              "label": "Extra High"
+            }
+          ]
+        }
+      ]
     },
     "pi": {
       "enabled": false
@@ -754,6 +783,15 @@
       "systemPromptFile": "lead-system-prompt.md"
     },
     {
+      "id": "lead-neon",
+      "name": "Lead (Neon)",
+      "provider": "antigravity",
+      "model": "gemini-4-neon",
+      "modeId": "full-access",
+      "thinkingOptionId": "high",
+      "systemPromptFile": "lead-system-prompt.md"
+    },
+    {
       "id": "worker",
       "name": "Worker",
       "provider": "opencode-worker",
@@ -767,6 +805,7 @@
   ],
   "managedProfiles": [
     "lead",
+    "lead-neon",
     "worker",
     "inbox-evaluator"
   ],

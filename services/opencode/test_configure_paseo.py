@@ -395,9 +395,9 @@ class SharedSourceFiles(unittest.TestCase):
         from paseo_effective import effective_paseo
         expected = {
             "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml":
-                ["lead", "worker", "inbox-evaluator"],
+                ["lead", "lead-neon", "worker", "inbox-evaluator"],
             "kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml":
-                ["lead", "worker"],
+                ["lead", "lead-neon", "worker"],
         }
         for app, ids in expected.items():
             with self.subTest(overlay=app):
@@ -408,6 +408,7 @@ class SharedSourceFiles(unittest.TestCase):
                 self.assertEqual(config["daemon"]["relay"], {"enabled": False})
                 by_id = {profile["id"]: profile for profile in managed}
                 self.assertIn("systemPrompt", by_id["lead"])
+                self.assertEqual(by_id["lead-neon"]["systemPrompt"], by_id["lead"]["systemPrompt"])
                 self.assertNotIn("systemPrompt", by_id["worker"])
                 if "inbox-evaluator" in by_id:
                     self.assertTrue(by_id["inbox-evaluator"]["systemPrompt"].strip())

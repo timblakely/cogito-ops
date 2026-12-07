@@ -1,7 +1,7 @@
 export const PREFERRED_PROFILE_ID = "lead";
 export const CONFIG_TIMEOUT_MS = 1500;
 
-export const LEAD_TARGET_PROVIDERS = ["opencode"];
+export const LEAD_TARGET_PROVIDERS = ["opencode", "antigravity"];
 
 export const APPEND_CONTEXT_MARKERS = ["[paseo-plugin-genui]"];
 

@@ -119,12 +119,14 @@ class PaseoCatalogTests(unittest.TestCase):
         profiles = paseo["daemon"]["agentProfiles"]
         providers = paseo["agents"]["providers"]
         self.assertEqual([profile["id"] for profile in profiles],
-                         ["lead", "worker", "inbox-evaluator"])
+                         ["lead", "lead-neon", "worker", "inbox-evaluator"])
         by_id = {profile["id"]: profile for profile in profiles}
         self.assertIn("opencode-worker/cogito/hy4-flash-cast-deleuze", by_id["lead"]["notes"])
+        self.assertIn("opencode-worker/cogito/hy4-flash-cast-deleuze", by_id["lead-neon"]["notes"])
         self.assertIn("agents.find_tool", by_id["worker"]["notes"])
         self.assertIn("agents.call_tool", by_id["worker"]["notes"])
         self.assertIn("initialPrompt", by_id["lead"]["notes"])
+        self.assertIn("initialPrompt", by_id["lead-neon"]["notes"])
         for profile in profiles:
             with self.subTest(profile=profile["id"]):
                 for key in ("id", "name", "provider", "notes"):

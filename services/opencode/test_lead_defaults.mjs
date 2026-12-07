@@ -484,6 +484,32 @@ test('the append decision stays conservative without known markers', () => {
   assert.equal(logic.isAppendedContext(`prose first ${'[paseo-plugin-genui]'}`), false);
   assert.equal(logic.isAppendedContext(APPENDED_CONTEXT, []), false);
 });
+test('a fresh session on the antigravity provider resolves the selectable Neon Lead profile', async () => {
+  const neonProfile = {
+    id: 'lead-neon',
+    name: 'Lead (Neon)',
+    provider: 'antigravity',
+    model: 'gemini-4-neon',
+    modeId: 'full-access',
+    thinkingOptionId: 'high',
+    notes: 'Antigravity Neon Lead.',
+    systemPrompt: PERSONA,
+  };
+  const providers = { ...PROVIDERS, antigravity: { enabled: true } };
+  const { outcome } = await apply(
+    {},
+    paseoWith([LEAD_PROFILE, neonProfile, WORKER_PROFILE], providers),
+    {},
+    'antigravity',
+  );
+  assert.equal(outcome.profileId, 'lead-neon');
+  assert.deepEqual(outcome.applied, ['model', 'modeId', 'thinkingOptionId', 'systemPrompt']);
+  assert.equal(outcome.request.config.model, 'gemini-4-neon');
+  assert.equal(outcome.request.config.modeId, 'full-access');
+  assert.equal(outcome.request.config.thinkingOptionId, 'high');
+  assert.equal(outcome.request.config.systemPrompt, PERSONA);
+});
+
 test('the manifest is a directory plugin this daemon can load', async () => {
   const manifest = await readPluginManifest(pluginRoot);
   assert.equal(manifest.id, 'lead-defaults');

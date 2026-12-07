@@ -62,6 +62,16 @@ RUN curl --fail --silent --show-error --location \
 COPY op-headless /usr/local/bin/op-headless
 RUN chmod 0755 /usr/local/bin/op-headless
 
+ARG AGY_VERSION=1.5.25
+ARG AGY_BUILD=4542227695927296
+ARG AGY_SHA512=2b61481376d21aae1bd1f940b23b10a84aa7c123e7fd6c07983b9de1899969eabdc1a19a480d4aa94a30eed02ab7f4a6eefae5922c67f486aea93fb8b5f8820a
+RUN curl --fail --silent --show-error --location \
+      "https://storage.googleapis.com/antigravity-public/antigravity-cli/${AGY_VERSION}-${AGY_BUILD}/linux-x64-musl/cli_linux_x64_musl.tar.gz" -o /tmp/agy.tar.gz \
+    && printf '%s  /tmp/agy.tar.gz\n' "${AGY_SHA512}" | sha512sum -c - \
+    && tar -xzf /tmp/agy.tar.gz -C /tmp antigravity \
+    && install -m 0755 /tmp/antigravity /usr/local/bin/agy \
+    && rm -f /tmp/antigravity /tmp/agy.tar.gz
+
 RUN npm install --global --omit=dev @getpaseo/cli@0.17.3 \
     && npm cache clean --force
 

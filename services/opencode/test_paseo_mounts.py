@@ -134,7 +134,7 @@ class HostManifests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 profiles = json.loads(destination.read_text())["daemon"]["agentProfiles"]
                 self.assertEqual({profile["id"] for profile in profiles},
-                                 {"lead", "worker"} |
+                                 {"lead", "lead-neon", "worker"} |
                                  ({"inbox-evaluator"} if name == "administration" else set()))
                 for profile in profiles:
                     if profile["id"] != "worker":
@@ -148,7 +148,7 @@ class HostManifests(unittest.TestCase):
                 self.assertEqual(set(overlay), {"host", "profileNotes", "removeProfiles"})
                 self.assertIn(overlay["host"], {"administration", "coding"})
                 self.assertEqual(set(overlay["profileNotes"]),
-                                 {"lead", "worker"} |
+                                 {"lead", "lead-neon", "worker"} |
                                  ({"inbox-evaluator"} if overlay["host"] == "administration" else set()))
                 legacy = json.loads(load(spec["app"] / "paseo-config.yaml")
                                     ["data"]["config.json"])

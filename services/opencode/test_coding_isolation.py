@@ -44,7 +44,7 @@ CLUSTER_SETTINGS = ROOT / "kubernetes/flux/meta/cluster-settings.yaml"
 TALOS_BASE = ROOT / "talos/machineconfig/base.yaml.j2"
 
 BUNDLED_PASEO_PROVIDERS = ["hermes", "claude", "codex", "copilot",
-                           "antigravity", "pi", "omp", "muse"]
+                           "pi", "omp", "muse"]
 IPV4_TOKEN = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?\b")
 
 def docs(path):
@@ -248,9 +248,17 @@ class ModelCatalogue(unittest.TestCase):
         """The shared source drives both provider entries; only notes are role-owned."""
         providers = self.paseo["agents"]["providers"]
         self.assertEqual(sorted(n for n, p in providers.items() if p.get("enabled")),
-                         ["opencode", "opencode-worker"])
+                         ["antigravity", "opencode", "opencode-worker"])
         for disabled in BUNDLED_PASEO_PROVIDERS:
             self.assertEqual(providers[disabled], {"enabled": False})
+        self.assertEqual([m["id"] for m in providers["antigravity"]["models"]],
+                         ["gemini-4-neon"])
+        self.assertEqual(self.profiles["lead-neon"]["provider"], "antigravity")
+        self.assertEqual(self.profiles["lead-neon"]["model"], "gemini-4-neon")
+        self.assertEqual(self.profiles["lead-neon"]["modeId"], "full-access")
+        self.assertEqual(self.profiles["lead-neon"]["thinkingOptionId"], "high")
+        self.assertEqual(self.profiles["lead-neon"]["systemPrompt"],
+                         self.profiles["lead"]["systemPrompt"])
         worker = providers["opencode-worker"]
         self.assertEqual(worker["extends"], "opencode")
         self.assertFalse(worker["paseoTools"]["enabled"])
@@ -286,7 +294,8 @@ class ModelCatalogue(unittest.TestCase):
         self.assertEqual(self.profiles["worker"]["thinkingOptionId"], "high")
 
     def test_worker_notes_stay_on_native_tools(self):
-        for blob in (self.profiles["worker"]["notes"], self.profiles["lead"]["notes"]):
+        for blob in (self.profiles["worker"]["notes"], self.profiles["lead"]["notes"],
+                     self.profiles["lead-neon"]["notes"]):
             for forbidden in ("find_tool", "call_tool", "vmcp", "4483",
                               "cluster.local"):
                 self.assertNotIn(forbidden, blob)

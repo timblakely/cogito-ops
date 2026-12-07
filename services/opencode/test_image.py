@@ -40,6 +40,8 @@ class ImageRecipeTests(unittest.TestCase):
         self.assertIn("TALOS_VERSION=1.14.4", dockerfile)
         self.assertIn("TALHELPER_VERSION=3.0.38", dockerfile)
         self.assertIn("OP_VERSION=2.42.0", dockerfile)
+        self.assertIn("AGY_VERSION=1.5.25", dockerfile)
+        self.assertRegex(dockerfile, r"(?m)^ARG AGY_SHA512=[0-9a-f]{128}$")
         self.assertEqual(3, len(re.findall(
             r"(?m)^ARG (?:TALOSCTL|TALHELPER|OP)_SHA256=[0-9a-f]{64}$", dockerfile)))
         self.assertIn("COPY op-headless /usr/local/bin/op-headless", dockerfile)
@@ -49,7 +51,7 @@ class ImageRecipeTests(unittest.TestCase):
         self.assertIn("recovery/op-headless", (ROOT / "kustomization.yaml").read_text())
         smoke = (ROOT / "smoke.sh").read_text()
         for needle in ("talosctl version --client", "talhelper --version",
-                       "op --version", "OP_SERVICE_ACCOUNT_TOKEN_FILE"):
+                       "op --version", "agy --version", "OP_SERVICE_ACCOUNT_TOKEN_FILE"):
             self.assertIn(needle, smoke)
 
     def test_lead_defaults_plugin_ships_verified_and_read_only(self):
