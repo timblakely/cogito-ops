@@ -116,16 +116,16 @@ pair against these CRDs.
 - Wolf is the upstream PR #567 image (`f545ac9`); there is no local Wolf build
   or patch. Return to `stable` when a release includes gst-wayland-display
   `1c274e9` or newer.
-- Operator & Proxy: build locally via in-cluster BuildKit → LAN Zot using
-  [`services/fenrir/build.sh`](../../../services/fenrir/build.sh)
-  (`services/fenrir/build.sh operator` applies
+- Proxy: [`.github/workflows/amnesia-fenrir-proxy-image.yaml`](../../../.github/workflows/amnesia-fenrir-proxy-image.yaml)
+  — plain build of `37a1dbd9`.
+- Operator: [`.github/workflows/amnesia-fenrir-operator-image.yaml`](../../../.github/workflows/amnesia-fenrir-operator-image.yaml)
+  — checks out `37a1dbd9`, `git apply`s
   [`services/fenrir/app-registration-37a1dbd9.patch`](../../../services/fenrir/app-registration-37a1dbd9.patch)
-  on top of `37a1dbd9`; `services/fenrir/build.sh moonlight-proxy` builds plain
-  `37a1dbd9`). `dreamcast` carries `registry.cogito/pull-auth: "true"`, so
-  `registry-pull-auth` is synced there automatically.
-- Pin the emitted digest in `fenrir/app/helmrelease.yaml`. End the old Moonlight
-  Session and start a new one: this operator only updates metadata on an
-  existing Session Deployment. The Steam PVC survives this lifecycle (§7).
+  after a `--check`, builds and pushes to GHCR with `GITHUB_TOKEN`.
+- Both workflows support `workflow_dispatch`; pin the emitted digest in
+  `fenrir/app/helmrelease.yaml`. End the old Moonlight Session and start a new
+  one: this operator only updates metadata on an existing Session Deployment.
+  The Steam PVC survives this lifecycle (§7).
 
 ### What our patch actually changes (`services/fenrir/app-registration-37a1dbd9.patch`)
 

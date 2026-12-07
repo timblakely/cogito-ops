@@ -40,10 +40,11 @@ to every agent, including delegated agents.
   are the only irreplaceable data in this cluster (ML/embedding data is
   expendable). Always verify backups and take explicit care before any
   destructive storage or database change touching Immich or `storage/garage`.
-- **Local-first custom builds:** WAN upload is constrained (40 Mbit). When a
-  custom image is genuinely required, build in-cluster via BuildKit and push to
-  LAN Zot (`registry.${DOMAIN_NAME}`). Never upload images over WAN or deploy
-  `:latest`.
+- **Custom image builds (40 Mbit WAN constraint):** Prefer upstream images or
+  GitHub Actions runners (zero workstation WAN upload) over custom local builds.
+  Use in-cluster BuildKit → LAN Zot (`registry.${DOMAIN_NAME}`) only under
+  specific circumstances where a large custom image genuinely must be built
+  locally. Never upload images from a workstation over WAN or deploy `:latest`.
 - **Clean retirement:** When retiring a workload, lane, or service, remove its
   manifests, PVCs, Jobs, workflows, empty directories, and helper scripts in
   the same change.

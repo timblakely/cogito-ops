@@ -62,4 +62,4 @@ ambiguous — it never re-creates on a bounded list miss.
   (jqlang release sums, PyPI wheel digest, ripgrep release `.sha256`).
 
 Tests: `python3 -m unittest discover -s services/inbox/tests -p 'test_*.py'`
-— pure stdlib, no cluster, no network. Image builds: `services/inbox/build`.
+— pure stdlib, no cluster, no network.

@@ -4,10 +4,12 @@
   maintained upstream image or Helm chart solves the problem. Never place
   Dockerfiles, patches, or container source under top-level `docker/`,
   `patches/`, or inside `kubernetes/apps/`.
-- **Local-first builds (40 Mbit WAN constraint):** Build all in-repo custom
-  images in-cluster via BuildKit and push to LAN Zot
-  (`registry.${DOMAIN_NAME}/timblakely/<image>`). Never push custom images from
-  a workstation over WAN and never deploy `:latest`.
+- **Build strategy (40 Mbit WAN constraint):** Do not reach for BuildKit by
+  default. Prefer upstream images, GitHub Actions runners (no workstation WAN
+  upload), or native builds in the coding sandbox. Use in-cluster BuildKit →
+  LAN Zot (`registry.${DOMAIN_NAME}/timblakely/<image>`) only under specific
+  circumstances where a large custom image genuinely requires local building.
+  Never push custom images from a workstation over WAN and never deploy `:latest`.
 - **Pin by tag + digest:** Deploy built images using
   `registry.${DOMAIN_NAME}/timblakely/<image>:<tag>@sha256:<digest>` verified
   against Zot before updating manifests.
