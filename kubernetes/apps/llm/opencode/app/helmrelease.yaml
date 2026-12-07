@@ -32,7 +32,7 @@ spec:
             kubernetes.io/hostname: kristeva
           hostUsers: false
           imagePullSecrets:
-            - name: opencode-registry-pull
+            - name: registry-pull-auth
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -219,7 +219,7 @@ spec:
               - {path: /var/run/secrets/handoff-admin, readOnly: true}
       handoff-registry:
         type: secret
-        name: opencode-registry-pull
+        name: registry-pull-auth
         defaultMode: 0440
         advancedMounts:
           opencode:

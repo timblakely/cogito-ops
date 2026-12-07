@@ -184,7 +184,7 @@ class Deployment(unittest.TestCase):
     def test_both_lanes_pull_from_the_private_registry(self):
         for deploy in self.by_name.values():
             self.assertEqual(self.pod(deploy)["imagePullSecrets"],
-                             [{"name": "inbox-registry-pull"}])
+                             [{"name": "registry-pull-auth"}])
 
     def test_service_selects_only_the_intake(self):
         svc = by_kind(INBOX_APP / "service.yaml", "Service")[0]

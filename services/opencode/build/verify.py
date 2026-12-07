@@ -21,7 +21,7 @@ def main():
     if not tag or "@" in tag:
         parser.error("supply a tag and optionally --expected-digest")
     secret = json.loads(subprocess.check_output([
-        "kubectl", "-n", "llm", "get", "secret", "opencode-registry-pull", "-o", "json"
+        "kubectl", "-n", "llm", "get", "secret", "registry-pull-auth", "-o", "json"
     ]))
     auth = json.loads(base64.b64decode(secret["data"][".dockerconfigjson"]))["auths"][host]["auth"]
 

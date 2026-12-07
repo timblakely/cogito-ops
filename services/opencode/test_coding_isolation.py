@@ -383,7 +383,7 @@ class PodCapability(unittest.TestCase):
                                    "coding-buildkit-client", "coding-registry",
                                    "coding-handoff"})
         self.assertEqual(self.controller["pod"]["imagePullSecrets"],
-                          [{"name": "opencode-coding-registry-pull"}])
+                          [{"name": "registry-pull-auth"}])
 
     def test_build_and_handoff_secrets_are_read_only_and_main_only(self):
         persistence = self.values["persistence"]
