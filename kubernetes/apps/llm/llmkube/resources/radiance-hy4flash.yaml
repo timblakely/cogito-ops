@@ -57,13 +57,12 @@ data:
         # .rad at the same revision, trunk-layer checked at startup. expert-pin-top stays
         # off: the card names no fraction. Rationale: manual/radiance-hy4flash-README.md.
         expert-profile: /models/radiance/hy4-flash/expert-profile.json
-        host-pool-mib: 32768
+        host-pool-mib: 16384
         ngram-placement: disk
         kv-cache-dtype: i8
-        max-model-len: 1048576
-        max-num-seqs: 4
+        max-model-len: 262144
+        max-num-seqs: 2
         prefix-cache-mib: 0
-        kv-resident: 262144
         max-num-batched-tokens: 2048
         # A checkpoint quantum under the batch, so each interval leaves a step quantum
         # free for decode rows (GUIDE 4.11 iks-A pairing).
