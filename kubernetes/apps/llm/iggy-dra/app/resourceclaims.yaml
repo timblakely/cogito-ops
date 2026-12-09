@@ -1,0 +1,29 @@
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaim
+metadata:
+  name: iggy-x4-appliance
+spec:
+  devices:
+    requests:
+      - name: appliance
+        exactly:
+          deviceClassName: gpu.nvidia.com
+          selectors:
+            - cel:
+                expression: "device.attributes['gpu.nvidia.com'].uuid == 'GPU-787b1f07-4246-5ccd-5074-4bb2120f2c14'"
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: iggy-x16-workshop
+spec:
+  spec:
+    devices:
+      requests:
+        - name: workshop
+          exactly:
+            deviceClassName: gpu.nvidia.com
+            selectors:
+              - cel:
+                  expression: "device.attributes['gpu.nvidia.com'].uuid == 'GPU-a5982685-6ed7-6fce-8096-52d29e241396'"

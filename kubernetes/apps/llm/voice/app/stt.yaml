@@ -1,0 +1,97 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wyoming-stt
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wyoming-stt
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wyoming-stt
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: iggy
+      tolerations:
+        - key: workload.cogito/dedicated
+          operator: Equal
+          value: ml
+          effect: NoSchedule
+      hostUsers: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      resourceClaims:
+        - name: appliance
+          resourceClaimName: iggy-x4-appliance
+      containers:
+        - name: stt
+          image: ghcr.io/tboby/wyoming-onnx-asr-gpu@sha256:9a68058c68cb4914d07dc1e5c204e510a0f09a0e20033f59317c65208583dc78
+          args:
+            - --uri
+            - tcp://*:10300
+            - --model-en
+            - nemo-parakeet-tdt-0.6b-v3
+          env:
+            - name: ONNX_ASR_MODEL_DIR
+              value: /data
+            - name: HF_HOME
+              value: /data/huggingface
+          ports:
+            - name: wyoming
+              containerPort: 10300
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            tcpSocket:
+              port: wyoming
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: wyoming
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            claims:
+              - name: appliance
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              memory: 4Gi
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 8Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wyoming-stt
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: wyoming-stt
+  ports:
+    - name: wyoming
+      port: 10300
+      targetPort: wyoming

@@ -29,6 +29,14 @@ spec:
                 value:
                   name: nvidia-libs
                   mountPath: /driver-root/usr/lib
+              - op: replace
+                path: /spec/template/spec/containers/0/env/2/value
+                value: /usr/local
+              - op: add
+                path: /spec/template/spec/containers/0/env/-
+                value:
+                  name: DRIVER_ROOT_CTR_PATH
+                  value: /driver-root/usr/local
               - op: add
                 path: /spec/template/spec/initContainers/0/volumeMounts/-
                 value:
@@ -55,6 +63,7 @@ spec:
                     type: Directory
   values:
     nvidiaDriverRoot: /
+    nvidiaCDIHookPath: /usr/local/bin/nvidia-cdi-hook
     gpuResourcesEnabledOverride: true
     resources:
       gpus:
