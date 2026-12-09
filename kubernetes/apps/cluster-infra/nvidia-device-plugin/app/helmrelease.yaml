@@ -39,6 +39,9 @@ spec:
                 - key: feature.node.kubernetes.io/pci-0300_10de.present
                   operator: In
                   values: ["true"]
+                - key: kubernetes.io/hostname
+                  operator: NotIn
+                  values: ["iggy"]
     gfd:
       enabled: true
     nfd:
