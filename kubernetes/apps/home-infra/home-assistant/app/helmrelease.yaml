@@ -29,25 +29,63 @@ spec:
         initContainers:
           init-config:
             image:
-              repository: mirror.gcr.io/library/busybox
-              tag: 1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+              repository: ghcr.io/home-assistant/home-assistant
+              tag: 2026.12.1@sha256:fabc5f84d03dec802ed41cf744f6b66440d5b02a93ab5760d30e6b18d0abd630
             command:
               - /bin/sh
               - -c
-              - >-
-                if [ ! -f /config/configuration.yaml ]; then
-                mkdir -p /config;
-                printf '%s\n' 'default_config:' 'http:' '  use_x_forwarded_for: true'
-                '  trusted_proxies:' '    - 10.0.0.0/8' '    - 172.16.0.0/12'
-                '    - 192.168.0.0/16' > /config/configuration.yaml;
+              - |-
+                set -eu
+                DEST=/config/custom_components/auth_oidc
+                if [ ! -f "$DEST/.version" ] || [ "$(cat "$DEST/.version")" != "v1.4.0" ]; then
+                  python3 -c "
+                import io, pathlib, urllib.request, zipfile
+                url = 'https://github.com/christiaangoossens/hass-oidc-auth/releases/download/v1.4.0/hass-oidc-auth.zip'
+                dest = pathlib.Path('/config/custom_components/auth_oidc')
+                data = urllib.request.urlopen(url, timeout=60).read()
+                with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                    archive.extractall(dest)
+                (dest / '.version').write_text('v1.4.0')
+                "
                 fi
+                if [ ! -f /config/configuration.yaml ]; then
+                  mkdir -p /config
+                  printf '%s\n' 'default_config:' 'http:' '  use_x_forwarded_for: true' '  trusted_proxies:' '    - 10.0.0.0/8' '    - 172.16.0.0/12' '    - 192.168.0.0/16' > /config/configuration.yaml
+                fi
+                if ! grep -q '^auth_oidc:' /config/configuration.yaml; then
+                  cat >> /config/configuration.yaml <<'EOF'
+                auth_oidc:
+                  client_id: !env_var OIDC_CLIENT_ID
+                  client_secret: !env_var OIDC_CLIENT_SECRET
+                  discovery_url: https://pid.${DOMAIN_NAME}/.well-known/openid-configuration
+                  display_name: Pocket ID
+                  features:
+                    force_https: true
+                    automatic_user_linking: true
+                    automatic_person_creation: true
+                  roles:
+                    admin: home-assistant
+                EOF
+                fi
+                python3 -c "
+                import json, pathlib
+                p = pathlib.Path('/config/.storage/http')
+                if p.exists():
+                    d = json.loads(p.read_text())
+                    stable = d['data']['stable']
+                    proxies = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
+                    if stable.get('use_x_forwarded_for') is not True or stable.get('trusted_proxies') != proxies:
+                        stable['use_x_forwarded_for'] = True
+                        stable['trusted_proxies'] = proxies
+                        p.write_text(json.dumps(d))
+                "
             securityContext:
               allowPrivilegeEscalation: false
               capabilities: { drop: ["ALL"] }
               seccompProfile: { type: RuntimeDefault }
             resources:
-              requests: { cpu: 10m, memory: 32Mi }
-              limits: { memory: 64Mi }
+              requests: { cpu: 10m, memory: 64Mi }
+              limits: { memory: 256Mi }
         containers:
           main:
             image:
@@ -55,6 +93,14 @@ spec:
               tag: 2026.12.1@sha256:fabc5f84d03dec802ed41cf744f6b66440d5b02a93ab5760d30e6b18d0abd630
             env:
               TZ: ${TZ}
+              OIDC_CLIENT_ID:
+                secretKeyRef:
+                  name: home-assistant-oidc-credentials
+                  key: client_id
+              OIDC_CLIENT_SECRET:
+                secretKeyRef:
+                  name: home-assistant-oidc-credentials
+                  key: client_secret
             probes:
               readiness: &probes
                 enabled: true
