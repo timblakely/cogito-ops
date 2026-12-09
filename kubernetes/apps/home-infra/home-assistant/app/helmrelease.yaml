@@ -48,25 +48,11 @@ spec:
                 (dest / '.version').write_text('v1.4.0')
                 "
                 fi
-                if [ ! -f /config/configuration.yaml ]; then
-                  mkdir -p /config
-                  printf '%s\n' 'default_config:' 'http:' '  use_x_forwarded_for: true' '  trusted_proxies:' '    - 10.0.0.0/8' '    - 172.16.0.0/12' '    - 192.168.0.0/16' > /config/configuration.yaml
-                fi
-                if ! grep -q '^auth_oidc:' /config/configuration.yaml; then
-                  cat >> /config/configuration.yaml <<'EOF'
-                auth_oidc:
-                  client_id: !env_var OIDC_CLIENT_ID
-                  client_secret: !env_var OIDC_CLIENT_SECRET
-                  discovery_url: https://pid.${DOMAIN_NAME}/.well-known/openid-configuration
-                  display_name: Pocket ID
-                  features:
-                    force_https: true
-                    automatic_user_linking: true
-                    automatic_person_creation: true
-                  roles:
-                    admin: home-assistant
-                EOF
-                fi
+                for f in automations.yaml scripts.yaml scenes.yaml; do
+                  if [ ! -f "/config/$f" ]; then
+                    : > "/config/$f"
+                  fi
+                done
                 python3 -c "
                 import json, pathlib
                 p = pathlib.Path('/config/.storage/http')
@@ -138,8 +124,53 @@ spec:
           - backendRefs:
               - identifier: main
                 port: *port
+    configMaps:
+      config:
+        data:
+          configuration.yaml: |-
+            default_config:
+            homeassistant:
+              packages: !include_dir_named packages
+            http:
+              use_x_forwarded_for: true
+              trusted_proxies:
+                - 10.0.0.0/8
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+            auth_oidc:
+              client_id: !env_var OIDC_CLIENT_ID
+              client_secret: !env_var OIDC_CLIENT_SECRET
+              discovery_url: https://pid.${DOMAIN_NAME}/.well-known/openid-configuration
+              display_name: Pocket ID
+              features:
+                force_https: true
+                automatic_user_linking: true
+                automatic_person_creation: true
+              roles:
+                admin: home-assistant
+            automation: !include automations.yaml
+            script: !include scripts.yaml
+            scene: !include scenes.yaml
+      packages:
+        data:
+          gitops.yaml: |-
+            logger:
+              default: info
     persistence:
       config:
         existingClaim: home-assistant
         globalMounts:
           - path: /config
+      config-file:
+        type: configMap
+        name: home-assistant-config
+        globalMounts:
+          - path: /config/configuration.yaml
+            subPath: configuration.yaml
+            readOnly: true
+      packages:
+        type: configMap
+        name: home-assistant-packages
+        globalMounts:
+          - path: /config/packages
+            readOnly: true
