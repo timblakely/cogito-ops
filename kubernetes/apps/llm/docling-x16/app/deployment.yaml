@@ -1,0 +1,90 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: docling-x16
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: docling-x16
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: docling-x16
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: iggy
+      tolerations:
+        - key: workload.cogito/dedicated
+          operator: Equal
+          value: ml
+          effect: NoSchedule
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      resourceClaims:
+        - name: workshop
+          resourceClaimTemplateName: iggy-x16-workshop
+      containers:
+        - name: docling
+          image: ghcr.io/docling-project/docling-serve-cu126:v1.12.0@sha256:7262b3832857378be8f780448e8053b89245daea1981b184f53a9adb0246e8e2
+          args:
+            - docling-serve
+            - run
+            - --host
+            - 0.0.0.0
+            - --port
+            - "5001"
+          env:
+            - name: TMPDIR
+              value: /tmp
+          ports:
+            - name: http
+              containerPort: 5001
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            claims:
+              - name: workshop
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              memory: 12Gi
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: docling-x16
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: docling-x16
+  ports:
+    - name: http
+      port: 5001
+      targetPort: http
