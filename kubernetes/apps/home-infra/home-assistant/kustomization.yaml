@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: APP-app-vars
+    literals:
+      - APP=home-assistant
+      - SUBDOMAIN=ha
+      - KOPIUR_PUID=0
+      - KOPIUR_PGID=0
+      - KOPIUR_SOURCE_PATH=/config
+components:
+  - ../../../components/ks/app/subdomain
+  - ../../../components/kustomize/kopiur/adopt
