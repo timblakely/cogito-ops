@@ -1,0 +1,141 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embeddinggemma-2-mm
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: embeddinggemma-2-mm
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: embeddinggemma-2-mm
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: iggy
+      tolerations:
+        - key: workload.cogito/dedicated
+          operator: Equal
+          value: ml
+          effect: NoSchedule
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      resourceClaims:
+        - name: appliance
+          resourceClaimName: iggy-x4-appliance
+      initContainers:
+        - name: fetch-mmproj
+          image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+          command:
+            - /bin/sh
+            - -c
+            - >-
+              if [ ! -f /model-source/llmkube/embeddinggemma-2/mmproj-embeddinggemma-2-Q8_0.gguf ];
+              then
+              curl -fsSL -o /model-source/llmkube/embeddinggemma-2/.mmproj.tmp
+              https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/main/mmproj-embeddinggemma-2-Q8_0.gguf
+              && mv /model-source/llmkube/embeddinggemma-2/.mmproj.tmp
+              /model-source/llmkube/embeddinggemma-2/mmproj-embeddinggemma-2-Q8_0.gguf;
+              fi
+          volumeMounts:
+            - name: model-source
+              mountPath: /model-source
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+      containers:
+        - name: llamacpp
+          image: ghcr.io/ggml-org/llama.cpp:server-cuda-b13043@sha256:6bbf1bd33f7f5e12bbeb6d6f08c1df30367bb03727521bc222e286ee083eb5e3
+          args:
+            - -m
+            - /model-source/llmkube/embeddinggemma-2/embeddinggemma-2-Q8_0.gguf
+            - --mmproj
+            - /model-source/llmkube/embeddinggemma-2/mmproj-embeddinggemma-2-Q8_0.gguf
+            - --embeddings
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+            - --ctx-size
+            - "8192"
+            - --batch-size
+            - "2048"
+            - --ubatch-size
+            - "2048"
+            - --parallel
+            - "2"
+            - -ngl
+            - "99"
+            - --alias
+            - embeddinggemma-2
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: model-source
+              mountPath: /model-source
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            claims:
+              - name: appliance
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              memory: 4Gi
+      volumes:
+        - name: model-source
+          persistentVolumeClaim:
+            claimName: llm-model-archive
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: embeddinggemma-2-mm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: embeddinggemma-2-mm
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
