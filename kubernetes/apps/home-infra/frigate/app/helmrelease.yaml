@@ -21,6 +21,9 @@ spec:
         type: deployment
         strategy: Recreate
         replicas: 1
+        pod:
+          nodeSelector:
+            intel.feature.node.kubernetes.io/gpu-type: "Meteor-Lake"
         initContainers:
           seed-config:
             image:
@@ -144,8 +147,10 @@ spec:
               requests:
                 cpu: 250m
                 memory: 1Gi
+                gpu.intel.com/i915: 1
               limits:
                 memory: 4Gi
+                gpu.intel.com/i915: 1
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:
@@ -221,6 +226,8 @@ spec:
         runAsUser: 0
         runAsGroup: 0
         seccompProfile: { type: RuntimeDefault }
+        supplementalGroups:
+          - 44
     service:
       main:
         controller: frigate
@@ -388,10 +395,13 @@ spec:
               continuous:
                 days: 14
 
+            ffmpeg:
+              hwaccel_args: preset-vaapi
+
             detectors:
               ov:
                 type: openvino
-                device: CPU
+                device: GPU
 
             model:
               width: 300
