@@ -135,13 +135,16 @@ data:
         tp: 2
         placement: expert_tiered
         expert-profile: /models/radiance/hy4-flash/expert-profile.json
-        host-pool-mib: 16384
+        host-pool-mib: 32768
         ngram-placement: disk
         kv-cache-dtype: i8
         max-model-len: 262144
-        max-num-seqs: 2
-        prefix-cache-mib: 0
+        max-num-seqs: 6
+        prefix-cache-mib: 8192
         max-num-batched-tokens: 2048
+        flex:
+          kv:
+            min-tokens: 1048576
         checkpoint-interval: 1984
         num-speculative-tokens: 5
         draft-window: fixed
