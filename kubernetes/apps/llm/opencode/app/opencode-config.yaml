@@ -77,6 +77,27 @@ data:
               ],
               "limit": { "context": 262144, "output": 16384 }
             },
+            "qwen4-35b-deleuze": {
+              "modelID": "qwen4-35b-deleuze",
+              "name": "Qwen 4 35B @deleuze",
+              "capabilities": {
+                "tools": true,
+                "input": ["text", "image"],
+                "output": ["text"],
+                "reasoning": { "supported": true }
+              },
+              "compatibility": {
+                "reasoningField": "reasoning_content",
+                "maxTokensField": "max_tokens"
+              },
+              "variants": [
+                { "id": "none", "settings": { "reasoningEffort": "none" } },
+                { "id": "low", "settings": { "reasoningEffort": "low" } },
+                { "id": "high", "settings": { "reasoningEffort": "high" } },
+                { "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }
+              ],
+              "limit": { "context": 262144, "output": 131072 }
+            },
             "glimmer-deleuze": {
               "modelID": "glimmer-deleuze",
               "name": "Muse Glimmer @deleuze",

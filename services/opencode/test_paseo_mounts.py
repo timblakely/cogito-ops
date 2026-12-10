@@ -134,10 +134,10 @@ class HostManifests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 profiles = json.loads(destination.read_text())["daemon"]["agentProfiles"]
                 self.assertEqual({profile["id"] for profile in profiles},
-                                 {"lead", "lead-neon", "worker"} |
+                                 {"lead", "lead-neon", "worker", "worker-qwen4"} |
                                  ({"inbox-evaluator"} if name == "administration" else set()))
                 for profile in profiles:
-                    if profile["id"] != "worker":
+                    if profile["id"] not in ("worker", "worker-qwen4"):
                         self.assertTrue(profile["systemPrompt"].strip())
 
     def test_overlay_and_legacy_template_carry_what_the_assembler_expects(self):
@@ -148,7 +148,7 @@ class HostManifests(unittest.TestCase):
                 self.assertEqual(set(overlay), {"host", "profileNotes", "removeProfiles"})
                 self.assertIn(overlay["host"], {"administration", "coding"})
                 self.assertEqual(set(overlay["profileNotes"]),
-                                 {"lead", "lead-neon", "worker"} |
+                                 {"lead", "lead-neon", "worker", "worker-qwen4"} |
                                  ({"inbox-evaluator"} if overlay["host"] == "administration" else set()))
                 legacy = json.loads(load(spec["app"] / "paseo-config.yaml")
                                     ["data"]["config.json"])

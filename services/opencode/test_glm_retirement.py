@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
 
 EXPECTED_ALIASES = ["flashnext-deleuze", "hy4-flash-deleuze", "hy4-flash-cast-deleuze",
-                    "glimmer-deleuze", "heretic-deleuze", "inkling-deleuze", "gemma-4-12b"]
+                    "qwen4-35b-deleuze", "glimmer-deleuze", "heretic-deleuze",
+                    "inkling-deleuze", "gemma-4-12b"]
 
 def embedded(filename, key):
     return json.loads(yaml.safe_load((APP / filename).read_text())["data"][key])

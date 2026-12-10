@@ -107,7 +107,7 @@ metadata:
   name: radiance-fleet-config
 data:
   radiance.yaml: |
-    # Radiance fleet config for the deleuze lane: five entries in one process,
+    # Radiance fleet config for the deleuze lane: seven entries in one process,
     # mounted by InferenceService/radiance at engine 2.4.1. The key names come
     # from the 1.16.0 -> 2.1.0 translation per docs/MULTIMODEL.md §4.1 (tag
     # v2.1.0): every former flag is a same-named YAML key at its level; unknown
@@ -158,6 +158,17 @@ data:
         control-vector: "off"
         control-vector-file: /models/radiance/hy4-flash/cast_8expert_dev_v3/vectors/hyv4flash-control-vector.gguf
         control-vector-variant: auto
+        ttl: 15m
+      qwen4-35b-a3b:
+        model: /models/radiance/qwen4/qwen4-35b-a3b-iq4r-v4-df2.rad
+        tp: 2
+        kv-cache-dtype: i8
+        ngram-placement: disk
+        max-model-len: 262144
+        max-num-seqs: 6
+        num-speculative-tokens: 3
+        checkpoint-slots: 32
+        mm-max-patches: 4096
         preload: true
       qwen3.8-flash-next:
         model: /models/radiance/qwen3.8-next-flash-fp8-iq4r-moe.rad
@@ -502,5 +513,5 @@ data:
       # flashnext's claim is ever shrunk, this is the line to revisit - inkling is
       # the candidate that could then share the cards.
       one-at-a-time:
-        exclusive: [hy4-flash, qwen3.8-flash-next, muse-glimmer, flux-3-klein,
-                    gemma4-heretic, inkling-2-mini]
+        exclusive: [hy4-flash, qwen3.8-flash-next, qwen4-35b-a3b, muse-glimmer,
+                    flux-3-klein, gemma4-heretic, inkling-2-mini]

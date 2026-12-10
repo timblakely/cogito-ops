@@ -85,6 +85,31 @@ class PaseoCatalogTests(unittest.TestCase):
                         self.assertEqual([option["id"] for option in options], ids)
                         self.assertTrue(all(option["label"].strip() for option in options))
 
+    def test_qwen4_worker_model_and_profile(self):
+        paseo = admin_paseo()
+        providers = paseo["agents"]["providers"]
+        model_id = "cogito/qwen4-35b-deleuze"
+        rows = []
+        for provider_id in CATALOG_PROVIDERS:
+            with self.subTest(provider=provider_id):
+                row = next(model for model in providers[provider_id]["models"]
+                           if model["id"] == model_id)
+                self.assertEqual([option["id"] for option in row["thinkingOptions"]],
+                                 ["none", "low", "high", "xhigh"])
+                self.assertFalse(row["isDefault"])
+                rows.append(row)
+        self.assertEqual(rows[0], rows[1])
+        profiles = profile_map(paseo)
+        qwen = profiles["worker-qwen4"]
+        self.assertEqual(qwen["name"], "Worker (Qwen 4 35B)")
+        self.assertEqual(qwen["provider"], "opencode-worker")
+        self.assertEqual(qwen["model"], model_id)
+        self.assertEqual(qwen["modeId"], "build")
+        self.assertEqual(qwen["thinkingOptionId"], "high")
+        self.assertTrue(qwen["options"]["auto_accept"])
+        self.assertNotIn("systemPrompt", qwen)
+        self.assertEqual(profiles["worker"]["model"], "cogito/hy4-flash-cast-deleuze")
+
     def test_worker_entry_is_the_one_that_drops_the_paseo_catalog(self):
         """Only workers drop the native catalog; runtime probes verify the split.
 
@@ -119,10 +144,12 @@ class PaseoCatalogTests(unittest.TestCase):
         profiles = paseo["daemon"]["agentProfiles"]
         providers = paseo["agents"]["providers"]
         self.assertEqual([profile["id"] for profile in profiles],
-                         ["lead", "lead-neon", "worker", "inbox-evaluator"])
+                         ["lead", "lead-neon", "worker", "worker-qwen4", "inbox-evaluator"])
         by_id = {profile["id"]: profile for profile in profiles}
         self.assertIn("opencode-worker/cogito/hy4-flash-cast-deleuze", by_id["lead"]["notes"])
         self.assertIn("opencode-worker/cogito/hy4-flash-cast-deleuze", by_id["lead-neon"]["notes"])
+        self.assertIn("opencode-worker/cogito/qwen4-35b-deleuze", by_id["lead"]["notes"])
+        self.assertIn("opencode-worker/cogito/qwen4-35b-deleuze", by_id["lead-neon"]["notes"])
         self.assertIn("agents.find_tool", by_id["worker"]["notes"])
         self.assertIn("agents.call_tool", by_id["worker"]["notes"])
         self.assertIn("initialPrompt", by_id["lead"]["notes"])
@@ -140,7 +167,7 @@ class PaseoCatalogTests(unittest.TestCase):
                 self.assertIn(profile["model"], advertised)
                 disabled = providers[profile["provider"]].get(
                     "paseoTools", {}).get("enabled", True) is False
-                self.assertEqual(disabled, profile["id"] == "worker")
+                self.assertEqual(disabled, profile["provider"] == "opencode-worker")
 
     def test_worker_stays_on_this_host(self):
         """The MCP catalog can only reach this pod while the relay is off.

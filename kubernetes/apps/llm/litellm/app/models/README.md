@@ -221,6 +221,28 @@ RADIANCE_API_KEY through the radiance-api-key Secret - see
 PROXY_MASTER_KEY, so no key literal sits in git on either side of this hop.
 
 
+## `kubernetes/apps/llm/litellm/app/models/qwen4-35b-deleuze.yaml`
+
+Backend: the `qwen4-35b-a3b` entry of the same Radiance 2.9.0 fleet on Deleuze,
+serving `/models/radiance/qwen4/qwen4-35b-a3b-iq4r-v4-df2.rad` at tp 2 with int8
+KV. Its 43,512,446,976-byte container is pinned at
+`StillDeadcode/qwen4-35b-a3b-iqr-v4@d9d4be884da6da7b7b80cdc77fd3de6c38202bee`,
+sha256 `22a77600f3848e6697bef8ca68754bc30a5f8e51a539c4a38ae07a61c35d2c43`.
+`maxInputTokens` mirrors the fleet's hand-mirrored `max-model-len: 262144`;
+llmkube's generic runtime carries no contextSize, so the validator cannot check
+this pair.
+
+The entry joins `one-at-a-time.exclusive` and is preloaded; `hy4-flash` is now
+cold with `ttl: 15m`, so one displaces the other on the same card pair. The
+19.07 GiB PLE table uses `ngram-placement: disk` rather than `ram`: the pod's
+112Gi memory limit is enough, but the fleet already pins 32 Gi of host pools and
+the lane's other entries reserve host RAM, and disk is what the existing
+`hy4-flash` and `qwen3.8-flash-next` entries use. Vision is on and
+`mm-max-patches: 4096`; `thinking_levels` and `model-caps.yaml` both publish
+`none`, `low`, `high`, `xhigh` (the container's Qwen4 template levels, with
+`none` as thinking off), and the alias pins no `reasoning_effort`, so a client
+may choose among them.
+
 ## `kubernetes/apps/llm/litellm/app/models/gemma-4-12b.yaml`
 
 The preemptible Amnesia lane's passthrough alias (HF-style name, like the

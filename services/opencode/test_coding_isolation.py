@@ -294,12 +294,14 @@ class ModelCatalogue(unittest.TestCase):
         self.assertEqual(self.profiles["worker"]["thinkingOptionId"], "high")
 
     def test_worker_notes_stay_on_native_tools(self):
-        for blob in (self.profiles["worker"]["notes"], self.profiles["lead"]["notes"],
+        for blob in (self.profiles["worker"]["notes"],
+                     self.profiles["worker-qwen4"]["notes"], self.profiles["lead"]["notes"],
                      self.profiles["lead-neon"]["notes"]):
             for forbidden in ("find_tool", "call_tool", "vmcp", "4483",
                               "cluster.local"):
                 self.assertNotIn(forbidden, blob)
         self.assertIn("native OpenCode tools", self.profiles["worker"]["notes"])
+        self.assertIn("native OpenCode tools", self.profiles["worker-qwen4"]["notes"])
 
     def test_relay_off_and_local_server_only(self):
         self.assertFalse(self.paseo["daemon"]["relay"]["enabled"])
