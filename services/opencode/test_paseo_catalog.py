@@ -96,6 +96,7 @@ class PaseoCatalogTests(unittest.TestCase):
                            if model["id"] == model_id)
                 self.assertEqual([option["id"] for option in row["thinkingOptions"]],
                                  ["none", "low", "high", "xhigh"])
+                self.assertEqual(default_thinking_options(row), ["high"])
                 self.assertFalse(row["isDefault"])
                 rows.append(row)
         self.assertEqual(rows[0], rows[1])
