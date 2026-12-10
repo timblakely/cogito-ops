@@ -25,8 +25,8 @@ from paseo_effective import effective_paseo
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
 
-FIVE_ALIASES = ["flashnext-deleuze", "glimmer-deleuze", "heretic-deleuze",
-                "inkling-deleuze", "gemma-4-12b"]
+EXPECTED_ALIASES = ["flashnext-deleuze", "hy4-flash-deleuze", "hy4-flash-cast-deleuze",
+                    "glimmer-deleuze", "heretic-deleuze", "inkling-deleuze", "gemma-4-12b"]
 
 def embedded(filename, key):
     return json.loads(yaml.safe_load((APP / filename).read_text())["data"][key])
@@ -37,10 +37,10 @@ class GlmRetirementGuards(unittest.TestCase):
         cls.opencode = embedded("opencode-config.yaml", "opencode.json")
         cls.paseo = effective_paseo(APP / "paseo-role-config.yaml")
 
-    def test_opencode_catalogue_carries_exactly_the_five_aliases(self):
+    def test_opencode_catalogue_carries_the_expected_aliases(self):
         chat = self.opencode["providers"]["cogito"]
-        self.assertEqual(list(chat["models"]), FIVE_ALIASES)
-        self.assertEqual(self.opencode["model"], "cogito/flashnext-deleuze")
+        self.assertEqual(list(chat["models"]), EXPECTED_ALIASES)
+        self.assertEqual(self.opencode["model"], "cogito/hy4-flash-cast-deleuze")
         self.assertEqual(chat["package"], "@opencode/ai/providers/openai-compatible")
         self.assertNotIn("glm", json.dumps(self.opencode).lower())
 

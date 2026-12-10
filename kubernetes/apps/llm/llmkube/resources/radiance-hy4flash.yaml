@@ -100,9 +100,7 @@ spec:
   imagePullSecrets:
   - name: registry-pull-auth
   replicas: 1
-  # Unsuspended at cutover step 3, and only after step 2 is verified: no radiance pod
-  # left on deleuze and both amd.com/gpu free (the lanes never hold both cards at once).
-  suspend: false
+  suspend: true
   skipModelInit: true
   nodeSelector:
     kubernetes.io/hostname: deleuze

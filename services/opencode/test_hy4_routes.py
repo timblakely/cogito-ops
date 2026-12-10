@@ -30,7 +30,7 @@ class Hy4Routes(unittest.TestCase):
                 self.assertEqual(spec["modelName"], alias)
                 self.assertEqual(spec["params"]["model"], "openai/" + wire_name)
                 self.assertEqual(spec["params"]["apiBase"],
-                                 "http://radiance-hy4flash.llm.svc.cluster.local:8080/v1")
+                                 "http://radiance.llm.svc.cluster.local:8080/v1")
                 self.assertEqual(spec["params"]["apiKey"], "os.environ/RADIANCE_API_KEY")
                 self.assertIn("reasoning_effort", spec["params"]["additional"]["allowed_openai_params"])
                 self.assertFalse(spec["info"]["supportsVision"])

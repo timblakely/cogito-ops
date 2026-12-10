@@ -35,11 +35,9 @@ metadata:
 spec:
   modelRef: flashnext-deleuze-radiance
   runtime: generic
-  image: docker.io/stilldeadcode/radiance:2.4.1@sha256:31011253951c17a48e75dffa45fe48db4ef58768ca2b9ff83e6abb2770ad831f # amd64 child of index sha256:35eeee19
+  image: docker.io/stilldeadcode/radiance:2.9.0@sha256:e89e74c1905f7ec25c75a37af7921d4cc0859ee003ac391edb5cb974c5e6df13
   replicas: 1
-  # Hy4-flash cutover step 2: scale the serving Deployment to zero (replicas preserved) so
-  # the two lanes never hold both cards at once. Rollback resumes it; see manual/README.
-  suspend: true
+  suspend: false
   skipModelInit: true
   nodeSelector:
     kubernetes.io/hostname: deleuze
@@ -55,6 +53,8 @@ spec:
       secretKeyRef:
         name: radiance-api-key
         key: api-key
+  - name: RADIANCE_HY4_ENGRAM_EPS
+    value: f32
   extraVolumes:
   - name: weights
     persistentVolumeClaim:
@@ -72,7 +72,8 @@ spec:
     readOnly: true
   resources:
     cpu: '8'
-    memory: 80Gi
+    memory: 100Gi
+    memoryLimit: 112Gi
     gpu: 2
   endpoint:
     port: 8080
@@ -94,6 +95,11 @@ spec:
   podSecurityContext:
     seccompProfile:
       type: Unconfined
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+      add: [IPC_LOCK]
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -123,6 +129,33 @@ data:
       # 600s and distrusts the undocumented default.
       load-timeout: 600s
     models:
+      hy4-flash:
+        model: /models/radiance/hy4-flash/hy4-flash-iqr-v4-u3.rad
+        aliases: [hy4]
+        tp: 2
+        placement: expert_tiered
+        expert-profile: /models/radiance/hy4-flash/expert-profile.json
+        host-pool-mib: 16384
+        ngram-placement: disk
+        kv-cache-dtype: i8
+        max-model-len: 262144
+        max-num-seqs: 2
+        prefix-cache-mib: 0
+        max-num-batched-tokens: 2048
+        checkpoint-interval: 1984
+        num-speculative-tokens: 5
+        draft-window: fixed
+        draft-coupling: "on"
+        draft-verify: traversal
+        draft-depth: adaptive
+        draft-depth-load: "on"
+        draft-depth-load-from: 1
+        draft-suffix: "on"
+        mm-max-patches: 0
+        control-vector: "off"
+        control-vector-file: /models/radiance/hy4-flash/cast_8expert_dev_v3/vectors/hyv4flash-control-vector.gguf
+        control-vector-variant: auto
+        preload: true
       qwen3.8-flash-next:
         model: /models/radiance/qwen3.8-next-flash-fp8-iq4r-moe.rad
         tp: 2
@@ -177,15 +210,7 @@ data:
         draft-window: fixed
         prefill-span: 2
         prefix-cache-mib: 8192
-        # Fleet hygiene, not a serve setting. This entry is what the agent
-        # session runs on, so it keeps its cards until something asks for them:
-        # no `ttl`, because a park resets the prefix cache (docs/MULTIMODEL.md
-        # 7.1, and Engine::park calls reset_prefix_cache) so an idle park would
-        # throw away every live conversation's KV for no gain. No `priority`
-        # either: 6.4 will not displace an equal-or-higher priority model, so
-        # giving this one a priority would starve every other entry into
-        # load-timeout. Upstream's own tp2 fleet runs all entries at one
-        # priority and lets the least recently used give way.
+        ttl: 15m
       muse-glimmer:
         # Meta Muse Glimmer 30B: IQ8R trunk, int8 lm_head, merged DFlash
         # drafter, windowed ViT (35.66 GiB container, staged by
@@ -474,5 +499,5 @@ data:
       # flashnext's claim is ever shrunk, this is the line to revisit - inkling is
       # the candidate that could then share the cards.
       one-at-a-time:
-        exclusive: [qwen3.8-flash-next, muse-glimmer, flux-3-klein, gemma4-heretic,
-                    inkling-2-mini]
+        exclusive: [hy4-flash, qwen3.8-flash-next, muse-glimmer, flux-3-klein,
+                    gemma4-heretic, inkling-2-mini]

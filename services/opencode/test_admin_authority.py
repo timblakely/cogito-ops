@@ -89,7 +89,7 @@ class AdminAuthorityTests(unittest.TestCase):
 
     def test_expected_model_catalogue_preserves_the_default(self):
         config = json.loads(documents(APP / "opencode-config.yaml")[0]["data"]["opencode.json"])
-        self.assertEqual(config["model"], "cogito/flashnext-deleuze")
+        self.assertEqual(config["model"], "cogito/hy4-flash-cast-deleuze")
         self.assertEqual(set(config["providers"]["cogito"]["models"]),
                           {"flashnext-deleuze", "glimmer-deleuze", "heretic-deleuze",
                            "inkling-deleuze", "gemma-4-12b", "hy4-flash-deleuze",
