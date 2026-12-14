@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: APP-app-vars
+    literals:
+      - APP=comfyui
+      - SUBDOMAIN=comfyui
+      - KOPIUR_CAPACITY=50Gi
+      - KOPIUR_PUID=1000
+      - KOPIUR_PGID=1000
+      - KOPIUR_SOURCE_PATH=/root
+components:
+  - ../../../components/ks/app/subdomain
+  - ../../../components/kustomize/pocket-id/deps
+  - ../../../components/kustomize/kopiur
