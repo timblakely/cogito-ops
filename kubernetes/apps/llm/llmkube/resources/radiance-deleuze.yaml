@@ -12,6 +12,20 @@ spec:
     requests:
       storage: 800Gi
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: radiance-loras-rwx
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+  - ReadWriteMany
+  storageClassName: ceph-filesystem
+  resources:
+    requests:
+      storage: 25Gi
+---
 apiVersion: inference.llmkube.dev/v1alpha1
 kind: Model
 metadata:
@@ -63,12 +77,18 @@ spec:
     configMap:
       name: radiance-fleet-config
       defaultMode: 420
+  - name: lora-dir
+    persistentVolumeClaim:
+      claimName: radiance-loras-rwx
   extraVolumeMounts:
   - name: weights
     mountPath: /models
     readOnly: true
   - name: radiance-config
     mountPath: /etc/radiance
+    readOnly: true
+  - name: lora-dir
+    mountPath: /loras
     readOnly: true
   resources:
     cpu: '8'
@@ -295,6 +315,7 @@ data:
         aliases: [flux]
         tp: 1
         max-model-len: 20480
+        lora-dir: /loras
         ttl: 15m
       gemma4-heretic:
         # Gemma 4 31B-it heretic-ara (refusals removed) at int8: keptn's i8a8
