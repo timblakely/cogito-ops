@@ -1,0 +1,111 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/refs/tags/app-template-4.6.0/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: ai-toolkit
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  install:
+    timeout: 10m
+    disableWait: true
+    remediation:
+      retries: 3
+  upgrade:
+    timeout: 10m
+    disableWait: true
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    controllers:
+      ai-toolkit:
+        strategy: Recreate
+        pod:
+          runtimeClassName: nvidia
+          priorityClassName: ai-toolkit-training
+          nodeSelector:
+            kubernetes.io/hostname: amnesia
+          tolerations:
+            - key: workload.cogito/dedicated
+              operator: Equal
+              value: gaming-ml
+              effect: NoSchedule
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            fsGroup: 0
+            seccompProfile: { type: Unconfined }
+        containers:
+          app:
+            image:
+              repository: docker.io/ostris/aitoolkit
+              tag: 0.14.2@sha256:a83b9305ebe40c76b246a319966778f1f048eaa3e6f1d697f089dfc73a466c08
+            env:
+              NVIDIA_DRIVER_CAPABILITIES: compute,utility
+              HF_HOME: /root/.cache/huggingface
+              NODE_ENV: production
+              TZ: UTC
+            probes:
+              startup: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: &port 8675
+                  periodSeconds: 5
+                  failureThreshold: 120
+                  timeoutSeconds: 3
+              readiness: *probes
+              liveness: *probes
+            resources:
+              requests:
+                cpu: "4"
+                memory: 16Gi
+              limits:
+                memory: 44Gi
+                nvidia.com/gpu: "2"
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+    service:
+      ai-toolkit:
+        controller: ai-toolkit
+        ports:
+          http:
+            port: *port
+    route:
+      main:
+        hostnames:
+          - "${APP_URL}"
+        parentRefs:
+          - name: envoy-internal
+            namespace: envoy-system
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: ai-toolkit
+                port: *port
+    persistence:
+      data:
+        existingClaim: ai-toolkit-data
+        globalMounts:
+          - { path: /app/ai-toolkit/datasets, subPath: datasets }
+          - { path: /app/ai-toolkit/output, subPath: output }
+          - { path: /app/ai-toolkit/config, subPath: config }
+          - { path: /root/.cache/huggingface, subPath: hf-cache }
+      loras:
+        existingClaim: radiance-loras-rwx
+        globalMounts:
+          - path: /loras
+      dshm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 8Gi
+        globalMounts:
+          - path: /dev/shm
