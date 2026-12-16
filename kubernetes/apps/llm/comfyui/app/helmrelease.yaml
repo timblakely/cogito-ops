@@ -12,10 +12,12 @@ spec:
     namespace: flux-system
   install:
     timeout: 5m
+    disableWait: true
     remediation:
       retries: 3
   upgrade:
     timeout: 5m
+    disableWait: true
     cleanupOnFail: true
     remediation:
       retries: 3
@@ -24,22 +26,28 @@ spec:
       comfyui:
         strategy: Recreate
         pod:
-          hostUsers: false
+          runtimeClassName: nvidia
+          priorityClassName: comfyui-interactive
+          nodeSelector:
+            kubernetes.io/hostname: amnesia
+          tolerations:
+            - key: workload.cogito/dedicated
+              operator: Equal
+              value: gaming-ml
+              effect: NoSchedule
           securityContext:
-            runAsNonRoot: true
-            runAsUser: 1000
-            runAsGroup: 1000
-            fsGroup: 1000
-            fsGroupChangePolicy: OnRootMismatch
-            seccompProfile: { type: RuntimeDefault }
+            runAsUser: 0
+            runAsGroup: 0
+            fsGroup: 0
+            seccompProfile: { type: Unconfined }
         containers:
           app:
             image:
               repository: docker.io/yanwk/comfyui-boot
-              tag: cpu-20261207@sha256:d5778eae5a781732f6a9a9b3f3a0c41a1ba4df638890805ad9b4b7431cfe8532
+              tag: cu130-slim-v2-20261215@sha256:5c48d4e1cfc24b691d0287fdbfff2bb1e651ad57b7ad25998b1fb23e39eb0673
             env:
               HOME: /root
-              CLI_ARGS: --cpu
+              NVIDIA_DRIVER_CAPABILITIES: compute,utility
               RADIANCE_API_BASE: http://radiance.llm.svc.cluster.local:8080/v1
               OPENAI_BASE_URL: http://radiance.llm.svc.cluster.local:8080/v1
               RADIANCE_API_KEY:
@@ -81,10 +89,11 @@ spec:
                   failureThreshold: 10
             resources:
               requests:
-                cpu: 250m
-                memory: 512Mi
+                cpu: "2"
+                memory: 8Gi
               limits:
-                memory: 4Gi
+                memory: 32Gi
+                nvidia.com/gpu: "2"
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: false
@@ -120,3 +129,9 @@ spec:
         existingClaim: radiance-loras-rwx
         globalMounts:
           - path: /root/ComfyUI/models/loras
+      dshm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 8Gi
+        globalMounts:
+          - path: /dev/shm

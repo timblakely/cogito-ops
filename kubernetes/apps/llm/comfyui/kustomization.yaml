@@ -15,3 +15,15 @@ components:
   - ../../../components/ks/app/subdomain
   - ../../../components/kustomize/pocket-id/deps
   - ../../../components/kustomize/kopiur
+patches:
+  - patch: |-
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: APP
+      spec:
+        wait: false
+    target:
+      kind: Kustomization
+      group: kustomize.toolkit.fluxcd.io
+      labelSelector: components.autoreiv/ks=app
