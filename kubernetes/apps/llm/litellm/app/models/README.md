@@ -223,7 +223,7 @@ PROXY_MASTER_KEY, so no key literal sits in git on either side of this hop.
 
 ## `kubernetes/apps/llm/litellm/app/models/qwen4-35b-deleuze.yaml`
 
-Backend: the `qwen4-35b-a3b` entry of the same Radiance 2.9.0 fleet on Deleuze,
+Backend: the `qwen4-35b-a3b` entry of the same Radiance 2.10.0 fleet on Deleuze,
 serving `/models/radiance/qwen4/qwen4-35b-a3b-iq4r-v4-df2.rad` at tp 2 with int8
 KV. Its 43,512,446,976-byte container is pinned at
 `StillDeadcode/qwen4-35b-a3b-iqr-v4@d9d4be884da6da7b7b80cdc77fd3de6c38202bee`,
