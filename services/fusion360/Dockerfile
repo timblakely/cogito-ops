@@ -39,7 +39,7 @@ RUN --mount=type=cache,id=fusion360-wine-source,target=/var/cache/fusion360-wine
     python3 "/src/wine-staging-${WINE_STAGING_VERSION}/staging/patchinstall.py" --all -d "/src/wine-${WINE_VERSION}"; \
     python3 /tmp/apply-wine-fusion.py "/src/wine-${WINE_VERSION}"; \
     cd /build/wine; \
-    "/src/wine-${WINE_VERSION}/configure" --prefix=/opt/wine-fusion --enable-archs=i386,x86_64; \
+    "/src/wine-${WINE_VERSION}/configure" --prefix=/opt/wine-fusion --enable-archs=i386,x86_64 --disable-tests; \
     make -j"${WINE_BUILD_JOBS}"; \
     make install DESTDIR=/wine-install; \
     test -x /wine-install/opt/wine-fusion/bin/wine
@@ -51,7 +51,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HOME=/home/retro \
     UNAME=retro \
     FUSION_WINE_BIN=/opt/wine-fusion/bin/wine \
-    PATH=/opt/wine-fusion/bin:/usr/local/bin:/usr/bin:/bin:/usr/games
+    PATH=/opt/wine-fusion/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games
 
 RUN install -d -m 0755 /etc/apt/keyrings \
     && curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc \
@@ -59,7 +59,7 @@ RUN install -d -m 0755 /etc/apt/keyrings \
     && printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-      ca-certificates curl wget gnupg cabextract unzip p7zip-full xz-utils file python3 \
+      ca-certificates curl wget gnupg cabextract unzip p7zip-full xz-utils file python3 passwd util-linux \
       winbind mesa-utils vulkan-tools xvfb xauth x11-utils xdg-utils zenity desktop-file-utils dbus-x11 \
       fonts-liberation firefox \
       libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers libgl1 libegl1 libosmesa6 \
@@ -93,8 +93,9 @@ COPY desktop/fusion360.desktop /etc/skel/Desktop/fusion360.desktop
 RUN chmod +x /opt/fusion/bin/*.sh /opt/gow/startup.d/*.sh \
     && install -o retro -g retro -m 0644 /etc/skel/Desktop/fusion360.desktop /home/retro/Desktop/fusion360.desktop
 
-RUN chown -R retro:retro /home/retro /opt/fusion-seed \
-    && runuser -u retro -- env HOME=/home/retro PATH="$PATH" \
+RUN install -d -o retro -g retro -m 0700 /tmp/runtime-retro \
+    && chown -R retro:retro /home/retro /opt/fusion-seed \
+    && runuser -u retro -- env HOME=/home/retro XDG_RUNTIME_DIR=/tmp/runtime-retro PATH="$PATH" \
       xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' \
       dbus-run-session -- /opt/fusion/bin/fusion-install.sh \
     && chown -R root:root /opt/fusion-seed \

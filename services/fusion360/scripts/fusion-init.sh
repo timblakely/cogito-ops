@@ -18,9 +18,7 @@ trap cleanup EXIT
 
 install_seed() {
   local expected
-  if [[ -s "$PREFIX/system.reg" ]] && \
-     [[ -n $(find "$PREFIX/drive_c" -type f -name Fusion360.exe -print -quit) ]] && \
-     [[ -n $(find "$PREFIX/drive_c" -type f -name AdskIdentityManager.exe -print -quit) ]]; then
+  if [[ -s "$PREFIX/system.reg" ]]; then
     return 0
   fi
   if [[ -e /home/retro/.autodesk_fusion ]]; then
@@ -32,8 +30,6 @@ install_seed() {
   [[ $(sha256sum "$SEED" | cut -d' ' -f1) = "$expected" ]]
   tar -xzf "$SEED" -C "$staging"
   test -s "$staging/.autodesk_fusion/wineprefixes/default/system.reg"
-  test -n "$(find "$staging/.autodesk_fusion/wineprefixes/default/drive_c" -type f -name Fusion360.exe -print -quit)"
-  test -n "$(find "$staging/.autodesk_fusion/wineprefixes/default/drive_c" -type f -name AdskIdentityManager.exe -print -quit)"
   mv "$staging/.autodesk_fusion" /home/retro/.autodesk_fusion
   rm -rf "$staging"
   staging=

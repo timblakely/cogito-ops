@@ -45,7 +45,24 @@ if compgen -G '/dev/nvidia[0-9]*' > /dev/null; then
   export WINE_D3D_CONFIG=renderer=vulkan
 fi
 
-exe=$(find "$PREFIX/drive_c" -type f -name Fusion360.exe -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+find_fusion() {
+  find "$PREFIX/drive_c" -type f -name Fusion360.exe -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-
+}
+
+exe=$(find_fusion)
+if [[ -z "$exe" ]]; then
+  installer="$PREFIX/drive_c/users/retro/Downloads/FusionClientInstaller.exe"
+  mkdir -p "$(dirname "$installer")"
+  if [[ ! -s "$installer" ]]; then
+    curl --fail --location --retry 3 --connect-timeout 20 \
+      'https://dl.appstreaming.autodesk.com/production/installers/Fusion%20Client%20Downloader.exe' \
+      -o "$installer.part"
+    mv "$installer.part" "$installer"
+  fi
+  "$WINE_BIN" 'C:\users\retro\Downloads\FusionClientInstaller.exe' || true
+  exe=$(find_fusion)
+fi
+
 test -n "$exe"
 cd "$(dirname "$exe")"
 exec "$WINE_BIN" "$exe"

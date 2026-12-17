@@ -6,7 +6,6 @@ WINESERVER=/opt/wine-fusion/bin/wineserver
 WINEPREFIX=/home/retro/.autodesk_fusion/wineprefixes/default
 DOWNLOADS=/home/retro/.autodesk_fusion/downloads
 SEED_DIR=/opt/fusion-seed
-FUSION_INSTALLER_URL=https://dl.appstreaming.autodesk.com/production/installers/Fusion%20Admin%20Install.exe
 WEBVIEW_INSTALLER_URL=https://go.microsoft.com/fwlink/?linkid=2124701
 WINETRICKS_BIN=/usr/local/bin/winetricks
 
@@ -30,24 +29,28 @@ fetch() {
   return 1
 }
 
-latest_exe() {
-  local name=$1
-  find "$WINEPREFIX/drive_c" -type f -name "$name" -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-
-}
-
 cleanup() {
   "$WINESERVER" -k >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
 "$WINE_BIN" --version
-"$WINE_BIN" wineboot --init
-timeout --kill-after=10s 180s "$WINESERVER" -w
+export WINEDLLOVERRIDES=mscoree,mshtml=
+timeout --kill-after=10s 180s "$WINE_BIN" wineboot --init || true
+timeout --kill-after=10s 180s "$WINESERVER" -w || true
+export WINEDLLOVERRIDES=
+"$WINESERVER" -k >/dev/null 2>&1 || true
+timeout --kill-after=10s 60s "$WINESERVER" -w >/dev/null 2>&1 || true
 test -s "$WINEPREFIX/system.reg"
 test -L "$WINEPREFIX/dosdevices/c:"
 test -L "$WINEPREFIX/dosdevices/z:"
 
-"$WINETRICKS_BIN" -q atmlib gdiplus corefonts cjkfonts dotnet20 dotnet48 msxml4 msxml6 vcrun2022 fontsmooth=rgb winhttp win10
+for verb in atmlib gdiplus corefonts cjkfonts dotnet20 dotnet48 msxml4 msxml6 vcrun2022 fontsmooth=rgb winhttp win10; do
+  echo "winetricks: $verb"
+  timeout --kill-after=30s 600s "$WINETRICKS_BIN" -q "$verb" || true
+  "$WINESERVER" -k >/dev/null 2>&1 || true
+  timeout --kill-after=10s 60s "$WINESERVER" -w >/dev/null 2>&1 || true
+done
 
 for setting in adpclientservice.exe:native AdCefWebBrowser.exe:builtin msvcp140:native mfc140u:native bcp47langs:; do
   "$WINE_BIN" reg add 'HKCU\Software\Wine\DllOverrides' /v "${setting%%:*}" /t REG_SZ /d "${setting#*:}" /f
@@ -60,24 +63,13 @@ x11_key='HKCU\Software\Wine\AppDefaults\fusion360.exe\X11 Driver'
 "$WINE_BIN" reg add "$x11_key" /v UseTakeFocus /t REG_SZ /d N /f
 
 fetch "$WEBVIEW_INSTALLER_URL" "$DOWNLOADS/WebView2.exe"
-"$WINE_BIN" "${DOWNLOADS}/WebView2.exe" /silent /install || true
+win_downloads="$WINEPREFIX/drive_c/users/retro/Downloads"
+mkdir -p "$win_downloads"
+cp "$DOWNLOADS/WebView2.exe" "$win_downloads/WebView2.exe"
+cd "$win_downloads"
+"$WINE_BIN" 'C:\users\retro\Downloads\WebView2.exe' /silent /install || true
 "$WINESERVER" -k >/dev/null 2>&1 || true
 timeout --kill-after=10s 60s "$WINESERVER" -w >/dev/null 2>&1 || true
-
-fetch "$FUSION_INSTALLER_URL" "$DOWNLOADS/FusionClientInstaller.exe"
-
-for pass in 1 2; do
-  timeout --kill-after=30s 900s "$WINE_BIN" "${DOWNLOADS}/FusionClientInstaller.exe" --quiet || true
-  "$WINESERVER" -k >/dev/null 2>&1 || true
-  timeout --kill-after=10s 60s "$WINESERVER" -w >/dev/null 2>&1 || true
-done
-
-fusion_exe=$(latest_exe Fusion360.exe)
-identity_exe=$(latest_exe AdskIdentityManager.exe)
-test -n "$fusion_exe"
-test -n "$identity_exe"
-test -s "$fusion_exe"
-test -s "$identity_exe"
 
 for area in Local Roaming; do
   options_dir="$WINEPREFIX/drive_c/users/retro/AppData/$area/Autodesk/Neutron Platform/Options"
@@ -85,12 +77,10 @@ for area in Local Roaming; do
   cp /opt/fusion/config/OpenGL.xml "$options_dir/NMachineSpecificOptions.xml"
 done
 
-rm -f "$DOWNLOADS"/*.exe "$DOWNLOADS"/*.part
+rm -f "$DOWNLOADS"/*.exe "$DOWNLOADS"/*.part "$win_downloads"/*.exe
 rm -rf "$HOME/.cache/mesa_shader_cache"
 
+test -s "$WINEPREFIX/system.reg"
 tar -C /home/retro -czf "$SEED_DIR/prefix.tar.gz" .autodesk_fusion/wineprefixes/default
 sha256sum "$SEED_DIR/prefix.tar.gz" | cut -d' ' -f1 > "$SEED_DIR/prefix.tar.gz.sha256"
 chmod 0644 "$SEED_DIR/prefix.tar.gz" "$SEED_DIR/prefix.tar.gz.sha256"
-
-echo "$fusion_exe"
-echo "$identity_exe"
