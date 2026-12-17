@@ -53,6 +53,13 @@ configMapGenerator:
       disableNameSuffixHash: true
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: opencode-radiance-image-gen-skill
+    files:
+      - SKILL.md=./radiance-image-gen-skill.md
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
   - name: opencode-talos-sign-script
     files:
       - talos-client-sign.sh

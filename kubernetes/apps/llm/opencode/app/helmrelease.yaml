@@ -115,6 +115,10 @@ spec:
                 secretKeyRef:
                   name: litellm-key-opencode-subscription
                   key: api-key
+              RADIANCE_API_KEY:
+                secretKeyRef:
+                  name: radiance-api-key
+                  key: api-key
             probes:
               liveness: &probes
                 enabled: true
@@ -154,6 +158,10 @@ spec:
                 secretKeyRef:
                   name: opencode-server
                   key: server-password
+              RADIANCE_API_KEY:
+                secretKeyRef:
+                  name: radiance-api-key
+                  key: api-key
             probes:
               liveness: &paseo-probes
                 enabled: true
@@ -337,6 +345,15 @@ spec:
           opencode:
             configure-paseo:
               - {path: /etc/paseo/role.json, subPath: config.json, readOnly: true}
+      radiance-image-gen-skill:
+        type: configMap
+        name: opencode-radiance-image-gen-skill
+        advancedMounts:
+          opencode:
+            main:
+              - {path: /home/opencode/.agents/skills/radiance-image-gen, readOnly: true}
+            paseo:
+              - {path: /home/opencode/.agents/skills/radiance-image-gen, readOnly: true}
       config:
         type: configMap
         name: opencode-config
