@@ -61,7 +61,7 @@ xdg-mime default firefox.desktop x-scheme-handler/http x-scheme-handler/https >/
 "$WINE_BIN" reg add 'HKCU\Software\Wine\X11 Driver' /v UnmanageOwnedWindows /t REG_SZ /d N /f
 "$WINE_BIN" reg add 'HKCU\Software\Wine\X11 Driver' /v UseEGL /t REG_SZ /d Y /f
 "$WINE_BIN" reg add 'HKCU\Software\Wine\AppDefaults\fusion360.exe\X11 Driver' /f
-"$WINE_BIN" reg add 'HKCU\Software\Wine\AppDefaults\fusion360.exe\X11 Driver' /v Managed /t REG_SZ /d N /f
+"$WINE_BIN" reg add 'HKCU\Software\Wine\AppDefaults\fusion360.exe\X11 Driver' /v Managed /t REG_SZ /d Y /f
 "$WINE_BIN" reg add 'HKCU\Software\Wine\AppDefaults\fusion360.exe\X11 Driver' /v Decorated /t REG_SZ /d Y /f
 "$WINE_BIN" reg add 'HKCU\Software\Wine\AppDefaults\fusion360.exe\X11 Driver' /v UseTakeFocus /t REG_SZ /d N /f
 "$WINE_BIN" reg add 'HKCU\Software\Wine\AppDefaults\fusion360.exe\X11 Driver' /v FusionWindowPolicy /t REG_SZ /d Y /f
@@ -71,5 +71,32 @@ if compgen -G '/dev/nvidia[0-9]*' > /dev/null; then
 fi
 
 "$WINE_BIN" reg add 'HKCU\Software\Wine\AppDefaults\msedgewebview2.exe' /v Version /t REG_SZ /d win8 /f
+"$WINE_BIN" reg add 'HKCU\Software\Wine\DllOverrides' /v dcomp /t REG_SZ /d '' /f
+"$WINE_BIN" reg add 'HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v '*' /t REG_SZ /d '--no-sandbox --disable-direct-composition' /f
+
+python3 - <<'PY'
+import pathlib
+import re
+
+source = pathlib.Path('/opt/fusion/config/OpenGL.xml')
+base = pathlib.Path('/home/retro/.autodesk_fusion/wineprefixes/default/drive_c/users/retro/AppData')
+option = '<graphicsApiOptionId ToolTip="Graphics API" UserName="Graphics API" Value="OpenGL"/>'
+for area in ('Local', 'Roaming'):
+    path = base / area / 'Autodesk/Neutron Platform/Options/NMachineSpecificOptions.xml'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        path.write_bytes(source.read_bytes())
+    raw = path.read_bytes()
+    encoding = 'utf-16' if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8'
+    text = raw.decode(encoding)
+    if 'graphicsApiOptionId' not in text:
+        if '<CompatibilityGroup' in text:
+            text = re.sub(r'(<CompatibilityGroup[^>]*>)', r'\1\n    ' + option, text, count=1)
+        else:
+            group = '<CompatibilityGroup SchemaVersion="2" ToolTip="Compatibility" UserName="Compatibility">\n    ' + option + '\n  </CompatibilityGroup>'
+            text = text.replace('</OptionGroups>', '  ' + group + '\n</OptionGroups>')
+        path.write_text(text, encoding=encoding)
+    path.chmod(0o644)
+PY
 
 "$WINESERVER" -w

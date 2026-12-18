@@ -7,7 +7,8 @@ PREFIX=/home/retro/.autodesk_fusion/wineprefixes/default
 export WINEPREFIX=$PREFIX WINEDEBUG=-all WINEARCH=win64 LANG=C.UTF-8 LC_ALL=C.UTF-8
 export FUSION_WINE_BIN=$WINE_BIN
 export WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--no-sandbox
-export QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox
+export QTWEBENGINE_DISABLE_SANDBOX=1
+unset QTWEBENGINE_CHROMIUM_FLAGS
 
 python3 - <<'PY'
 import ctypes
@@ -38,6 +39,11 @@ while not x.XGetSelectionOwner(display, atom):
     time.sleep(0.25)
 x.XCloseDisplay(display)
 PY
+
+xfconf-query -c xfwm4 -p /general/vblank_mode -n -t string -s off || true
+xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s true || true
+xfconf-query -c xfwm4 -p /general/box_move -n -t bool -s true || true
+xfconf-query -c xfwm4 -p /general/box_resize -n -t bool -s true || true
 
 if compgen -G '/dev/nvidia[0-9]*' > /dev/null; then
   unset MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER LIBGL_ALWAYS_SOFTWARE LIBGL_KOPPER_DRI2
