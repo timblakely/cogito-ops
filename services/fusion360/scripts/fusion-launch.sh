@@ -4,7 +4,7 @@ set -Eeuo pipefail
 WINE_BIN=/opt/wine-fusion/bin/wine
 PREFIX=/home/retro/.autodesk_fusion/wineprefixes/default
 
-export WINEPREFIX=$PREFIX WINEDEBUG=-all WINEARCH=win64
+export WINEPREFIX=$PREFIX WINEDEBUG=-all WINEARCH=win64 LANG=C.UTF-8 LC_ALL=C.UTF-8
 export FUSION_WINE_BIN=$WINE_BIN
 export WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--no-sandbox
 export QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox
@@ -59,7 +59,13 @@ if [[ -z "$exe" ]]; then
       -o "$installer.part"
     mv "$installer.part" "$installer"
   fi
-  "$WINE_BIN" 'C:\users\retro\Downloads\FusionClientInstaller.exe' || true
+  zenity --progress --pulsate --no-cancel --auto-close \
+    --title='Autodesk Fusion 360' \
+    --text='Installing Autodesk Fusion 360 (~2 minutes)...' >/dev/null 2>&1 &
+  dialog=$!
+  "$WINE_BIN" 'C:\users\retro\Downloads\FusionClientInstaller.exe' --quiet || true
+  kill "$dialog" 2>/dev/null || true
+  wait "$dialog" 2>/dev/null || true
   exe=$(find_fusion)
 fi
 

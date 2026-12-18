@@ -9,7 +9,7 @@ CHECKSUM=$SEED.sha256
 APPS=/home/retro/.local/share/applications
 staging=
 
-export WINEPREFIX=$PREFIX WINEDEBUG=-all
+export WINEPREFIX=$PREFIX WINEDEBUG=-all LANG=C.UTF-8 LC_ALL=C.UTF-8
 
 cleanup() {
   [[ -z "$staging" ]] || rm -rf "$staging"
@@ -69,5 +69,7 @@ xdg-mime default firefox.desktop x-scheme-handler/http x-scheme-handler/https >/
 if compgen -G '/dev/nvidia[0-9]*' > /dev/null; then
   "$WINE_BIN" reg add 'HKCU\Software\Wine\X11 Driver' /v UseEGL /t REG_SZ /d N /f
 fi
+
+"$WINE_BIN" reg add 'HKCU\Software\Wine\AppDefaults\msedgewebview2.exe' /v Version /t REG_SZ /d win8 /f
 
 "$WINESERVER" -w

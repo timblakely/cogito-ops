@@ -86,7 +86,7 @@ RUN if id -u 1000 >/dev/null 2>&1; then userdel -r "$(id -nu 1000)" || true; fi 
     && chown -R retro:retro /home/retro
 
 COPY config/OpenGL.xml /opt/fusion/config/OpenGL.xml
-COPY scripts/fusion-install.sh scripts/fusion-init.sh scripts/fusion-launch.sh scripts/fusion-login.sh /opt/fusion/bin/
+COPY scripts/fusion-install.sh /opt/fusion/bin/
 COPY scripts/50-fusion360.sh /opt/gow/startup.d/50-fusion360.sh
 COPY desktop/fusion360.desktop /etc/xdg/autostart/fusion360.desktop
 COPY desktop/fusion360.desktop /etc/skel/Desktop/fusion360.desktop
@@ -104,4 +104,7 @@ RUN install -d -o retro -g retro -m 0700 /tmp/runtime-retro \
 LABEL org.opencontainers.image.source=https://github.com/skabrits/fusion360 \
       org.opencontainers.image.description="Autodesk Fusion 360 on Games on Whales XFCE"
 
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+COPY scripts/fusion-init.sh scripts/fusion-launch.sh scripts/fusion-login.sh /opt/fusion/bin/
+RUN chmod +x /opt/fusion/bin/*.sh
 RUN userdel -r retro 2>/dev/null || true && groupdel retro 2>/dev/null || true
