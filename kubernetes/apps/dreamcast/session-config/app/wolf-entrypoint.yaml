@@ -13,6 +13,12 @@ data:
       gow_log "[ $${init_script}: executing... ]"
       source "$${init_script}"
     done
+    if [ ! -s /mnt/data/wolf/cfg/config.toml ]; then
+      mkdir -p /mnt/data/wolf/cfg
+      WOLF_CFG_FILE=/mnt/data/wolf/cfg/config.toml \
+        timeout --kill-after=5s 10 /wolf/wolf --help >/dev/null 2>&1 || true
+      test -s /mnt/data/wolf/cfg/config.toml || { echo "Wolf config generation failed" >&2; exit 1; }
+    fi
     # Wolf v2026.12 prefers vulkanh265enc (no VBV cap, ~48 FPS / >255-pkt frames);
     # reorder nvcodec ahead of vulkan in config.toml for zero-copy NVENC.
     python3 - <<'PY'

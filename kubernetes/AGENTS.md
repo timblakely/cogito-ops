@@ -44,3 +44,6 @@
 - **Monitoring and alerts:** Alertmanager is disabled; do not add new
   `PrometheusRule` manifests unless an active alerting receiver is configured.
 - **UniFi / VLAN / networking:** Mirror `onedr0p/home-ops` 1:1.
+- **Wolf / dreamcast:** Follow [apps/dreamcast/AGENTS.md](apps/dreamcast/AGENTS.md)
+  — `nvcodec` must precede `vulkan` in Wolf's `config.toml`, and a fresh App PVC
+  needs the config pre-generated before the reorder.

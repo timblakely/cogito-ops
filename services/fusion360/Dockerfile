@@ -103,3 +103,5 @@ RUN install -d -o retro -g retro -m 0700 /tmp/runtime-retro \
 
 LABEL org.opencontainers.image.source=https://github.com/skabrits/fusion360 \
       org.opencontainers.image.description="Autodesk Fusion 360 on Games on Whales XFCE"
+
+RUN userdel -r retro 2>/dev/null || true && groupdel retro 2>/dev/null || true
