@@ -196,11 +196,12 @@ empty and thinking is mandatory. A one-word answer put 35 of 37 completion
 tokens into reasoning_content - same omission rule as glimmer-deleuze below it.
 
 glimmer-deleuze (Muse Glimmer 1.5 30B IQ8R, radiance fleet entry on Deleuze):
-vision is enabled (`mm-max-patches: 16384`) and the fleet maps wire `max` to
-the engine's `xhigh` effort (`reasoning-effort-map: {max: xhigh}`). The named
-level is mirrored in this ConfigMap as `supported_efforts: ["xhigh"]`; thinking
-stays mandatory, so send `xhigh` explicitly when selecting an effort and do
-not pin a different `reasoning_override`.
+vision is enabled (`mm-max-patches: 16384`). Live `/admin/fleet` publishes
+`reasoning_efforts: ["none", "minimal", "low", "medium", "high", "xhigh"]`,
+and wire `none` produced 0 reasoning tokens, so thinking is optional: this
+ConfigMap mirrors all six levels in `supported_efforts` with `mandatory: false`.
+The fleet's `reasoning-effort-map: {max: xhigh}` only aliases `max`; use a
+named level rather than pinning that alias from a client.
 
 google/gemma-4-12b-it: same shape - none -> 0 chars, xhigh ~ omitted. ->
 ["none"].

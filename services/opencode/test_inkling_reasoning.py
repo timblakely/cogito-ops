@@ -14,7 +14,7 @@ This file is the guard for wire form: it checks that
   - each variant sets str-identical reasoningEffort == its variant id,
   - Paseo mirrors the same seven variants in BOTH provider blocks, and
   - the other rows (subscription aliases, flashnext, glimmer, heretic,
-    gemma) are unchanged in shape.
+    gemma) are unchanged in shape, and glimmer carries its six wire efforts.
 
 It cannot verify what the radiance runtime does with the field - that is the
 separate radiance/runtime worker. It proves only the client-side contract.
@@ -102,6 +102,14 @@ class InklingReasoningTests(unittest.TestCase):
             ["low", "medium", "high", "xhigh", "max"])
         self.assertFalse(cogito["glimmer-deleuze"]["capabilities"]["reasoning"].get("effort", []))
         self.assertIn("toggle", cogito["gemma-4-12b"]["capabilities"]["reasoning"])
+
+    def test_glimmer_exposes_six_reasoning_efforts(self):
+        glimmer = self.models["glimmer-deleuze"]
+        self.assertEqual(
+            [v["id"] for v in glimmer["variants"]],
+            ["none", "minimal", "low", "medium", "high", "xhigh"])
+        self.assertTrue(all(
+            v["settings"]["reasoningEffort"] == v["id"] for v in glimmer["variants"]))
 
 if __name__ == "__main__":
     unittest.main()

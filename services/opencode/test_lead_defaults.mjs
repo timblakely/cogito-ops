@@ -86,7 +86,18 @@ const CATALOGUE = {
       id: 'cogito/flashnext-deleuze',
       thinkingOptions: [{ id: 'minimal' }, { id: 'low' }, { id: 'medium' }, { id: 'xhigh' }],
     },
-    { id: 'cogito/glimmer-deleuze' },
+    {
+      id: 'cogito/glimmer-deleuze',
+      thinkingOptions: [
+        { id: 'none' },
+        { id: 'minimal' },
+        { id: 'low' },
+        { id: 'medium' },
+        { id: 'high' },
+        { id: 'xhigh' },
+      ],
+    },
+    { id: 'cogito/heretic-deleuze' },
   ],
 };
 
@@ -187,7 +198,7 @@ for (const choice of [
 }
 
 test('an explicit thinking option is kept even when the chosen model lacks it', async () => {
-  const { outcome } = await apply({ model: 'cogito/glimmer-deleuze', thinkingOptionId: 'xhigh' });
+  const { outcome } = await apply({ model: 'cogito/heretic-deleuze', thinkingOptionId: 'xhigh' });
   assert.equal(outcome.request.config.thinkingOptionId, 'xhigh');
   assert.ok(!outcome.applied.includes('thinkingOptionId'));
 });

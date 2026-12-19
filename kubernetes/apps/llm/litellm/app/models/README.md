@@ -297,11 +297,12 @@ supportsVision is true: the fleet entry declares `mm-max-patches: 16384`, so
 the ViT path is enabled for this model. Route images here only where the new
 vision path has been exercised.
 
-Reasoning: the fleet maps wire `max` to the engine's `xhigh` effort
-(`reasoning-effort-map: {max: xhigh}`); the named level is mirrored in
-../../model-caps.yaml as `supported_efforts: ["xhigh"]`. Thinking stays
-mandatory. `default-max-tokens` and `max-tokens-cap` are both 16384 and
-`maxOutputTokens` matches them.
+Reasoning: live `/admin/fleet` publishes six named levels -
+`none`/`minimal`/`low`/`medium`/`high`/`xhigh` - and wire `none` returned 0
+reasoning tokens, so thinking is optional. All six are mirrored in
+../../model-caps.yaml with `mandatory: false`. The fleet's
+`reasoning-effort-map: {max: xhigh}` only aliases `max`. `default-max-tokens`
+and `max-tokens-cap` are both 16384 and `maxOutputTokens` matches them.
 
 `muse-glimmer-1.5` is the fleet entry name, which in radiance 2.x IS the
 served model id (served-model-name is gone). `muse` and `muse15` are also

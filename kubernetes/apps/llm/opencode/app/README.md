@@ -247,11 +247,12 @@ Where the numbers came from:
     ladder is MEASURED on the wire, not copied: none/minimal/low/medium/xhigh
     return 200 while `high` and `max` 400 out of the chat template ("It takes
     'low', 'medium' and 'xhigh'; 'none' and 'minimal' turn thinking off").
-    `glimmer-deleuze` gets `reasoning.supported` with a single `xhigh` option
-    (its caps `supported_efforts` are `["xhigh"]`); `heretic-deleuze` has no
-    named level and no toggle (empty caps), so an effort there would be a
-    control that does nothing. `google/gemma-4-12b-it` gets only the Off toggle,
-    its one verified level.
+    `glimmer-deleuze` gets `reasoning.supported` with six explicit variants -
+    none/minimal/low/medium/high/xhigh - matching its caps `supported_efforts`;
+    wire `none` was verified to produce 0 reasoning tokens. `heretic-deleuze`
+    has no named level and no toggle (empty caps), so an effort there would be
+    a control that does nothing. `google/gemma-4-12b-it` gets only the Off
+    toggle, its one verified level.
   - Inkling's seven explicit variants send the upstream named reasoning_effort
     values unchanged. `none` is minimum effort, not a guaranteed off switch;
     `max` aliases `xhigh`, and omitting effort retains the runtime's high default.
