@@ -2,12 +2,12 @@
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMModel
 metadata:
-  name: inkling-deleuze
+  name: mistral-5-nano-deleuze
 spec:
-  modelName: inkling-deleuze
+  modelName: mistral-5-nano-deleuze
   proxyRef: litellm
   params:
-    model: openai/inkling-2-mini
+    model: openai/mistral-5-nano
     apiBase: http://radiance.llm.svc.cluster.local:8080/v1
     apiKey: os.environ/RADIANCE_API_KEY
     additional:
@@ -15,20 +15,13 @@ spec:
       allowed_openai_params:
       - reasoning_effort
   info:
-    supportsVision: false
+    supportsVision: true
     supportsFunctionCalling: true
-    maxInputTokens: 262144
+    maxInputTokens: 1048576
     maxOutputTokens: 16384
     extra:
       input_cost_per_token: 0
       output_cost_per_token: 0
       supports_reasoning: true
       deleuze_profile: radiance
-      thinking_levels:
-      - none
-      - minimal
-      - low
-      - medium
-      - high
-      - xhigh
-      - max
+      thinking_levels: [low, high, max]

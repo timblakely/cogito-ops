@@ -29,11 +29,11 @@ spec:
 apiVersion: inference.llmkube.dev/v1alpha1
 kind: Model
 metadata:
-  name: flashnext-deleuze-radiance
+  name: mistral-5-nano-deleuze-radiance
 spec:
-  source: pvc://radiance-deleuze/radiance/qwen3.8-next-flash-fp8-iq4r-moe.rad
+  source: pvc://radiance-deleuze/radiance/mistral-5-nano-iq8r-rtn.rad
   format: custom
-  quantization: IQ4R-protected-BF16
+  quantization: IQ8R-RTN
   hardware:
     accelerator: rocm
     gpu:
@@ -47,9 +47,9 @@ kind: InferenceService
 metadata:
   name: radiance
 spec:
-  modelRef: flashnext-deleuze-radiance
+  modelRef: mistral-5-nano-deleuze-radiance
   runtime: generic
-  image: docker.io/stilldeadcode/radiance:2.10.1@sha256:50b818f14d8e54b01948386863575f2a17ca12cd9d0cc19d6ed13c1cdc3f5a85
+  image: docker.io/stilldeadcode/radiance:2.11.0@sha256:b56da29bb34220667a785a6f0c576ab4ba8d5a371dfea884c1f62b3f79502c51
   replicas: 1
   suspend: false
   skipModelInit: true
@@ -132,8 +132,8 @@ data:
     # from the 1.16.0 -> 2.1.0 translation per docs/MULTIMODEL.md §4.1 (tag
     # v2.1.0): every former flag is a same-named YAML key at its level; unknown
     # keys are fatal. The
-    # entry name is the model id (served-model-name is gone, §4.3), so LiteLLM's
-    # openai/qwen3.8-flash-next keeps resolving. kv-cache-dtype: fp8 no longer
+    # entry name is the model id (served-model-name is gone, §4.3), so the
+    # LiteLLM backend names keep resolving. kv-cache-dtype: fp8 no longer
     # exists outside the retired GLM lane -> i8 (GUIDE key table). The bearer key
     # comes from 1Password via radiance-api-key; OIDC still guards the edge.
     server:
@@ -189,60 +189,26 @@ data:
         num-speculative-tokens: 3
         checkpoint-slots: 32
         mm-max-patches: 4096
-      qwen3.8-flash-next:
-        model: /models/radiance/qwen3.8-next-flash-fp8-iq4r-moe.rad
+      mistral-5-nano:
+        model: /models/radiance/mistral-5-nano-iq8r-rtn.rad
+        aliases: [mistral-nano]
         tp: 2
         tp-wire: exact
-        max-num-seqs: 8
-        max-model-len: 262144
         placement: expert_tiered
-        # 1.x pinned host-pool-mib per rank (v1.17.0 GUIDE: "pinned on every
-        # card"); 2.x is the total split equally across ranks (upstream
-        # tp2.radiance.yaml: 16384 = "8 GiB a rank"), so 8192/rank x 2 = 16384.
-        host-pool-mib: 16384
-        ngram-placement: disk
-        kv-cache-dtype: i8
-        num-speculative-tokens: 3
-        max-num-batched-tokens: 4096
-        # Vision is ON, tower ON THE CARD. The container carries a complete
-        # Qwen4-Exp ViT (rad-info --meta: depth 27, hidden 1152, num_heads 16 ->
-        # head_dim 72, intermediate 4304, patch 16, spatial merge 2, temporal 2,
-        # out_hidden_size 2560 == text hidden) and image_token_id/video_token_id.
-        # `rad-info --planes '*'` sums its 333 `v.*` planes to 897,862,112 B =
-        # 856.27 MiB = 0.836 GiB: 27 blocks x 54 planes + v.patch(2) +
-        # v.merger.fc1/fc2/norm(6) + v.pos(1), where fc1 is 4608x4608 and fc2 is
-        # 4608x2560 bf16, and v.pos is num_position_embeddings (2304) x 1152.
-        # Encoders are NOT sharded, so tp 2 loads a WHOLE tower per rank - 0.84
-        # GiB on EACH card. The cards reported 1.47 / 1.55 GiB free of 31.9, so
-        # card 0 keeps ~0.63 GiB after the tower, ~0.47 GiB once
-        # memory.gpu-headroom-mib: 160 is respected. That remainder is encoder
-        # activation scratch, which is why the media budget is CAPPED here rather
-        # than left at auto (16384 patches): at patch 16 / merge 2 a token covers
-        # 32x32 px, so 4096 patches = 1024 image tokens, enough for a downscaled
-        # browser frame; a native 1920x1080 would ask for 8160 patches and 2040
-        # tokens, and num_position_embeddings caps at 2304 tokens anyway.
-        # The kernel already exists for this GPU and this shape: libr4d.so ships
-        # r4d_vit_bf16.hip and r4d_attn_vit_h72_bf16.hip for gfx1201, and that h72
-        # is this tower's head_dim - the same family gemma4-heretic's images ran
-        # through on 2026-11-20 with restartCount 0. Muse's 2026-11-19 segfault
-        # (exit 139) is NOT evidence against it: that assert needs non-causal
-        # attention over the vision prefix, heretic asks for it
-        # (text_config.use_bidirectional_attention: vision) and survives, Muse's
-        # windowed layer_types is what died, and this container declares neither.
-        # What this comment cannot prove is warm-up: it loads weights and sizes
-        # pools but never runs the encoder, so the first real image is the proof.
-        mm-max-patches: 4096
-        # Stated though it is the engine default, as on gemma4-heretic: the VRAM
-        # goes to the tower on purpose rather than to KV, because max-model-len
-        # is pinned at 262144 and sizes that KV pool by need, not by leftover
-        # card. gemma4-heretic's settlement is the precedent - a 1.03 GiB/rank
-        # tower moved its free VRAM 11.24/11.31 -> 10.49/10.50 with the KV
-        # ceiling unchanged at 12.12 GiB a card.
-        vision-tower-placement: vram
+        host-pool-mib: 6144
+        kv-cache-dtype: fp8
+        vision-tower-placement: ram
         embedding-placement: ram
+        max-model-len: 1048576
+        max-num-seqs: 8
+        max-num-batched-tokens: 4096
+        checkpoint-dtype: bf16
+        num-speculative-tokens: 7
+        draft-coupling: "on"
+        draft-verify: traversal
         draft-window: fixed
-        prefill-span: 2
-        prefix-cache-mib: 8192
+        draft-depth: adaptive
+        draft-hybrid: "on"
         ttl: 15m
       flux-3-klein:
         # FLUX.3 [klein] IQ8R (9.35 GiB container, staged by
@@ -373,107 +339,6 @@ data:
         # Hand the cards back when idle: this entry is not the one an agent
         # session lives on, and a swap re-prefills whoever gets displaced.
         ttl: 15m
-      inkling-2-mini:
-        # Thinking Machines' Inkling 2 Mini (thinkingmachines/Inkling-2-Mini), in
-        # the only container radiance 2.3.0 serves for it:
-        # StillDeadcode/inkling-2-mini-iq4r-v4, file inkling-2-mini-iq4r-v4.rad,
-        # 15,496,360,448 B = 14.43 GiB, sha256
-        # 1522e6d7e0432cd8308ba0478a969d678648d0245983d05e964caecb4b03dcc9 (the LFS
-        # OID Hugging Face publishes, read from
-        # /api/models/.../tree/main?blobs=true on 2026-11-26), Apache-2.0 with
-        # TML's acceptable-use policy; drafter is incoai's DFlash2. Staged by
-        # manual/radiance-deleuze-stage-inkling.yaml, which refuses the file unless
-        # that digest matches - STAGE IT BEFORE THIS CONFIG LANDS: skipModelInit:
-        # true means the operator stages nothing, and an unstaged weight keeps this
-        # entry cold forever (`warm-up: inkling-2-mini stays cold: ...`) rather
-        # than failing loudly.
-        #
-        # WHY IT NEEDS THE ENGINE BUMP: arch/inkling2 is new in 2.3.0 and the
-        # container card says "Needs: radiance 2.3.0 or later". The container is
-        # also the ONLY served form - the release's own DSpark drafter, and
-        # NVFP4/int8/4-bit experts, are refused by name (release notes for v2.3.0;
-        # arch/inkling2/inkling2.cpp refuses draft.model_type inkling2_dspark and a
-        # checkpoint whose layer count is not 24). That last rule is also why
-        # Inkling 2 Small is a different model here: it is model_type inkling2 at
-        # 48 layers / hidden 4608, not the inkling2_loop 24 / 2304 this plugin
-        # declares, and upstream ships no container for it.
-        #
-        # GEOMETRY: 24 physical layers run as 48 layer applications (prelude 0-5,
-        # core 6-17 three passes, coda 18-23), hidden 2304, 24 query / 8 KV heads
-        # at head_dim 128, sliding window 1024 on 40 applications and full
-        # attention on 8, 128 sigmoid-routed SiTU experts at top-8 (intermediate
-        # 1152), untied int8 head over 201,024 rows, bf16 23-block vision tower. tp
-        # must divide 24 and 8, so 1 or 2 here; tp 2 is what the container card
-        # measures on two R9700s: 190 / 427 / 658 tok/s at 1 / 4 / 8 streams
-        # (essays), 240 / 550 / 790 (code), mean KL 0.0066 against the release's
-        # weights.
-        #
-        # The card's serve preset uses 200000 context; this lane raises it to
-        # 262144. The base text config declares model_max_length: 1048576;
-        # --max-ctx 200000 stamped the conversion preset, not a positional table
-        # limit in Inkling's relative-attention trunk. Keep tp 2, eight sequences,
-        # int8 KV and adaptive DFlash2 at depth seven. Nothing tiered: at
-        # 14.43 GiB the whole container
-        # is smaller than one card's claim for flashnext (31.19 GiB), so it needs
-        # no host expert pool and no n-gram placement. It is the smallest text
-        # entry on this lane by 2.3x (heretic is 33.37 GiB) and the only one whose
-        # published numbers were measured on this exact card pair.
-        #
-        # WHAT IT COSTS THE LANE, stated as arithmetic rather than promise: it is
-        # in `one-at-a-time` below, so a request here displaces qwen3.8-flash-next
-        # and the next flashnext request pays a reload plus a re-prefill of every
-        # live conversation - the same deliberate lane switch muse- and
-        # heretic-deleuze are. It takes no extra GPU and no extra host reservation
-        # beyond 4 Gi of prefix tier: the fleet's pinned-host reservations go 32
-        # -> 36 Gi, still under the 60 Gi ledger (docs MULTIMODEL 6.5: one budget
-        # covers parked weight copies, the KV host tier, expert pools and transit
-        # buffers). That 32 is flashnext's 24 - its `host-pool-mib: 16384` is the
-        # 2.x TOTAL, 8 GiB a rank, plus its own 8 GiB prefix tier - plus muse 4
-        # and heretic 4. Inkling keeps linear/convolution state per application,
-        # so the boot line `checkpoint slots` sizes its snapshot tier from what the
-        # cgroup leaves; read it on the first roll. `checkpoint-draft-window: true`
-        # (new in 2.3.0) would restore the drafter's window on a prefix hit instead
-        # of recomputing it, at one drafter window of PINNED host per slot -
-        # deliberately left off until that cost is measured here, since prefix hits
-        # on this model end one drafter window early and still answer the same
-        # (docs GUIDE, "Inkling 2's drafter cache").
-        #
-        # Vision is ON and the tower goes ON THE CARD, matching gemma4-heretic's
-        # measured choice: `vram` is the engine default and the alternative (`ram`)
-        # would take two whole towers out of the pinned ledger, because encoders
-        # are not sharded. mm-max-patches is UNSET (auto = 16384 patches, the
-        # card's own tested media budget), and that is also what keeps the pairing
-        # rule out of reach: a placement key beside mm-max-patches: 0 is fatal at
-        # startup. WHAT THIS CANNOT PROVE, and it is the one real risk on a shared
-        # process: warm-up loads weights and sizes pools but never runs the
-        # encoder, so the first real image is the only evidence the tower works on
-        # gfx1201 - the Muse exit-139 segfault of 2026-11-19 took this fleet's
-        # agent entry down with it. Until an image is sent through this entry on
-        # purpose and survives (restartCount 0, correct answer, image soft tokens
-        # counted), the LiteLLM alias advertises supportsVision: false even though
-        # the container ships a tower.
-        model: /models/radiance/inkling-2-mini-iq4r-v4.rad
-        aliases: [inkling]
-        tp: 2
-        max-model-len: 262144
-        max-num-seqs: 8
-        # The 2.3.0 fleet grants only one context by default. Auto-placement
-        # MoEs lend KV blocks to experts and skip the separate fleet KV-growth
-        # path (core/engine_bringup.cpp), so free card memory does not grow this
-        # pool. Reserve all eight full contexts explicitly: 8 x 262144.
-        flex:
-          kv:
-            min-tokens: 2097152
-        kv-cache-dtype: i8
-        num-speculative-tokens: 7
-        draft-window: adaptive
-        vision-tower-placement: vram
-        prefix-cache-mib: 4096
-        ttl: 15m
-        # The GLM lane was added in 3cc06b9f and retired 2026-11-28 before
-        # live acceptance: route, staged artifact, serving profile and
-        # client/key entries are all out of tree. An unmeasured re-add needs
-        # its own explicit capacity decision, not a quiet re-register.
       muse-glimmer-1.5:
         model: /models/radiance/muse-glimmer-1.5-30b-iq8r.rad
         aliases: [muse, muse15]
@@ -496,26 +361,9 @@ data:
         max-tokens-cap: 16384
         ttl: 15m
     groups:
-      # Measured, not guessed: /admin/fleet reports qwen3.8-flash-next at
       # 33487111208 B = 31.19 GiB PER CARD against the 31.3 GiB each R9700
       # actually exposes (device-reported beats the 32 GB label), so nothing
       # co-resides with it. Muse alone wants ~25 GiB a card (17.8 GiB weights
-      # across tp 2 + 7.4 GiB KV), so it and flashnext are mutually exclusive by
-      # arithmetic. Saying so explicitly is what makes the planner park to make
-      # room instead of waiting out load-timeout for room that does not exist.
-      # Revisit if flashnext's claim is ever shrunk (max-model-len/max-num-seqs).
-      # flux-3-klein is tp 1 and only wants ~11 GiB on ONE card, but flashnext
-      # holds both cards outright, so it is in the exclusive set too: nothing
-      # of ours is co-resident with the agent lane on this node. gemma4-heretic
-      # is the same story at tp 2 (~16.7 GiB of weights a card before its KV
-      # pool), so it displaces the agent lane and is displaced by it.
-      # inkling-2-mini joins the set for the same reason, not a smaller one: it is
-      # tp 2 and it is the only entry whose weights are cheap (14.43 GiB in all),
-      # but the agent entry still charges 31.19 GiB a card, so the two cannot be
-      # resident together and declaring it is what makes the planner park one
-      # instead of waiting out load-timeout for room that does not exist. If
-      # flashnext's claim is ever shrunk, this is the line to revisit - inkling is
-      # the candidate that could then share the cards.
       one-at-a-time:
-        exclusive: [hy4-flash, qwen3.8-flash-next, qwen4-35b-a3b, muse-glimmer-1.5,
-                    flux-3-klein, gemma4-heretic, inkling-2-mini]
+        exclusive: [hy4-flash, mistral-5-nano, qwen4-35b-a3b, muse-glimmer-1.5,
+                    flux-3-klein, gemma4-heretic]

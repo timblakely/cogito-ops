@@ -22,21 +22,6 @@ data:
             "chunkTimeout": false
           },
           "models": {
-            "flashnext-deleuze": {
-              "modelID": "flashnext-deleuze",
-              "name": "FlashNext @deleuze (qwen3.8-flash-next)",
-              "capabilities": {
-                "tools": true,
-                "input": ["text", "image"],
-                "output": ["text"],
-                "reasoning": {
-                  "supported": true,
-                  "toggle": true,
-                  "effort": ["minimal", "low", "medium", "xhigh"]
-                }
-              },
-              "limit": { "context": 262144, "output": 8192 }
-            },
             "hy4-flash-deleuze": {
               "modelID": "hy4-flash-deleuze",
               "name": "Hy4 Flash @deleuze (stock)",
@@ -128,25 +113,25 @@ data:
               },
               "limit": { "context": 65536, "output": 16384 }
             },
-            "inkling-deleuze": {
-              "modelID": "inkling-deleuze",
-              "name": "Inkling 2 Mini @deleuze",
+            "mistral-5-nano-deleuze": {
+              "modelID": "mistral-5-nano-deleuze",
+              "name": "Mistral 5 Nano @deleuze",
               "capabilities": {
                 "tools": true,
-                "input": ["text"],
+                "input": ["text", "image"],
                 "output": ["text"],
                 "reasoning": { "supported": true }
               },
+              "compatibility": {
+                "reasoningField": "reasoning_content",
+                "maxTokensField": "max_tokens"
+              },
               "variants": [
-                { "id": "none", "settings": { "reasoningEffort": "none" } },
-                { "id": "minimal", "settings": { "reasoningEffort": "minimal" } },
                 { "id": "low", "settings": { "reasoningEffort": "low" } },
-                { "id": "medium", "settings": { "reasoningEffort": "medium" } },
                 { "id": "high", "settings": { "reasoningEffort": "high" } },
-                { "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } },
                 { "id": "max", "settings": { "reasoningEffort": "max" } }
               ],
-              "limit": { "context": 262144, "output": 16384 }
+              "limit": { "context": 1048576, "output": 16384 }
             },
             "gemma-4-12b": {
               "modelID": "google/gemma-4-12b-it",

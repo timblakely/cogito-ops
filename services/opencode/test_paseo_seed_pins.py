@@ -20,8 +20,8 @@ SEEDS = {
     "coding": ROOT / "kubernetes/apps/coding/opencode-coding/app/paseo-config.yaml",
 }
 SEED_SHA256 = {
-    "administration": "806c8e6bc7e3fd10fd971fca4947b907779f261aad809e8978f57cb1c4cf382d",
-    "coding": "6c144dc1a99d6ce470c05d508d1b96aaba5df56a11eb115c42bc6e7e9fe2c3dc",
+    "administration": "8e565c59b8bd63289a89a06701dc85ef5e4dcfa0b94e1afcfa55d4e687ebfa97",
+    "coding": "e54c3dd9de64eb084becee7d825f7d305e6bbc716d62256d73cd7939bcc89c38",
 }
 SEED_PROFILES = {"administration": ["lead", "worker"], "coding": ["coding"]}
 OVERLAYS = {
