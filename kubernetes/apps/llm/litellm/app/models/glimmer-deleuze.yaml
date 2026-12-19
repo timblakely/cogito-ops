@@ -7,14 +7,15 @@ spec:
   modelName: glimmer-deleuze
   proxyRef: litellm
   params:
-    model: openai/muse-glimmer
+    model: openai/muse-glimmer-1.5
     apiBase: http://radiance.llm.svc.cluster.local:8080/v1
     apiKey: os.environ/RADIANCE_API_KEY
     additional:
       timeout: 1800
   info:
+    supportsVision: true
     supportsFunctionCalling: true
-    maxInputTokens: 131072
+    maxInputTokens: 262144
     maxOutputTokens: 16384
     extra:
       input_cost_per_token: 0

@@ -254,7 +254,7 @@
       "id": 6,
       "type": "table",
       "title": "Serving lanes: engine, node, model",
-      "description": "One row per inference service. Engine is derived from which metric family the pod emits, NOT from the runtime label: the PodMonitor's `runtime` is 'generic' for any InferenceService that overrides container args, which covers both the llama.cpp muse-glimmer-30b lane and the Radiance lane on deleuze.",
+      "description": "One row per inference service. Engine is derived from which metric family the pod emits, NOT from the runtime label: the PodMonitor's `runtime` is 'generic' for any InferenceService that overrides container args, which covers the Radiance lane on deleuze.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1192,7 +1192,7 @@
       "id": 29,
       "type": "timeseries",
       "title": "Speculative-decoding acceptance",
-      "description": "Fraction of draft tokens accepted. Radiance: draft_acceptance_ratio gauge; llama.cpp and vLLM: accepted/draft counter pairs. Below ~0.5 the drafter is costing more than it saves; muse-glimmer runs a dflash drafter, the deleuze Radiance lane runs --num-speculative-tokens 3.",
+      "description": "Fraction of draft tokens accepted. Radiance: draft_acceptance_ratio gauge; llama.cpp and vLLM: accepted/draft counter pairs. Below ~0.5 the drafter is costing more than it saves; the deleuze Radiance fleet serves speculatively drafted entries.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

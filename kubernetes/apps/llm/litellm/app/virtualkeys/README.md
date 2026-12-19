@@ -49,7 +49,7 @@ owns them and they do not show up twice in the picker (see
 hermes-subscription.yaml).
 Keep the list explicit so newly added models require a scope update.
 
-Muse Glimmer on Deleuze's radiance fleet. It shares both R9700s with
+Muse Glimmer 1.5 on Deleuze's radiance fleet. It shares both R9700s with
 flashnext-deleuze in an exclusive fleet group, so a session that picks it
 displaces the agent lane until the entry's 15m ttl frees the cards.
 

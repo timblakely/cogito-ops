@@ -193,8 +193,7 @@ panels.append(table(
     "Serving lanes: engine, node, model",
     "One row per inference service. Engine is derived from which metric family the pod emits, "
     "NOT from the runtime label: the PodMonitor's `runtime` is 'generic' for any InferenceService "
-    "that overrides container args, which covers both the llama.cpp muse-glimmer-30b lane and the "
-    "Radiance flashnext-iggy lane.",
+    "that overrides container args, which covers the Radiance flashnext-iggy lane.",
     [f'({ENGINE_TABLE})\n* on (service) group_left (node)\n({NODE_JOIN})'],
     0, y, h=8, format="table", instant=True))
 y += 8
@@ -363,8 +362,8 @@ panels.append(row("Speculative decoding & router-side cache accounting", y)); y 
 panels.append(timeseries(
     "Speculative-decoding acceptance",
     "Fraction of draft tokens accepted. Radiance: draft_acceptance_ratio gauge; llama.cpp and vLLM: "
-    "accepted/draft counter pairs. Below ~0.5 the drafter is costing more than it saves; muse-glimmer "
-    "runs a dflash drafter, flashnext-iggy runs --num-speculative-tokens 3.",
+    "accepted/draft counter pairs. Below ~0.5 the drafter is costing more than it saves; the deleuze "
+    "Radiance fleet serves speculatively drafted entries.",
     [('max by (service) (radiance:draft_acceptance_ratio{%s=~"$lane"})\n'
       'or (\n'
       '  sum by (service) (rate(llamacpp:spec_decode_num_accepted_tokens_total{%s=~"$lane"}[$__rate_interval]))\n'

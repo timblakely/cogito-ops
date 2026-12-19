@@ -244,52 +244,6 @@ data:
         prefill-span: 2
         prefix-cache-mib: 8192
         ttl: 15m
-      muse-glimmer:
-        # Meta Muse Glimmer 30B: IQ8R trunk, int8 lm_head, merged DFlash
-        # drafter, windowed ViT (35.66 GiB container, staged by
-        # manual/radiance-deleuze-stage-models.yaml, sha256-gated).
-        # Serve settings are the container card's own minimal pair - tp 2 plus
-        # int8 KV - and the drafter stays on by default (upstream measured
-        # 73/176/322 tok/s at 1/4/8 streams on two R9700 with exactly those two
-        # keys; num-speculative-tokens: 0 would serve the trunk alone and is not
-        # wanted). max-model-len is deliberately unset: the engine gives the KV
-        # pool what the cards have left and caps the context at what that pool
-        # holds, which is what upstream measured (7.4 GiB a card with the
-        # drafter, 14.4 without).
-        model: /models/radiance/muse-glimmer-30b-iq8r-dflash.rad
-        aliases: [muse]
-        tp: 2
-        kv-cache-dtype: i8
-        max-num-seqs: 8
-        # Vision is OFF. The first image request ever sent to this entry
-        # segfaulted the process: exit 139, container restart 4, finishedAt
-        # 2026-11-19T19:04:41Z. Radiance logged the request at prompt=79 tok -
-        # the 64x64 and 512x512 PNGs never became tokens, so the fault is in the
-        # ViT/multimodal path, and the container card already warned that
-        # pictures were "not checked". The whole fleet is one process, so that
-        # segfault took qwen3.8-flash-next down with it: an image sent to Muse
-        # is an availability hit on the agent lane. It kept mm-max-patches: 0 -
-        # the key qwen3.8-flash-next also carried until 2026-11-25, which made
-        # the engine refuse images with a 501 naming what the model serves
-        # instead of dying - so the refusal still stands here; only flashnext
-        # now declares a tower, and it declares a CAUSAL Qwen vision prefix,
-        # which is the case this crash class does not cover. Delete this line to
-        # retest once upstream validates the windowed ViT on gfx1201, and note
-        # that pairing a placement key with 0 is fatal at startup (see the
-        # pairing rule under gemma4-heretic).
-        mm-max-patches: 0
-        # Host tier for finished conversations, sized small on purpose: the
-        # container cgroup is 80 Gi and the fleet's pinned-host budget is
-        # min(3/4 of the host, 3/4 of the cgroup) = 60 Gi (6.5) - it was 36 Gi
-        # while the limit was 48 Gi - of which flashnext already reserves 16 Gi
-        # of expert pool + 8 Gi of its own prefix tier. Anything larger gets the
-        # copy refused under pressure.
-        prefix-cache-mib: 4096
-        # Hand the cards back to the agent lane once idle. A swap costs whoever
-        # gets parked a full re-prefill, so the model that is NOT in use should
-        # be the one holding VRAM; without this Muse keeps both cards until an
-        # agent request forces the swap.
-        ttl: 15m
       flux-3-klein:
         # FLUX.3 [klein] IQ8R (9.35 GiB container, staged by
         # manual/radiance-deleuze-stage-models.yaml, sha256-gated): text to image
@@ -520,6 +474,27 @@ data:
         # live acceptance: route, staged artifact, serving profile and
         # client/key entries are all out of tree. An unmeasured re-add needs
         # its own explicit capacity decision, not a quiet re-register.
+      muse-glimmer-1.5:
+        model: /models/radiance/muse-glimmer-1.5-30b-iq8r.rad
+        aliases: [muse, muse15]
+        tp: 2
+        tp-wire: exact
+        p2p: auto
+        max-model-len: 262144
+        max-num-seqs: 8
+        max-num-batched-tokens: 2048
+        kv-cache-dtype: i8
+        num-speculative-tokens: 15
+        prefix-cache-mib: 4096
+        checkpoint-slots: 32
+        mm-max-patches: 16384
+        temp: 1.0
+        top-p: 0.95
+        top-k: 64
+        reasoning-effort-map: {max: xhigh}
+        default-max-tokens: 16384
+        max-tokens-cap: 16384
+        ttl: 15m
     groups:
       # Measured, not guessed: /admin/fleet reports qwen3.8-flash-next at
       # 33487111208 B = 31.19 GiB PER CARD against the 31.3 GiB each R9700
@@ -542,5 +517,5 @@ data:
       # flashnext's claim is ever shrunk, this is the line to revisit - inkling is
       # the candidate that could then share the cards.
       one-at-a-time:
-        exclusive: [hy4-flash, qwen3.8-flash-next, qwen4-35b-a3b, muse-glimmer,
+        exclusive: [hy4-flash, qwen3.8-flash-next, qwen4-35b-a3b, muse-glimmer-1.5,
                     flux-3-klein, gemma4-heretic, inkling-2-mini]

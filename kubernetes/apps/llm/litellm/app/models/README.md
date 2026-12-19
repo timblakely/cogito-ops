@@ -176,7 +176,7 @@ preemptible hardware. Zero costs keep the free tier legible.
 ## `kubernetes/apps/llm/litellm/app/models/flashnext-deleuze.yaml`
 
 Backend: the `qwen3.8-flash-next` entry of the Radiance 2.x fleet on Deleuze -
-the agent lane, one process with muse-glimmer, flux-3-klein and gemma4-heretic,
+the agent lane, one process with muse-glimmer-1.5, flux-3-klein and gemma4-heretic,
 tp 2 on both Radeon AI PRO R9700s. This file carried no vision claim for a
 reason: until 2026-11-25 the entry ran `mm-max-patches: 0` and refused every
 image with 501 "image input requires a vision encoder; this model was loaded
@@ -272,52 +272,41 @@ required exactly this proof.
 
 ## `kubernetes/apps/llm/litellm/app/models/glimmer-deleuze.yaml`
 
-Backend: the `muse-glimmer` entry of the Radiance 2.x fleet on Deleuze
+Backend: the `muse-glimmer-1.5` entry of the Radiance fleet on Deleuze
 (InferenceService/radiance, runtime generic, tp 2 on both Radeon AI PRO
-R9700s) - Meta Muse Glimmer 30B IQ8R with its merged DFlash drafter,
-/models/radiance/muse-glimmer-30b-iq8r-dflash.rad. This is NOT the retired
+R9700s) - Muse Glimmer 1.5 30B IQ8R,
+/models/radiance/muse-glimmer-1.5-30b-iq8r.rad. This is NOT the retired
 Iggy llama.cpp lane that served `Muse-Glimmer-30B` (deregistered 2026-11-20,
 weights archived on the NAS); same model lineage, one card pair, one live
 route - name the lane when talking about it.
 
 apiBase is the SAME Service as `flashnext-deleuze`, because the fleet is one
-radiance process serving three entries on one port. Consequence of the fleet's
-`one-at-a-time` exclusive group, measured on this lane 2026-11-19: a request
-here displaces qwen3.8-flash-next, the pinned-host budget cannot hold both, so
-Muse re-reads 33.15 GiB in ~6.2 s and flashnext is unloaded (0.49 s, no host
-copy) rather than parked - whoever comes back pays a full cold reload (~23 s)
-plus a re-prefill of every live conversation. `ttl: 15m` on the Muse entry
-hands the cards back when idle. This route is therefore a deliberate, visible
-lane switch, not a free extra model.
+radiance process serving all its entries on one port. Consequence of the
+fleet's `one-at-a-time` exclusive group: a request here displaces
+qwen3.8-flash-next because the two cannot share the card pair. `ttl: 15m`
+on the Muse entry hands the cards back when idle. This route is therefore a
+deliberate, visible lane switch, not a free extra model.
 
-maxInputTokens mirrors the engine's own startup report for this entry:
-`--max-model-len 131072 [auto]` = the checkpoint's training context (52
-layers, 131072 ctx). KV is not what caps it here: the cache grows to 3.63 GiB
-a card = 1,068,416 tokens, ~8.2 concurrent full-window sessions. llmkube's
-generic runtime carries no contextSize/vllmConfig, so
+maxInputTokens mirrors the fleet's `max-model-len: 262144`. llmkube's generic
+runtime carries no contextSize/vllmConfig, so
 scripts/validate-llm-catalogue.py cannot see the backend value and cannot
-check this mirror - it is hand-mirrored from the live `[muse-glimmer]`
-STARTUP REPORT, same as `flashnext-deleuze` above it.
+check this mirror - it is hand-mirrored from the `[muse-glimmer-1.5]` fleet
+entry, same as `flashnext-deleuze` above it.
 
-NO supportsVision, deliberately. The engine publishes `image: false` for this
-entry and the fleet pins `mm-max-patches: 0`, because the first image ever
-sent here segfaulted the ViT path on gfx1201 (exit 139, container restart) and
-one shared process means that took `flashnext-deleuze` down mid-task with it.
-The refusal is now a clean 4xx, but it fires only AFTER the planner has swapped
-the model in - an image to this alias still evicts the agent lane to be told
-no. Keep any client-side `auxiliary.vision` off this name.
+supportsVision is true: the fleet entry declares `mm-max-patches: 16384`, so
+the ViT path is enabled for this model. Route images here only where the new
+vision path has been exercised.
 
-Reasoning: the engine publishes `reasoning: true` with `reasoning_efforts:
-null` - thinking is always on and NO named level exists, so the honest wire is
-to omit reasoning fields entirely (mirrored in ../../model-caps.yaml). It is a
-verbose reasoner: under ~600 max_tokens the answer stays in
-`reasoning_content` and `content` comes back empty, which is why
-`maxOutputTokens` is generous rather than tight.
+Reasoning: the fleet maps wire `max` to the engine's `xhigh` effort
+(`reasoning-effort-map: {max: xhigh}`); the named level is mirrored in
+../../model-caps.yaml as `supported_efforts: ["xhigh"]`. Thinking stays
+mandatory. `default-max-tokens` and `max-tokens-cap` are both 16384 and
+`maxOutputTokens` matches them.
 
-`muse-glimmer` is the fleet entry name, which in radiance 2.x IS the
-served model id (served-model-name is gone). `muse` is also registered as
-a lane-side alias; use the canonical id here so LiteLLM's request names
-exactly what /v1/models publishes.
+`muse-glimmer-1.5` is the fleet entry name, which in radiance 2.x IS the
+served model id (served-model-name is gone). `muse` and `muse15` are also
+registered as lane-side aliases; use the canonical id here so LiteLLM's
+request names exactly what /v1/models publishes.
 
 Same os.environ/ indirection and the same bearer as `flashnext-deleuze`:
 one radiance process, one key. The value lives in 1Password

@@ -100,14 +100,17 @@ data:
             },
             "glimmer-deleuze": {
               "modelID": "glimmer-deleuze",
-              "name": "Muse Glimmer @deleuze",
+              "name": "Muse Glimmer 1.5 @deleuze",
               "capabilities": {
                 "tools": true,
-                "input": ["text"],
+                "input": ["text", "image"],
                 "output": ["text"],
                 "reasoning": { "supported": true }
               },
-              "limit": { "context": 131072, "output": 16384 }
+              "variants": [
+                { "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }
+              ],
+              "limit": { "context": 262144, "output": 16384 }
             },
             "heretic-deleuze": {
               "modelID": "heretic-deleuze",

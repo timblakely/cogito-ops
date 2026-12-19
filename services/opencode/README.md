@@ -282,7 +282,7 @@ launch left them unset -- `model`, `modeId`, `options` (written as `providerOpti
 `systemPrompt`, and `thinkingOptionId` only when the model that will actually run is
 the profile's own model. Thinking options belong to a model: `cogito-sub/gpt-6.1-sol`
 offers `high` but `cogito/flashnext-deleuze` offers only `minimal`/`low`/`medium`/`xhigh`
-and `cogito/glimmer-deleuze` offers none, and the daemon's own
+and `cogito/glimmer-deleuze` offers only `xhigh`, and the daemon's own
 `validateAgentConfigurationAgainstProvider` (`agent-configuration-validator.js`) reports
 `Thinking option 'high' is not available for provider 'opencode'` for a combination like
 that. So a request that names a different model and no thinking option keeps that model

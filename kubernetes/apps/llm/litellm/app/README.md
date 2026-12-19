@@ -195,16 +195,12 @@ live 2026-11-20): reasoning true with reasoning_efforts null, so the ladder is
 empty and thinking is mandatory. A one-word answer put 35 of 37 completion
 tokens into reasoning_content - same omission rule as glimmer-deleuze below it.
 
-glimmer-deleuze (Muse Glimmer 30B IQ8R + DFlash, radiance 2.2.0 fleet entry on
-Deleuze, read live 2026-11-19): the engine itself publishes `reasoning: true`
-with `reasoning_efforts: null` for that entry on both /v1/models and
-/admin/fleet, and `image: false` (the fleet pins mm-max-patches: 0 after the
-gfx1201 ViT segfault). null means no named level exists, so the ladder is empty
-and thinking is mandatory - omit reasoning fields, same honest wire as the
-other always-on reasoners. Do NOT give it a reasoning_override from any client:
-there is
-no level to select, and a request that names one is the kind of thing a
-template then ignores silently.
+glimmer-deleuze (Muse Glimmer 1.5 30B IQ8R, radiance fleet entry on Deleuze):
+vision is enabled (`mm-max-patches: 16384`) and the fleet maps wire `max` to
+the engine's `xhigh` effort (`reasoning-effort-map: {max: xhigh}`). The named
+level is mirrored in this ConfigMap as `supported_efforts: ["xhigh"]`; thinking
+stays mandatory, so send `xhigh` explicitly when selecting an effort and do
+not pin a different `reasoning_override`.
 
 google/gemma-4-12b-it: same shape - none -> 0 chars, xhigh ~ omitted. ->
 ["none"].
