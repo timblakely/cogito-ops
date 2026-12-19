@@ -270,7 +270,7 @@ supportsVision-absent gate (plans/llm/gemma-4-12b-amnesia-2026-10-07.md)
 required exactly this proof.
 
 
-## `kubernetes/apps/llm/litellm/app/models/glimmer-deleuze.yaml`
+## `kubernetes/apps/llm/litellm/app/models/glimmer-1.5-deleuze.yaml`
 
 Backend: the `muse-glimmer-1.5` entry of the Radiance fleet on Deleuze
 (InferenceService/radiance, runtime generic, tp 2 on both Radeon AI PRO
@@ -335,7 +335,7 @@ src/gemma-4-31b-it-heretic-ara). Chosen over the same author's 20 GiB a4
 build on its published numbers: mean KL 0.00249 vs 0.0529 and 98.7% vs 94.4%
 top-token agreement against bf16.
 
-apiBase is the SAME Service as `flashnext-deleuze` and `glimmer-deleuze`: the
+apiBase is the SAME Service as `flashnext-deleuze` and `glimmer-1.5-deleuze`: the
 fleet is one radiance process serving four entries on one port, and all three
 LLM entries sit in the fleet's `one-at-a-time` exclusive group. tp 2 means
 this entry wants BOTH cards, so selecting it is a deliberate, visible lane
@@ -373,7 +373,7 @@ one now.
 Reasoning: the engine publishes `reasoning: true` with `reasoning_efforts:
 null` - thinking is always on and no named level exists, so omit reasoning
 fields on the wire (mirrored in ../../model-caps.yaml, as for
-`glimmer-deleuze`) and add NO reasoning_override on the wire. It is a verbose
+`glimmer-1.5-deleuze`) and add NO reasoning_override on the wire. It is a verbose
 reasoner: a one-word answer spent 35 of 37 completion tokens in
 `reasoning_content`, so `maxOutputTokens` stays generous or `content` arrives
 empty.

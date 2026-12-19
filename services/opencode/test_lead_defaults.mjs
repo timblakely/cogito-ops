@@ -87,7 +87,7 @@ const CATALOGUE = {
       thinkingOptions: [{ id: 'minimal' }, { id: 'low' }, { id: 'medium' }, { id: 'xhigh' }],
     },
     {
-      id: 'cogito/glimmer-deleuze',
+      id: 'cogito/glimmer-1.5-deleuze',
       thinkingOptions: [
         { id: 'none' },
         { id: 'minimal' },
@@ -189,7 +189,7 @@ for (const choice of [
   {},
   { model: LEAD_PROFILE.model },
   { model: 'cogito/flashnext-deleuze' },
-  { model: 'cogito/glimmer-deleuze' },
+  { model: 'cogito/glimmer-1.5-deleuze' },
 ]) {
   test(`the daemon validator accepts what the plugin returns for ${JSON.stringify(choice)}`, async () => {
     const { outcome } = await apply(choice);
@@ -335,7 +335,7 @@ test('a lead id on a derived descendant provider applies nothing', async () => {
 
 test('an ambiguous lead-provider set applies nothing', async () => {
   const first = { ...LEAD_PROFILE, id: 'orchestrator' };
-  const second = { ...LEAD_PROFILE, id: 'director', model: 'cogito/glimmer-deleuze' };
+  const second = { ...LEAD_PROFILE, id: 'director', model: 'cogito/glimmer-1.5-deleuze' };
   const { outcome } = await apply({}, paseoWith([first, second, WORKER_PROFILE]));
   assert.deepEqual(outcome.applied, []);
   assert.equal(outcome.profileId, null);

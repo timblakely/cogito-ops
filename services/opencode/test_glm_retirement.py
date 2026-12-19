@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
 
 EXPECTED_ALIASES = ["flashnext-deleuze", "hy4-flash-deleuze", "hy4-flash-cast-deleuze",
-                    "qwen4-35b-deleuze", "glimmer-deleuze", "heretic-deleuze",
+                    "qwen4-35b-deleuze", "glimmer-1.5-deleuze", "heretic-deleuze",
                     "inkling-deleuze", "gemma-4-12b"]
 
 def embedded(filename, key):

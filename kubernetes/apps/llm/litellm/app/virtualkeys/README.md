@@ -253,7 +253,7 @@ Scope edits are NOT pushed to an already-issued key: after this lands, the
 live `role-opencode` key must be reconciled with the admin API /key/update.
 See the operator gap note in litellm/app/models/README.md.
 
-glimmer- and heretic-deleuze are entries on the same exclusive radiance
+glimmer-1.5-deleuze and heretic-deleuze are entries on the same exclusive radiance
 fleet group as the agent lane; picking one displaces it until the entry ttl
 frees both R9700s, exactly as it does for the workstation `hermes` key.
 

@@ -100,11 +100,11 @@ class InklingReasoningTests(unittest.TestCase):
         self.assertEqual(
             gpt["capabilities"]["reasoning"]["effort"],
             ["low", "medium", "high", "xhigh", "max"])
-        self.assertFalse(cogito["glimmer-deleuze"]["capabilities"]["reasoning"].get("effort", []))
+        self.assertFalse(cogito["glimmer-1.5-deleuze"]["capabilities"]["reasoning"].get("effort", []))
         self.assertIn("toggle", cogito["gemma-4-12b"]["capabilities"]["reasoning"])
 
     def test_glimmer_exposes_six_reasoning_efforts(self):
-        glimmer = self.models["glimmer-deleuze"]
+        glimmer = self.models["glimmer-1.5-deleuze"]
         self.assertEqual(
             [v["id"] for v in glimmer["variants"]],
             ["none", "minimal", "low", "medium", "high", "xhigh"])

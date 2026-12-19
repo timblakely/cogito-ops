@@ -247,7 +247,7 @@ Where the numbers came from:
     ladder is MEASURED on the wire, not copied: none/minimal/low/medium/xhigh
     return 200 while `high` and `max` 400 out of the chat template ("It takes
     'low', 'medium' and 'xhigh'; 'none' and 'minimal' turn thinking off").
-    `glimmer-deleuze` gets `reasoning.supported` with six explicit variants -
+    `glimmer-1.5-deleuze` gets `reasoning.supported` with six explicit variants -
     none/minimal/low/medium/high/xhigh - matching its caps `supported_efforts`;
     wire `none` was verified to produce 0 reasoning tokens. `heretic-deleuze`
     has no named level and no toggle (empty caps), so an effort there would be
@@ -458,7 +458,7 @@ nesting this file uses -- and fills only what the launch left unset: model,
 modeId, options and systemPrompt, plus the thinking option only when the model
 that will run is the profile's own model. A request that names a different model
 keeps its own default reasoning effort, because 4 of the 13 catalogued models have
-no `high` option at all (cogito/flashnext-deleuze, cogito/glimmer-deleuze,
+no `high` option at all (cogito/flashnext-deleuze, cogito/glimmer-1.5-deleuze,
 cogito/heretic-deleuze, cogito/gemma-4-12b) and the daemon's configuration
 validator rejects a thinking option the selected model does not offer. Explicit
 selection, a caller-supplied prompt and explicit controls still win, and nothing is

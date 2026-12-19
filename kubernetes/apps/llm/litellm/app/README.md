@@ -193,9 +193,9 @@ above belongs in this comment block, below the JSON, where it is inert.
 heretic-deleuze (Gemma 4 31B heretic-ara i8g, same radiance 2.2.0 fleet, read
 live 2026-11-20): reasoning true with reasoning_efforts null, so the ladder is
 empty and thinking is mandatory. A one-word answer put 35 of 37 completion
-tokens into reasoning_content - same omission rule as glimmer-deleuze below it.
+tokens into reasoning_content - same omission rule as glimmer-1.5-deleuze below it.
 
-glimmer-deleuze (Muse Glimmer 1.5 30B IQ8R, radiance fleet entry on Deleuze):
+glimmer-1.5-deleuze (Muse Glimmer 1.5 30B IQ8R, radiance fleet entry on Deleuze):
 vision is enabled (`mm-max-patches: 16384`). Live `/admin/fleet` publishes
 `reasoning_efforts: ["none", "minimal", "low", "medium", "high", "xhigh"]`,
 and wire `none` produced 0 reasoning tokens, so thinking is optional: this
