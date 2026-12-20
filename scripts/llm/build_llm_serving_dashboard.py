@@ -289,8 +289,7 @@ panels.append(timeseries(
 panels.append(timeseries(
     "Request rate per serving lane (LiteLLM view)",
     "Which engine lane LiteLLM actually routed to, derived from deployment api_base's service "
-    "hostname - reliable where requested_model is a catalogue alias (google/gemma-4-12b-it) "
-    "rather than the service name.",
+    "hostname - reliable where requested_model is a catalogue alias rather than the service name.",
     [("sum by (lane) (%s)" % lane("litellm_deployment_total_requests_total", rate=True), "{{lane}}")],
     12, y))
 y += 8

@@ -87,7 +87,7 @@ const CATALOGUE = {
       thinkingOptions: [{ id: 'minimal' }, { id: 'low' }, { id: 'medium' }, { id: 'xhigh' }],
     },
     {
-      id: 'cogito/glimmer-1.5-deleuze',
+      id: 'cogito/glimmer-1.5-iggy',
       thinkingOptions: [
         { id: 'none' },
         { id: 'minimal' },
@@ -202,7 +202,7 @@ for (const choice of [
   {},
   { model: LEAD_PROFILE.model },
   { model: 'cogito/flashnext-deleuze' },
-  { model: 'cogito/glimmer-1.5-deleuze' },
+  { model: 'cogito/glimmer-1.5-iggy' },
 ]) {
   test(`the daemon validator accepts what the plugin returns for ${JSON.stringify(choice)}`, async () => {
     const { outcome } = await apply(choice);
@@ -265,18 +265,19 @@ test('a profile that names a derived provider is never a default source', async 
   assert.equal(outcome.profileId, null);
 });
 
-test('the profile named lead wins among several lead-provider profiles', async () => {
+test('the preferred Neon Lead profile wins among several lead-provider profiles', async () => {
   const rival = { ...LEAD_PROFILE, id: 'other-lead', systemPrompt: 'Rival persona.' };
-  const { outcome } = await apply({}, paseoWith([rival, LEAD_PROFILE]));
-  assert.equal(outcome.profileId, 'lead');
+  const preferred = { ...LEAD_PROFILE, id: 'lead-neon' };
+  const { outcome } = await apply({}, paseoWith([rival, preferred]));
+  assert.equal(outcome.profileId, 'lead-neon');
   assert.equal(outcome.request.config.systemPrompt, PERSONA);
 });
 
-test('a renamed sole lead-provider profile is still the source of truth', async () => {
+test('a renamed sole opencode profile is not a lead default', async () => {
   const renamed = { ...LEAD_PROFILE, id: 'orchestrator' };
   const { outcome } = await apply({}, paseoWith([renamed, WORKER_PROFILE]));
-  assert.equal(outcome.profileId, 'orchestrator');
-  assert.equal(outcome.request.config.systemPrompt, PERSONA);
+  assert.equal(outcome.profileId, null);
+  assert.deepEqual(outcome.applied, []);
 });
 
 test('a renamed profile on a derived provider applies nothing', async () => {
@@ -286,15 +287,17 @@ test('a renamed profile on a derived provider applies nothing', async () => {
 });
 
 test('the renamed-profile fallback stays bounded to the intended root provider', async () => {
-  const renamed = { ...LEAD_PROFILE, id: 'orchestrator' };
+  const renamed = { ...LEAD_PROFILE, id: 'orchestrator', provider: 'antigravity' };
+  const providers = { ...PROVIDERS, antigravity: { enabled: true } };
 
-  const declared = await apply({}, paseoWith([renamed, WORKER_PROFILE]));
+  const declared = await apply({}, paseoWith([renamed, WORKER_PROFILE], providers), {}, 'antigravity');
   assert.equal(declared.outcome.profileId, 'orchestrator');
 
-  const undeclared = await apply({}, paseoWith([renamed], {}));
+  const undeclared = await apply({}, paseoWith([renamed], providers), {}, 'antigravity');
   assert.equal(undeclared.outcome.profileId, 'orchestrator');
 
-  const derivedRoot = await apply({}, paseoWith([renamed], { opencode: { extends: 'claude' } }));
+  const opencodeRenamed = { ...LEAD_PROFILE, id: 'orchestrator' };
+  const derivedRoot = await apply({}, paseoWith([opencodeRenamed], { opencode: { extends: 'claude' } }), {}, 'opencode');
   assert.deepEqual(derivedRoot.outcome.applied, []);
   assert.equal(derivedRoot.outcome.profileId, null);
 
@@ -349,7 +352,7 @@ test('a lead id on a derived descendant provider applies nothing', async () => {
 
 test('an ambiguous lead-provider set applies nothing', async () => {
   const first = { ...LEAD_PROFILE, id: 'orchestrator' };
-  const second = { ...LEAD_PROFILE, id: 'director', model: 'cogito/glimmer-1.5-deleuze' };
+  const second = { ...LEAD_PROFILE, id: 'director', model: 'cogito/glimmer-1.5-iggy' };
   const { outcome } = await apply({}, paseoWith([first, second, WORKER_PROFILE]));
   assert.deepEqual(outcome.applied, []);
   assert.equal(outcome.profileId, null);
@@ -521,9 +524,10 @@ test('a fresh session on the antigravity provider resolves the selectable Neon L
     systemPrompt: PERSONA,
   };
   const providers = { ...PROVIDERS, antigravity: { enabled: true } };
+  const inboxProfile = { ...neonProfile, id: 'inbox-evaluator', thinkingOptionId: 'low', systemPrompt: 'Evaluator.' };
   const { outcome } = await apply(
     {},
-    paseoWith([LEAD_PROFILE, neonProfile, WORKER_PROFILE], providers),
+    paseoWith([LEAD_PROFILE, neonProfile, inboxProfile, WORKER_PROFILE], providers),
     {},
     'antigravity',
   );
@@ -533,6 +537,13 @@ test('a fresh session on the antigravity provider resolves the selectable Neon L
   assert.equal(outcome.request.config.modeId, 'full-access');
   assert.equal(outcome.request.config.thinkingOptionId, 'high');
   assert.equal(outcome.request.config.systemPrompt, PERSONA);
+});
+
+test('an unmanaged coding profile is not a lead default on opencode', async () => {
+  const coding = { ...LEAD_PROFILE, id: 'coding', systemPrompt: 'Coding profile.' };
+  const { outcome } = await apply({}, paseoWith([coding, WORKER_PROFILE]));
+  assert.equal(outcome.profileId, null);
+  assert.deepEqual(outcome.applied, []);
 });
 
 test('the manifest is a directory plugin this daemon can load', async () => {

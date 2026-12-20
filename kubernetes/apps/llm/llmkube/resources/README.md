@@ -112,73 +112,6 @@ invalid beside type=Recreate. JSON Patch "add" replaces an existing
 object member and creates it when the member is absent.
 
 
-## `kubernetes/apps/llm/llmkube/resources/gemma-4-12b-amnesia.yaml`
-
-Gemma 4 12B (it) on Amnesia's RTX 5070 Ti - the preemptible local lane.
-
-Weights are served straight from the NFS cold tier (/model-source), the
-vision-cpu pattern: a single 12.7 GB Q8_0 file that lives entirely in VRAM
-once loaded, so the mmap page-in over LAN is a startup cost only and no
-node-local PVC is warranted. Staged by cache-prime-gemma-4-12b-v1.
-
-Q8_0 is the fp8-class fidelity tier: llama.cpp has no FP8 weight path and no
-FP8 checkpoint exists upstream; Q8_0 is the nearest fidelity/size point.
-
-VRAM budget (16303 MiB card, driver leaves ~15.8 GiB to the process):
-  weights 11.8 GiB + KV (q8_0) 2.15 GiB @ 32k + compute buffers ~1 GiB
-  ~= 15.0 GiB. 32768 is the guaranteed-fit window; plans/llm/
-  gemma-4-12b-amnesia-2026-10-07.md records the bench ladder toward 65k.
-  KV is cheap here because 40 of the 48 layers are sliding-window (1024):
-  q8 KV costs 2.15/4.25/8.4 GiB at 32k/64k/128k.
-
-Priority: LOW by standing design. Amnesia is the Fenrir gaming node; a
-Direwolf session pod carries gaming-interactive (20000, PreemptLowerPriority)
-and reclaims the card from this lane (llmkube-low, 1000) the moment one
-launches. Do not raise this.
-
-unsloth/gemma-4-12b-it-GGUF @ fc034cfff751157913579611efad8462ac1be606
-sha256 f20e7ff1be28c283eeeb18fc895733791c56a5851d5cd3fe9691b7f7d12afa72
-(verified at stage time by the cache-prime Job; pvc:// sources are
-already-staged read-only mounts, so the operator runs no download).
-
-Same pinned build the FlashNext Amnesia lane ran on this exact
-card/driver: gemma4 arch + the 2026-09-04 gemma4 vision fix + Gemma4 MTP
-are all in; CUDA arch 120a (Blackwell) is compiled in.
-
-Staged 2026-10-07 by manual/cache-prime-gemma-4-12b.yaml (all three
-sha256s verified OK in-job); unsuspended the same day.
-
-Was 768. Gemma needs non-causal attention over its vision prefix, and
-llama.cpp cannot split a non-causal batch: llama-context.cpp asserts
-(causal_attn || n_ubatch >= n_tokens_all). So n_ubatch is a hard ceiling on the
-image tokens of a single request, and an image over it aborts the server
-(exit 139) instead of answering. Measured 2026-10-23: 1280x960 = 539 image
-tokens was fine, 1920x1080 (~910 by the linear-in-area scaling this projector
-shows) killed the container. ubatch costs no KV - KV is sized by contextSize -
-and cannot exceed batchSize, so 1024 is the ceiling that costs nothing here.
-
-Unified multimodality: the 35M embedder projector. It stays on the CPU on
-purpose, unlike the Muse lane: this projector is 175 MiB F16 and encode-only
-(max_tokens: 1) costs 0.20 s at 320x240, 0.24 s at 640x480, 0.43 s at
-1280x960 - there is nothing to win by offloading it, and amnesia's 5070 Ti is
-the gaming GPU (2458 MiB free with this lane loaded), so keeping ~150 MiB of
-projector off it is the better trade. The catalogue now declares
-supportsVision: true (verified by colour round-trip 2026-10-22), so the old
-"text-only until verified" gate below no longer applies.
-
-Ceiling, not a tuning knob. --image-max-tokens only applies to projectors
-with dynamic resolution, and this one qualifies (image tokens scale linearly
-with pixel area), so this bounds the non-causal batch that uBatchSize above
-asserts on: 768 image tokens, 256 below uBatchSize, because the assert is on
-the whole batch rather than the image alone. Without a bound, any large
-enough screenshot (4K measures ~3600 tokens) re-triggers the exit-139 abort
-at any uBatchSize worth running. Raising this needs uBatchSize raised with it,
-and batchSize is the hard limit at 1024.
-
-Claim both time-sliced units so nothing else can consume the rest of
-the card's VRAM behind our back.
-
-
 ## `kubernetes/apps/llm/llmkube/resources/iggy-radiance-rccl-stage.yaml`
 
 HELD OUT of the kustomization since 2026-11-19 (see
@@ -821,10 +754,10 @@ Why this pin and not 2.4.0 (published six hours earlier): v2.4.1 fixes
 Engine::page_back_in (core/engine.cpp) to re-initialise the kvstream residency
 maps after a park discarded the elastic KV pool - 2.4.0 restored a parked model
 against fresh, uninitialised pages. Park/restore is this lane's hot path: all
-five entries displace each other through the one-at-a-time exclusive group on
+current entries displace each other through the one-at-a-time exclusive group on
 every cacheable swap. The audit over v2.3.0..v2.4.1 (112 commits) that lets the
 lane move without a single serve-key edit:
-  - RAD_FORMAT_VER is still 2 (abi/rad_format.h, both tags), so the five
+  - RAD_FORMAT_VER is still 2 (abi/rad_format.h, both tags), so the current
     containers on the PVC load under the same format gate; RAD_ABI_VERSION
     44 -> 46 is the plugin ABI (abi/rad_abi.h) and the plugins ship inside the
     image - cogito carries no out-of-tree plugin, so nothing is rebuilt.
@@ -844,7 +777,7 @@ lane move without a single serve-key edit:
     `radiance --check` (manual/radiance-241-preflight.yaml) still proves key
     acceptance only; container-format acceptance by the 2.4.1 plugins, weight
     presence and the pairing rule stay gated by the startup report on the roll.
-  - Per entry: muse's plugin files are untouched in this range; gemma4 lands
+  - Per entry: gemma4 lands
     MTP-drafter and IQR-expert arms for Gemma 4 MoE (heretic-ara is dense, and
     the probe's refuse-by-name list for retired linear forms is documented the
     same way at both tags); inkling2 gains its content-close fix (no more
@@ -936,14 +869,14 @@ Three consequences for whoever edits this file next:
    background, LOWEST priority first and LATER-IN-FILE FIRST among equals
    (Fleet::run's warm_ ordering, 2.3.0). Two live consequences, both checked
    2026-11-26 against the running lane: the FIRST entry of this file is the
-   one left resident (Deleuze's /health reads qwen3.8-flash-next "resident",
-   muse-glimmer "parked", flux-3-klein and gemma4-heretic "cold"), and the
+   one left resident (Deleuze's /health reads the first current entry "resident",
+   flux-3-klein and gemma4-heretic "cold"), and the
    warm-up does NOT load everything - §8.6 stops it once a load would have
    nowhere to put what it displaces, or once a warm load made something
    unload. So: append new entries at the END of `models:` so the agent lane
    stays the last-loaded and the new one is warm-loaded first (or skipped),
    and never before qwen3.8-flash-next. Warm-up reads each container it does
-   reach off the PVC (Muse: 33.15 GiB in 6.2 s at 5.7 GB/s), so a new entry
+   reach off the PVC, so a new entry
    lengthens the Ready window; the startup probe allows 180 x 10 s.
    Schedule pushes when the cards are free: waitForIdle: false means the
    restart lands mid-conversation.
@@ -984,8 +917,9 @@ vision tower), and the cards' 1.64/1.72 Gi of settled free is already the
 mover's lendable pool ("filled as it lends them"). Whether the raise
 recovers all 80 checkpoint slots is a boot-log question, not a promise.
 
-The Deleuze lane's radiance fleet file: five entries in one process (engine
-2.3.0). Its origin is the 1.16.0 -> 2.1.0 translation, staged before the
+The Deleuze lane's radiance fleet file currently serves `hy4-flash`,
+`mistral-5-nano`, `flux-3-klein`, `krea-2-turbo`, and `gemma4-heretic` in one
+process; Muse Glimmer 1.5 is served on Iggy. Its origin is the 1.16.0 -> 2.1.0 translation, staged before the
 InferenceService change, and the header inside the YAML still stamps 2.1.0 for
 that reason - provenance for where the flag-to-key translation came from, not a
 claim about the image. Gate every edit with manual/radiance-23-preflight.yaml

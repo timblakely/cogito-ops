@@ -193,18 +193,11 @@ above belongs in this comment block, below the JSON, where it is inert.
 heretic-deleuze (Gemma 4 31B heretic-ara i8g, same radiance 2.2.0 fleet, read
 live 2026-11-20): reasoning true with reasoning_efforts null, so the ladder is
 empty and thinking is mandatory. A one-word answer put 35 of 37 completion
-tokens into reasoning_content - same omission rule as glimmer-1.5-deleuze below it.
+tokens into reasoning_content.
 
-glimmer-1.5-deleuze (Muse Glimmer 1.5 30B IQ8R, radiance fleet entry on Deleuze):
-vision is enabled (`mm-max-patches: 16384`). Live `/admin/fleet` publishes
-`reasoning_efforts: ["none", "minimal", "low", "medium", "high", "xhigh"]`,
-and wire `none` produced 0 reasoning tokens, so thinking is optional: this
-ConfigMap mirrors all six levels in `supported_efforts` with `mandatory: false`.
-The fleet's `reasoning-effort-map: {max: xhigh}` only aliases `max`; use a
-named level rather than pinning that alias from a client.
-
-google/gemma-4-12b-it: same shape - none -> 0 chars, xhigh ~ omitted. ->
-["none"].
+glimmer-1.5-iggy (Muse Glimmer 1.5 30B NVFP4, raw vLLM Deployment/Service on Iggy):
+the LiteLLM route mirrors the deployment's 1048576-token context, vision/tool support,
+and six reasoning levels.
 
 Inkling 2 Mini (radiance 2.3.0): upstream chat_template.jinja maps none=0,
 minimal=0.1, low=0.2, medium=0.7, high=0.9 (default), xhigh/max=0.99.

@@ -384,7 +384,7 @@ class SharedSourceFiles(unittest.TestCase):
 
     def test_lead_prompt_file_matches_shared_lead_bundle_reference(self):
         shared = json.loads((self.SHARED_DIR / "profiles.json").read_text())
-        lead = next(p for p in shared["agentProfiles"] if p["id"] == "lead")
+        lead = next(p for p in shared["agentProfiles"] if p["id"] == "lead-neon")
         prompt = (self.SHARED_DIR / lead["systemPromptFile"]).read_text()
         self.assertTrue(prompt.strip())
         self.assertNotIn("[paseo-plugin-genui]", prompt)
@@ -395,9 +395,9 @@ class SharedSourceFiles(unittest.TestCase):
         from paseo_effective import effective_paseo
         expected = {
             "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml":
-                ["lead", "lead-neon", "worker", "inbox-evaluator"],
+                ["lead-neon", "worker", "inbox-evaluator"],
             "kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml":
-                ["lead", "lead-neon", "worker"],
+                ["lead-neon", "worker"],
         }
         for app, ids in expected.items():
             with self.subTest(overlay=app):
@@ -407,8 +407,7 @@ class SharedSourceFiles(unittest.TestCase):
                 self.assertTrue(all(profile["notes"].strip() for profile in managed))
                 self.assertEqual(config["daemon"]["relay"], {"enabled": False})
                 by_id = {profile["id"]: profile for profile in managed}
-                self.assertIn("systemPrompt", by_id["lead"])
-                self.assertEqual(by_id["lead-neon"]["systemPrompt"], by_id["lead"]["systemPrompt"])
+                self.assertIn("create_agent", by_id["lead-neon"]["systemPrompt"])
                 self.assertNotIn("systemPrompt", by_id["worker"])
                 if "inbox-evaluator" in by_id:
                     self.assertTrue(by_id["inbox-evaluator"]["systemPrompt"].strip())
@@ -424,8 +423,9 @@ class SharedSourceFiles(unittest.TestCase):
         self.assertNotIn("inbox-evaluator", coder_ids)
         evaluator = next(profile for profile in admin["daemon"]["agentProfiles"]
                          if profile["id"] == "inbox-evaluator")
-        self.assertEqual(evaluator["provider"], "opencode")
-        self.assertEqual(evaluator["model"], "cogito-sub/gpt-6-astra")
+        self.assertEqual(evaluator["provider"], "antigravity")
+        self.assertEqual(evaluator["model"], "gemini-4-neon")
+        self.assertEqual(evaluator["modeId"], "full-access")
         self.assertEqual(evaluator["thinkingOptionId"], "low")
         self.assertNotIn("hosts", evaluator)
         from paseo_effective import role_overlay

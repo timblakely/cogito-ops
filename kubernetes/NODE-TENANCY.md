@@ -19,7 +19,7 @@ in namespace `llm` is not necessarily a GPU workload.
 ## Gaming reclamation
 
 Keep `gaming-interactive=20000` with `PreemptLowerPriority`. Both Steam and
-Test Ball use it. ComfyUI remains at 5000; Gemma remains at 1000. Amnesia's
+Test Ball use it. ComfyUI remains at 5000; the retired Gemma lane is removed. Amnesia's
 single physical GPU advertises two time-sliced units; a heavy ML tenant requests
 both, and a gaming session requests one each for its app and Wolf containers.
 Gaming therefore preempts either ML tenant through the existing scheduler

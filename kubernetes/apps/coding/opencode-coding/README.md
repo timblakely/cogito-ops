@@ -50,7 +50,7 @@ rollout, not for source compilation.
 | Network egress | unrestricted | CoreDNS + selected LiteLLM:4000, BuildKit:1234, handoff broker:8080 and Zot:8080 pods + **public web 80/443**, excluding private/management ranges |
 | Network ingress | unrestricted | envoy-internal data-plane pods only, 4096/6767 |
 | UI auth | Pocket ID client `opencode` | Pocket ID client `opencode-coding`, own minted Secret |
-| Paseo catalog | lead + worker profiles | the same lead + worker bundles, generated from the same shared source; role notes carry no gateway URLs |
+| Paseo catalog | lead-neon + worker profiles | the same Neon Lead + worker bundles, generated from the same shared source; role notes carry no gateway URLs |
 
 ## Shared Paseo profiles
 
@@ -58,7 +58,7 @@ Both OpenCode hosts run the same managed Paseo bundles. Kustomize generates the
 `opencode-profiles` ConfigMap in `llm` and `coding` from one source --
 `services/opencode/profiles/profiles.json` plus `lead-system-prompt.md` -- and
 this namespace's `paseo-role-config.yaml` holds only the coding role overlay: the
-`lead` and `worker` `profileNotes` and a `removeProfiles` list. The
+`lead-neon` and `worker` `profileNotes` and a `removeProfiles` list. The
 `configure-paseo` initContainer mounts the shared files read-only at
 `/etc/opencode/profiles` and the overlay read-only at `/etc/paseo/role.json`, and
 `configure-paseo.py` merges them into `/home/opencode/.paseo/config.json` before
@@ -68,13 +68,13 @@ by the shared source, so it survives the merge untouched.
 One visible consequence of adopting the shared source: the shared plugin block
 enables the `lead-defaults` plugin on both hosts, and this host's previous managed
 template enabled only the GenUI plugin. After adoption, a fresh session on the
-`opencode` provider launches as Lead -- the plugin fills `model`, `modeId`,
+`antigravity` provider launches as Neon Lead -- the plugin fills `model`, `modeId`,
 `thinkingOptionId`, `providerOptions` and prepends the Lead mandate, and the
 carried-over `coding` profile keeps its id but no longer claims the default. That
 is the intended shared-profile design: delegated fresh sessions start as Lead.
 Sessions that explicitly pick `coding` or any other profile behave exactly as
 before. The adoption acceptance check is a fresh session's launch log line
-`[lead-defaults] provider=opencode profile=lead applied=…` whose `applied` list
+`[lead-defaults] provider=antigravity profile=lead-neon applied=…` whose `applied` list
 joins the keys `model`, `modeId`, `thinkingOptionId`, `providerOptions` and
 `systemPrompt` with `+`.
 

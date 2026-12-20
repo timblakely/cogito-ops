@@ -257,8 +257,7 @@ class ModelCatalogue(unittest.TestCase):
         self.assertEqual(self.profiles["lead-neon"]["model"], "gemini-4-neon")
         self.assertEqual(self.profiles["lead-neon"]["modeId"], "full-access")
         self.assertEqual(self.profiles["lead-neon"]["thinkingOptionId"], "high")
-        self.assertEqual(self.profiles["lead-neon"]["systemPrompt"],
-                         self.profiles["lead"]["systemPrompt"])
+        self.assertIn("create_agent", self.profiles["lead-neon"]["systemPrompt"])
         worker = providers["opencode-worker"]
         self.assertEqual(worker["extends"], "opencode")
         self.assertFalse(worker["paseoTools"]["enabled"])
@@ -268,14 +267,13 @@ class ModelCatalogue(unittest.TestCase):
                           for model in providers["opencode"]["models"]])
 
         expected = {}
-        for provider, block in self.coding["providers"].items():
-            for alias, model in block["models"].items():
-                reasoning = model["capabilities"].get("reasoning", {})
-                if "variants" in model:
-                    efforts = [v["id"] for v in model["variants"]]
-                else:
-                    efforts = reasoning.get("effort", [])
-                expected[f"{provider}/{alias}"] = efforts
+        for alias, model in self.coding["providers"]["cogito"]["models"].items():
+            reasoning = model["capabilities"].get("reasoning", {})
+            if "variants" in model:
+                efforts = [v["id"] for v in model["variants"]]
+            else:
+                efforts = reasoning.get("effort", [])
+            expected[f"cogito/{alias}"] = efforts
         for provider_id in ("opencode", "opencode-worker"):
             offered = providers[provider_id]["models"]
             with self.subTest(provider=provider_id):
@@ -284,18 +282,19 @@ class ModelCatalogue(unittest.TestCase):
                     self.assertEqual([t["id"] for t in model["thinkingOptions"]],
                                      expected[model["id"]])
                 default = [m["id"] for m in offered if m.get("isDefault")]
-                profile = self.profiles["lead" if provider_id == "opencode" else "worker"]
-                self.assertEqual(default, [profile["model"]])
-                self.assertEqual(profile["provider"], provider_id)
-                self.assertEqual(profile["modeId"], "build")
-                self.assertTrue(profile["options"]["auto_accept"])
+                if provider_id == "opencode":
+                    self.assertEqual(default, [self.coding["model"]])
+                else:
+                    profile = self.profiles["worker"]
+                    self.assertEqual(default, [profile["model"]])
+                    self.assertEqual(profile["provider"], provider_id)
+                    self.assertEqual(profile["modeId"], "build")
+                    self.assertTrue(profile["options"]["auto_accept"])
         self.assertNotIn("systemPrompt", self.profiles["worker"])
-        self.assertEqual(self.profiles["lead"]["thinkingOptionId"], "high")
         self.assertEqual(self.profiles["worker"]["thinkingOptionId"], "high")
 
     def test_worker_notes_stay_on_native_tools(self):
-        for blob in (self.profiles["worker"]["notes"], self.profiles["lead"]["notes"],
-                     self.profiles["lead-neon"]["notes"]):
+        for blob in (self.profiles["worker"]["notes"], self.profiles["lead-neon"]["notes"]):
             for forbidden in ("find_tool", "call_tool", "vmcp", "4483",
                               "cluster.local"):
                 self.assertNotIn(forbidden, blob)
@@ -532,9 +531,9 @@ class InboxDiscoverability(unittest.TestCase):
             self.assertNotIn(privileged, self.guide)
 
     def test_lead_notes_point_at_the_route_without_a_credential(self):
-        self.assertIn("/etc/opencode/inbox/client.py", self.notes["lead"])
-        self.assertIn("/etc/opencode/inbox/README.md", self.notes["lead"])
-        self.assertNotIn("token", self.notes["lead"])
+        self.assertIn("/etc/opencode/inbox/client.py", self.notes["lead-neon"])
+        self.assertIn("/etc/opencode/inbox/README.md", self.notes["lead-neon"])
+        self.assertNotIn("token", self.notes["lead-neon"])
 
 
 class BuildKitCapability(unittest.TestCase):
@@ -844,10 +843,10 @@ class LeadDefaultsLaunchDefaultOnCoding(unittest.TestCase):
                           "path": "/opt/paseo-lead-defaults/lead-defaults",
                           "enabled": True})
 
-    def test_lead_is_a_managed_profile_and_coding_is_not(self):
-        self.assertIn("lead", shared_source()["managedProfiles"])
+    def test_neon_lead_is_a_managed_profile_and_coding_is_not(self):
+        self.assertIn("lead-neon", shared_source()["managedProfiles"])
         self.assertNotIn("coding", shared_source()["managedProfiles"])
-        self.assertIn("lead", profile_map(self.paseo))
+        self.assertIn("lead-neon", profile_map(self.paseo))
 
     def test_genui_plugin_survives_alongside_lead_defaults(self):
         self.assertIn("genui", self.paseo["plugins"])

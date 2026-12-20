@@ -28,9 +28,11 @@ class GlmRetirementGuards(unittest.TestCase):
     def test_fleet_without_glm_or_retired_models(self):
         fleet, _, _ = documented_fleet()
         self.assertEqual(list(fleet["models"]), [
-            "hy4-flash", "qwen4-35b-a3b", "mistral-5-nano", "flux-3-klein",
-            "krea-2-turbo", "gemma4-heretic", "muse-glimmer-1.5",
+            "hy4-flash", "mistral-5-nano", "flux-3-klein",
+            "krea-2-turbo", "gemma4-heretic",
         ])
+        self.assertNotIn("qwen4-35b-a3b", fleet["models"])
+        self.assertNotIn("muse-glimmer-1.5", fleet["models"])
         self.assertNotIn("kernels", fleet["server"])
         self.assertTrue(set(fleet["groups"]["one-at-a-time"]["exclusive"])
                         <= set(fleet["models"]))

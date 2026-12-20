@@ -63,8 +63,8 @@ Subscription models ride the dedicated `hermes-subscription` virtual key and are
 deliberately absent from the shared `hermes` key: LiteLLM
 filters `/v1/models` by key scope, so leaving them on `hermes` made a
 chat-completions client discover them *and* its Responses provider list them again.
-Paseo/OpenCode serve these models through the separate `cogito-sub` Responses block because
-Astra and Sol require the Responses API for tool calls. The per-model effort
+OpenCode serves these models through the separate `cogito-sub` Responses block because
+Astra and Sol require the Responses API for tool calls; Paseo does not advertise them. The per-model effort
 lists are published by `model-caps.yaml`; do not create one LiteLLM alias per
 effort. Subscription usage is reported as zero-dollar spend by LiteLLM, so a
 virtual key's dollar budget does not limit subscription requests.
@@ -154,18 +154,6 @@ Advertising **more** than a backend whose context the validator can read is
 always an error and has no annotation: the client is told it may send a prompt
 vLLM will refuse.
 
-## `kubernetes/apps/llm/litellm/app/models/coder.yaml`
-
-Mirrors the radiance fleet's `max-model-len: 262144` pin for the
-qwen3.8-flash-next entry — the same hand-mirrored value as
-flashnext-deleuze.yaml (llmkube's generic runtime carries no
-contextSize/vllmConfig, so validate-llm-catalogue.py cannot check this
-mirror). Retired 2026-11-20: this alias used to point at the
-qwen3-8-awq-iggy vLLM lane on Iggy's 3090 with a 65536 fp8-KV ceiling;
-that lane is parked and its weights are on NAS archive. Change this
-number only together with the fleet pin, in the same commit.
-
-
 ## `kubernetes/apps/llm/litellm/app/models/embedder.yaml`
 
 Retrieval-floor alias (Track B): served from kristeva's A380, published at
@@ -176,7 +164,7 @@ preemptible hardware. Zero costs keep the free tier legible.
 ## `kubernetes/apps/llm/litellm/app/models/flashnext-deleuze.yaml`
 
 Backend: the `qwen3.8-flash-next` entry of the Radiance 2.x fleet on Deleuze -
-the agent lane, one process with muse-glimmer-1.5, flux-3-klein and gemma4-heretic,
+the agent lane, one process with the other current fleet entries,
 tp 2 on both Radeon AI PRO R9700s. This file carried no vision claim for a
 reason: until 2026-11-25 the entry ran `mm-max-patches: 0` and refused every
 image with 501 "image input requires a vision encoder; this model was loaded
@@ -221,108 +209,12 @@ RADIANCE_API_KEY through the radiance-api-key Secret - see
 PROXY_MASTER_KEY, so no key literal sits in git on either side of this hop.
 
 
-## `kubernetes/apps/llm/litellm/app/models/qwen4-35b-deleuze.yaml`
+## `kubernetes/apps/llm/litellm/app/models/glimmer-1.5-iggy.yaml`
 
-Backend: the `qwen4-35b-a3b` entry of the same Radiance 2.11.0 fleet on Deleuze,
-serving `/models/radiance/qwen4/qwen4-35b-a3b-iq4r-v4-df2.rad` at tp 2 with int8
-KV. Its 43,512,446,976-byte container is pinned at
-`StillDeadcode/qwen4-35b-a3b-iqr-v4@d9d4be884da6da7b7b80cdc77fd3de6c38202bee`,
-sha256 `22a77600f3848e6697bef8ca68754bc30a5f8e51a539c4a38ae07a61c35d2c43`.
-`maxInputTokens` mirrors the fleet's hand-mirrored `max-model-len: 262144`;
-llmkube's generic runtime carries no contextSize, so the validator cannot check
-this pair.
-
-The entry joins `one-at-a-time.exclusive` and is preloaded; `hy4-flash` is now
-cold with `ttl: 15m`, so one displaces the other on the same card pair. The
-19.07 GiB PLE table uses `ngram-placement: disk` rather than `ram`: the pod's
-112Gi memory limit is enough, but the fleet already pins 32 Gi of host pools and
-the lane's other entries reserve host RAM, and disk is what the existing
-`hy4-flash` and `qwen3.8-flash-next` entries use. Vision is on and
-`mm-max-patches: 4096`; `thinking_levels` and `model-caps.yaml` both publish
-`none`, `low`, `high`, `xhigh` (the container's Qwen4 template levels, with
-`none` as thinking off), and the alias pins no `reasoning_effort`, so a client
-may choose among them.
-
-## `kubernetes/apps/llm/litellm/app/models/gemma-4-12b.yaml`
-
-The preemptible Amnesia lane's passthrough alias (HF-style name, like the
-Qwen one). Best-effort by design: a Fenrir game launch on Amnesia preempts
-this backend (gaming-interactive 20000 vs llmkube-low 1000), so the proxy
-may see the backend vanish mid-session. Deliberately NO fallback: the
-validator's preemptible rule keys off the cogito.dev/preemptible annotation
-and this lane has no same-model peer to fall back to; consumers choose it
-knowingly.
-
-maxInputTokens mirrors contextSize in
-llmkube/resources/gemma-4-12b-amnesia.yaml exactly (32768 = the measured
-guaranteed fit of Q8_0 + q8 KV on the 16 GB card; the bench ladder up from
-there is tracked in plans/llm/gemma-4-12b-amnesia-2026-10-07.md).
-
-Vision gate closed 2026-10-22. The lane mounts its matched projector
-(llmkube/resources/gemma-4-12b-amnesia.yaml: --mmproj mmproj-F16.gguf
---no-mmproj-offload) and llama-server logs "loaded multimodal model".
-Round-trip through this alias with a generated PNG carrying a random
-colour from an 8-colour palette: 320x240 green -> "Green", purple ->
-"Purple" (1.6-3.3s each, prompt_tokens 113 with image vs 31 text-only,
-+82). The text-only control on the same prompt answered "please provide
-the image", so the correct colours are not guesses. The plan's
-supportsVision-absent gate (plans/llm/gemma-4-12b-amnesia-2026-10-07.md)
-required exactly this proof.
-
-
-## `kubernetes/apps/llm/litellm/app/models/glimmer-1.5-deleuze.yaml`
-
-Backend: the `muse-glimmer-1.5` entry of the Radiance fleet on Deleuze
-(InferenceService/radiance, runtime generic, tp 2 on both Radeon AI PRO
-R9700s) - Muse Glimmer 1.5 30B IQ8R,
-/models/radiance/muse-glimmer-1.5-30b-iq8r.rad. This is NOT the retired
-Iggy llama.cpp lane that served `Muse-Glimmer-30B` (deregistered 2026-11-20,
-weights archived on the NAS); same model lineage, one card pair, one live
-route - name the lane when talking about it.
-
-apiBase is the SAME Service as `flashnext-deleuze`, because the fleet is one
-radiance process serving all its entries on one port. Consequence of the
-fleet's `one-at-a-time` exclusive group: a request here displaces
-qwen3.8-flash-next because the two cannot share the card pair. `ttl: 15m`
-on the Muse entry hands the cards back when idle. This route is therefore a
-deliberate, visible lane switch, not a free extra model.
-
-maxInputTokens mirrors the fleet's `max-model-len: 262144`. llmkube's generic
-runtime carries no contextSize/vllmConfig, so
-scripts/validate-llm-catalogue.py cannot see the backend value and cannot
-check this mirror - it is hand-mirrored from the `[muse-glimmer-1.5]` fleet
-entry, same as `flashnext-deleuze` above it.
-
-supportsVision is true: the fleet entry declares `mm-max-patches: 16384`, so
-the ViT path is enabled for this model. Route images here only where the new
-vision path has been exercised.
-
-Reasoning: live `/admin/fleet` publishes six named levels -
-`none`/`minimal`/`low`/`medium`/`high`/`xhigh` - and wire `none` returned 0
-reasoning tokens, so thinking is optional. All six are mirrored in
-../../model-caps.yaml with `mandatory: false`. The fleet's
-`reasoning-effort-map: {max: xhigh}` only aliases `max`. `default-max-tokens`
-and `max-tokens-cap` are both 16384 and `maxOutputTokens` matches them.
-
-`muse-glimmer-1.5` is the fleet entry name, which in radiance 2.x IS the
-served model id (served-model-name is gone). `muse` and `muse15` are also
-registered as lane-side aliases; use the canonical id here so LiteLLM's
-request names exactly what /v1/models publishes.
-
-Same os.environ/ indirection and the same bearer as `flashnext-deleuze`:
-one radiance process, one key. The value lives in 1Password
-(kubernetes/Radiance, field API_KEY), reaches the proxy as RADIANCE_API_KEY
-from the radiance-api-key Secret, and no key literal sits in git.
-
-Matches the sibling alias on the same lane: a displaced entry has to
-reload inside the lane's `load-timeout: 600s`, and a reasoned essay at
-~73 tok/s on one stream needs its own room on top of that.
-
-The engine's own capability banner for this entry: chat, tools, reasoning,
-grammar, logprobs true; image false. Upstream's container card lists tool
-calls among "not checked", so this claim is the engine's, not a measured
-round trip - re-verify with a tools array before trusting it blind.
-
+Muse Glimmer 1.5 30B NVFP4 on Iggy's raw vLLM Deployment/Service. The route uses
+`openai/muse-glimmer-1.5` at `http://muse-glimmer-15-iggy.llm.svc.cluster.local:8080/v1`,
+with a 1048576-token input mirror, 16384 output tokens, vision/tool calling, and the
+six reasoning levels published by the deployment.
 
 ## `kubernetes/apps/llm/litellm/app/models/heretic-deleuze.yaml`
 
@@ -335,8 +227,8 @@ src/gemma-4-31b-it-heretic-ara). Chosen over the same author's 20 GiB a4
 build on its published numbers: mean KL 0.00249 vs 0.0529 and 98.7% vs 94.4%
 top-token agreement against bf16.
 
-apiBase is the SAME Service as `flashnext-deleuze` and `glimmer-1.5-deleuze`: the
-fleet is one radiance process serving four entries on one port, and all three
+apiBase is the SAME Radiance Service as the other local fleet aliases: the
+fleet is one radiance process serving the current entries on one port, and all
 LLM entries sit in the fleet's `one-at-a-time` exclusive group. tp 2 means
 this entry wants BOTH cards, so selecting it is a deliberate, visible lane
 switch, not a free extra model. Measured on this lane 2026-11-20: Gemma loads
@@ -372,8 +264,7 @@ one now.
 
 Reasoning: the engine publishes `reasoning: true` with `reasoning_efforts:
 null` - thinking is always on and no named level exists, so omit reasoning
-fields on the wire (mirrored in ../../model-caps.yaml, as for
-`glimmer-1.5-deleuze`) and add NO reasoning_override on the wire. It is a verbose
+fields on the wire (mirrored in ../../model-caps.yaml) and add NO reasoning_override on the wire. It is a verbose
 reasoner: a one-word answer spent 35 of 37 completion tokens in
 `reasoning_content`, so `maxOutputTokens` stays generous or `content` arrives
 empty.
@@ -495,10 +386,8 @@ never send anything else.
 
 ## `kubernetes/apps/llm/litellm/app/models/kustomization.yaml`
 
-Retired 2026-11-20: qwen3-8-27b, muse-glimmer-30b and maya-m (the Iggy
-lanes) are deregistered here so Flux prunes their LiteLLMModels; their
-weights stay archived on the NAS.
-
+The Kustomization registers the current local aliases and the eight ChatGPT subscription
+models. Deleted model files are not listed.
 
 ## `kubernetes/apps/llm/litellm/app/models/reranker.yaml`
 
@@ -512,45 +401,6 @@ path itself).
 
 ## `kubernetes/apps/llm/litellm/app/models/worker.yaml`
 
-Role alias (routing teardown S11 / plan.md T1.2): the mechanical delegate -
-yaml edits, bash, file work, limited coding. Points at the Deleuze radiance
-fleet's qwen3.8-flash-next entry (same Service as `flashnext-deleuze`; the
-Iggy vLLM lane it used to target is retired, weights on NAS archive).
-Thinking defaults low: worker
-turns are many and mechanical, and thinking tokens are latency multiplied by
-turn count. Zero costs keep the free/paid split legible in the dashboard.
-
-Deliberate under-declaration: the backend serves 262144, this alias
-advertises less on purpose, so the validator's context mirror accepts
-the gap instead of failing it. Without this annotation any mismatch
-against the backend is an error.
-
-Held at 65536 against a 262144-serving backend on purpose: fan-out
-stays cheap and the delegate role never needs the full window.
-Retired 2026-11-20: this alias used to point at the qwen3-8-awq-iggy
-vLLM lane, whose real ceiling WAS 65536 (fp8 KV on one 3090); that lane
-is parked and its weights are on NAS archive, so the number below now
-tracks a deliberate budget, not a backend limit. Raise it in the same
-change if the role ever needs more.
-
-Advisory, not a guard rail - verified 2026-08-28: a 257,600-token prompt
-sent to this alias was ACCEPTED and answered. LiteLLM publishes
-max_input_tokens as capability metadata for clients to plan against and
-enforces only the backend's real ceiling. A client that ignores it gets
-a four-minute prefill, not a 400.
-
-ONE level, and it is the one pinned in params.additional above - not
-the levels the chat template knows. thinking_levels answers "what can a
-CLIENT actually choose here", and on this alias the answer is nothing:
-verified 2026-08-28 that LiteLLM's server-side reasoning_effort
-overwrites whatever a client puts in chat_template_kwargs.
-
-Listing the pinned level alone leaves a client offering
-exactly the two outcomes that are real: this effort, or thinking off -
-`enable_thinking: false` is NOT overwritten, since the pin does not set
-it, and does zero the reasoning output (verified same day).
-
-Raising the level for a whole role is a change to this alias's reasoning_effort, not a client
-setting. A caller who wants to choose per-request should use
-flashnext-deleuze directly, which advertises the full ladder.
-
+Role alias for mechanical delegates. It mirrors `mistral-5-nano-deleuze`: the same
+Radiance backend, `openai/mistral-5-nano`, timeout, reasoning parameters, and
+1048576-token context. The `worker` LiteLLMVirtualKey continues to scope only `worker`.

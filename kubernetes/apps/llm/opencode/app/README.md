@@ -247,12 +247,11 @@ Where the numbers came from:
     ladder is MEASURED on the wire, not copied: none/minimal/low/medium/xhigh
     return 200 while `high` and `max` 400 out of the chat template ("It takes
     'low', 'medium' and 'xhigh'; 'none' and 'minimal' turn thinking off").
-    `glimmer-1.5-deleuze` gets `reasoning.supported` with six explicit variants -
+    `glimmer-1.5-iggy` gets `reasoning.supported` with six explicit variants -
     none/minimal/low/medium/high/xhigh - matching its caps `supported_efforts`;
     wire `none` was verified to produce 0 reasoning tokens. `heretic-deleuze`
     has no named level and no toggle (empty caps), so an effort there would be
-    a control that does nothing. `google/gemma-4-12b-it` gets only the Off
-    toggle, its one verified level.
+    a control that does nothing.
   - Inkling's seven explicit variants send the upstream named reasoning_effort
     values unchanged. `none` is minimum effort, not a guaranteed off switch;
     `max` aliases `xhigh`, and omitting effort retains the runtime's high default.
@@ -287,10 +286,9 @@ Where the numbers came from:
     `max_tokens` comes back `content: ""` with the entire budget spent in
     `reasoning_content`.
 
-`coder` is gone at the operator's request — same served model as
-`flashnext-deleuze`, so it only doubled a picker row — and `gemma-4-12b` is
-reachable but preemptible by a game launch on Amnesia. Changing anything in
-this ConfigMap restarts the pod (Reloader) and drops in-flight agent sessions.
+`glimmer-1.5-iggy` uses the raw vLLM Service on Iggy rather than the Radiance
+fleet. Changing anything in this ConfigMap restarts the pod (Reloader) and
+drops in-flight agent sessions.
 
 `agents` in mcp.servers is the ToolHive search gateway (VirtualMCPServer
 `agents`, kubernetes/apps/llm/toolhive/vmcp/): it answers with exactly two
@@ -321,9 +319,9 @@ means; these rules stop casual read-tool exposure, not exfiltration.
 ## `kubernetes/apps/llm/opencode/app/paseo-role-config.yaml`
 
 This ConfigMap is the administration host's role overlay, nothing more:
-`profileNotes` for the managed `lead` and `worker` profiles and an optional
+`profileNotes` for the managed `lead-neon` and `worker` profiles and an optional
 `removeProfiles` list. The provider catalogue, plugin entries, daemon settings and
-the two managed launch bundles live in `services/opencode/profiles/profiles.json`,
+the managed launch bundles live in `services/opencode/profiles/profiles.json`,
 which Kustomize generates as the `opencode-profiles` ConfigMap in this namespace
 and in `coding` from the same files; the Lead prompt is
 `services/opencode/profiles/lead-system-prompt.md`. `configure-paseo.py` merges
@@ -336,8 +334,8 @@ unmanaged profiles and unmanaged plugin entries — a hand-edited daemon key tha
 exists only in the live file (`appendSystemPrompt`, a relay host, a log level) is
 reset at every restart, so anything durable belongs in the shared source.
 `removeProfiles` exists twice with different scope: the overlay's list removes
-that namespace's operator profiles, and the shared source's top-level list —
-deliberately empty — would remove the same profile on both hosts. Editing the
+that namespace's operator profiles, and the shared source's top-level list removes
+the same profiles on both hosts. Editing the
 overlay or the shared source restarts the pod through the Reloader and takes every
 Paseo session with it; the mounted source directory is a projected volume that
 kubelet updates in place under a running pod, but nothing re-reads it before that
@@ -457,10 +455,9 @@ flat view, top-level `agentProfiles` and `providers`, not the `daemon` and `agen
 nesting this file uses -- and fills only what the launch left unset: model,
 modeId, options and systemPrompt, plus the thinking option only when the model
 that will run is the profile's own model. A request that names a different model
-keeps its own default reasoning effort, because 4 of the 13 catalogued models have
-no `high` option at all (cogito/flashnext-deleuze, cogito/glimmer-1.5-deleuze,
-cogito/heretic-deleuze, cogito/gemma-4-12b) and the daemon's configuration
-validator rejects a thinking option the selected model does not offer. Explicit
+keeps its own default reasoning effort, because `cogito/heretic-deleuze` has no
+`high` option and the daemon's configuration validator rejects a thinking option
+the selected model does not offer. Explicit
 selection, a caller-supplied prompt and explicit controls still win, and nothing is
 applied twice on reopen because the stored config already carries the prompt. The
 plugin directory holds no prompt text.
@@ -480,22 +477,21 @@ promptLength=N` on the paseo container (lengths only, never prompt text), so a p
 plugin declines to touch is visible instead of silent.
 
 Workers stay clean by provider targeting, not by profile name: the bundle applies
-only on the built-in opencode root provider, so opencode-worker (which extends
-opencode), a fork of it, and a `lead`-id profile pointed at either receive
-nothing, and a sole profile on an unrelated root provider is never a default
-source. Renaming the profile keeps working on that root; renaming the root
-provider turns the plugin off rather than letting it guess.
+only on the built-in `opencode` and `antigravity` root providers, with `lead-neon`
+preferred, so opencode-worker (which extends opencode), a fork of it, and a
+mispointed profile receive nothing, and a sole profile on an unrelated root
+provider is never a default source. Renaming the profile keeps working on that
+root; renaming the root provider turns the plugin off rather than letting it guess.
 `daemon.appendSystemPrompt` remains absent on purpose -- it is host-wide with no
 provider condition, so any wording there is handed to workers too.
 
-`opencode` marks cogito-sub/gpt-6.1-sol `isDefault` and marks its `high`
-thinking option default, so a client with no stored preferences, and a request
-with no model, resolve through the daemon's catalogue default and
-defaultThinkingOptionId to the same launch the Lead profile describes.
-`opencode-worker` marks cogito/mistral-5-nano-deleuze `isDefault` with no default
-thinking option, so the catalogue alone would launch a worker at the runtime's
-own effort; the managed Worker bundle is what pins `high`, matching what this
-host has actually been running. opencode-config.yaml's own `model` is unchanged:
+`opencode` marks `cogito/hy4-flash-cast-deleuze` `isDefault` and marks its `high`
+thinking option default. `antigravity` marks `gemini-4-neon` `isDefault` and its
+`high` thinking option default for `lead-neon`; the administration-only evaluator
+uses the same model at low effort when selected. `opencode-worker` marks
+cogito/mistral-5-nano-deleuze `isDefault` with no default thinking option, so the
+catalogue alone would launch a worker at the runtime's own effort; the managed
+Worker bundle is what pins `high`. opencode-config.yaml's own `model` is unchanged:
 it applies to direct OpenCode use, while Paseo always sends a model once one is
 resolved.
 
@@ -589,20 +585,20 @@ image-only rolls.
    `opencode-profiles` read-only at `/etc/opencode/profiles`,
    `paseo-role-config` read-only at `/etc/paseo/role.json`, no `paseo-config`
    mount, three-argument init arguments. The administration host is untouched.
-4. Verify the coding host: `lead` and `worker` in
+4. Verify the coding host: `lead-neon` and `worker` in
    `/home/opencode/.paseo/config.json` match the shared bundles, the unmanaged
    `coding` profile is still carried over, `mcp.servers` is still empty in
    `/home/opencode/.config/opencode/opencode.json`, no administration mount or
-   credential is present, a Lead session renders GenUI, and a
+   credential is present, a Neon Lead session renders GenUI, and a
    `opencode-worker/cogito/mistral-5-nano-deleuze` `create_agent` launch completes
    native file, search and shell work. Accept the changed default explicitly:
-   `lead-defaults` is now active on this host, so a fresh `opencode`-provider
-   session must log `lead-defaults: profile=lead applied=modeId,model,providerOptions,systemPrompt,thinkingOptionId`
-   and launch as Lead on the Lead pin — that is the approved shared-profile
+   `lead-defaults` is now active on this host, so a fresh `antigravity`-provider
+   session must log `lead-defaults: profile=lead-neon applied=modeId,model,providerOptions,systemPrompt,thinkingOptionId`
+   and launch as Neon Lead on the Neon pin — that is the approved shared-profile
    behaviour, intended so delegated fresh sessions start as Lead. Sessions that
    pick `coding` or another profile explicitly are unchanged. The launch proof is
    a fresh session's log line
-   `[lead-defaults] provider=opencode profile=lead applied=…` joining `model`,
+   `[lead-defaults] provider=antigravity profile=lead-neon applied=…` joining `model`,
    `modeId`, `thinkingOptionId`, `providerOptions` and `systemPrompt` with `+`.
    The pre-switch config is in that host's `config-backups/`.
 5. Take a durable checkpoint of the administration host, wait for a moment with no

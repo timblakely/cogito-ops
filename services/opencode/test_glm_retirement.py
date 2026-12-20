@@ -26,8 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/llm/opencode/app"
 
 EXPECTED_ALIASES = ["hy4-flash-deleuze", "hy4-flash-cast-deleuze",
-                    "qwen4-35b-deleuze", "glimmer-1.5-deleuze", "heretic-deleuze",
-                    "mistral-5-nano-deleuze", "gemma-4-12b"]
+                    "glimmer-1.5-iggy", "heretic-deleuze",
+                    "mistral-5-nano-deleuze"]
 
 def embedded(filename, key):
     return json.loads(yaml.safe_load((APP / filename).read_text())["data"][key])
@@ -48,7 +48,7 @@ class GlmRetirementGuards(unittest.TestCase):
     def test_paseo_catalogue_carries_no_glm_row(self):
         providers = self.paseo["agents"]["providers"]
         defaults_expected = {
-            "opencode": "cogito-sub/gpt-6.1-sol",
+            "opencode": "cogito/hy4-flash-cast-deleuze",
             "opencode-worker": "cogito/mistral-5-nano-deleuze",
         }
         for provider_id in ("opencode", "opencode-worker"):

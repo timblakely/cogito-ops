@@ -2,14 +2,6 @@
 
 Operational context relocated from inline comments during the 2026-11 repo comment cleanup. Keep this in sync with the files it describes.
 
-## `kubernetes/apps/llm/litellm/app/virtualkeys/coder.yaml`
-
-Foreman still permits only one cogito-coder task at a time. LiteLLM 1.97's
-limiter retained one stale in-flight slot across idle reset windows during
-v4 acceptance, so 2 provides one recovery slot without increasing actual
-coder concurrency. Re-test this workaround on the next LiteLLM upgrade.
-
-
 ## `kubernetes/apps/llm/litellm/app/virtualkeys/hermes-subscription.yaml`
 
 The ChatGPT-subscription aliases on their own credential.
@@ -49,9 +41,8 @@ owns them and they do not show up twice in the picker (see
 hermes-subscription.yaml).
 Keep the list explicit so newly added models require a scope update.
 
-Muse Glimmer 1.5 on Deleuze's radiance fleet. It shares both R9700s with
-flashnext-deleuze in an exclusive fleet group, so a session that picks it
-displaces the agent lane until the entry's 15m ttl frees the cards.
+Muse Glimmer 1.5 on Iggy's raw vLLM Service. It is independent of the Deleuze
+Radiance exclusive group, so selecting it does not displace a Radiance entry.
 
 Gemma 4 31B heretic-ara (i8g) on the same Deleuze radiance process, same
 exclusive group and same displacement cost: tp 2 wants both R9700s.
@@ -238,10 +229,7 @@ so the cluster OpenCode picker offers the same models as the laptop. All
 five assert zero cost and all five support tool calls, so OpenCode can
 drive them.
 
-`coder` was dropped at the operator's request: it is the same served model
-as `flashnext-deleuze` (qwen3.8-flash-next on the radiance fleet), so it
-only added a second picker row for one backend. The `coder` alias itself
-stays registered and stays on the `hermes` key.
+`worker` mirrors `mistral-5-nano-deleuze` on the same Radiance backend.
 
 The ChatGPT subscription aliases are deliberately NOT here. They are
 `mode: responses` deployments and live on `opencode-subscription`, because
@@ -253,9 +241,8 @@ Scope edits are NOT pushed to an already-issued key: after this lands, the
 live `role-opencode` key must be reconciled with the admin API /key/update.
 See the operator gap note in litellm/app/models/README.md.
 
-glimmer-1.5-deleuze and heretic-deleuze are entries on the same exclusive radiance
-fleet group as the agent lane; picking one displaces it until the entry ttl
-frees both R9700s, exactly as it does for the workstation `hermes` key.
+`glimmer-1.5-iggy` is served by its own Iggy Service and does not share the
+Deleuze Radiance exclusive group; `heretic-deleuze` remains in that group.
 
 inkling-deleuze is the fifth entry on that same process and in the same
 exclusive group: selecting it displaces flashnext-deleuze (the model this

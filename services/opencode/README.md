@@ -169,7 +169,7 @@ directory or a dangling link is refused as a missing prompt instead of escaping 
 an uncaught `IsADirectoryError`.
 
 In merged mode the managed bundles are rebuilt from the source on every boot, so
-a hand edit to `lead` or `worker` in the saved config is corrected on the next
+a hand edit to `lead-neon` or `worker` in the saved config is corrected on the next
 start. Everything outside the two carry-over classes follows the source:
 `version`, `pluginsEnabled`, the managed plugin entries, `daemon` and `agents` are
 taken wholly from `profiles.json`, so a live-only daemon key (a hand-added
@@ -181,8 +181,7 @@ config untouched, which is how user-added profiles such as the coding host's
 survive. Managed plugin entries win over stale saved entries. An id in
 `removeProfiles` is deleted instead of carried over; that list may never name a
 managed profile. The overlay's `removeProfiles` is namespace-scoped, while the
-shared source's own top-level list — deliberately empty — would apply identically
-on both hosts. The overlay supplies `notes` for each
+shared source's own top-level list applies identically on both hosts. The overlay supplies `notes` for each
 managed profile and nothing else: a `notes` or inline `systemPrompt` on a managed
 profile in the source, a provider or model the catalogue does not advertise, a
 missing or empty prompt file, an overlay key outside `profileNotes` and
@@ -268,7 +267,7 @@ browser. The measured gap was 3803 characters of prompt present in a selected
 session's stored config and absent from same-model, same-thinking sessions opened
 without selection.
 
-`services/opencode/lead-defaults/` closes that gap for the lead provider only. It is
+`services/opencode/lead-defaults/` closes that gap for lead-target providers. It is
 a directory-source Paseo plugin the admin ConfigMap mounts from
 `/opt/paseo-lead-defaults/lead-defaults`. It registers `agent.create.before` and
 reads the profiles through `paseo.config.get()` on every creation, so the profile
@@ -282,10 +281,9 @@ launch left them unset -- `model`, `modeId`, `options` (written as `providerOpti
 `systemPrompt`, and `thinkingOptionId` only when the model that will actually run is
 the profile's own model. An explicit model that differs from the candidate profile
 is left entirely untouched, including its prompt and other controls. Thinking options
-belong to a model: `cogito-sub/gpt-6.1-sol`
-offers `high` but `cogito/flashnext-deleuze` offers only `minimal`/`low`/`medium`/`xhigh`
-and `cogito/glimmer-1.5-deleuze` offers all six efforts
-(`none`/`minimal`/`low`/`medium`/`high`/`xhigh`), and the daemon's own
+belong to a model: `cogito/hy4-flash-cast-deleuze` offers `none`/`high`/`max`,
+`cogito/glimmer-1.5-iggy` offers all six efforts
+(`none`/`minimal`/`low`/`medium`/`high`/`xhigh`), and `cogito/heretic-deleuze` has no named level. The daemon's own
 `validateAgentConfigurationAgainstProvider` (`agent-configuration-validator.js`) reports
 `Thinking option 'high' is not available for provider 'opencode'` for a combination like
 that. So a request that names a different model and no thinking option keeps that model
@@ -298,12 +296,12 @@ model choice.
 ### Prompt composition
 
 The profile prompt `configure-paseo.py` assembles comes from
-`services/opencode/profiles/lead-system-prompt.md`, referenced by the Lead bundle in
+`services/opencode/profiles/lead-system-prompt.md`, referenced by the Neon Lead bundle in
 `services/opencode/profiles/profiles.json` and merged into the saved profile at pod
 startup. The plugin reads that profile like any other and still owns no prompt text
 of its own; keeping the mandate out of `lead-defaults/`, `daemon.appendSystemPrompt`
 and the Worker profile is what stops it reaching a Worker, because the plugin's
-target gate is the built-in `opencode` root provider.
+target gates are the built-in `opencode` and `antigravity` root providers.
 
 `before()` in `plugins/runtime.js` runs one plugin at a time, sorted by plugin id, so
 `genui` reshapes the create request before `lead-defaults` sees it. Its hook joins the
@@ -358,16 +356,15 @@ a caller prompt survives the whole chain, that a worker chain never sees the man
 that the audit line leaks no prompt text.
 
 Provider targeting is what keeps workers clean, and it does not depend on what the
-profile is called. The bundle applies only to a request on the built-in `opencode`
-root provider (`LEAD_TARGET_PROVIDERS`): a provider declared with `extends` is never a
-target, whatever its name or its profile's id, so `opencode-worker`, a fork of it, and a
-`lead`-id profile pointed at either receive nothing. A profile whose provider differs
-from the request's is never considered, which is why a mispointed `lead` profile leaks to
-neither provider. The fallback for a renamed profile is bounded to that same root, so a
-sole profile on an unrelated root provider (`codex`, a forked `cogito-lead`) is not a
-default source; renaming the root provider itself turns the plugin off rather than
-letting it guess. `test_lead_defaults.mjs` pins the mispointed id, a derived descendant,
-and the unrelated sole root profile.
+profile is called. The bundle applies only to requests on the built-in `opencode` and
+`antigravity` root providers (`LEAD_TARGET_PROVIDERS`), with `lead-neon` preferred:
+a provider declared with `extends` is never a target, whatever its name or its profile's
+id, so `opencode-worker`, a fork of it, and a mispointed profile receive nothing. A
+profile whose provider differs from the request's is never considered. The fallback for
+a renamed profile is bounded to the same root, so a sole profile on an unrelated root
+provider (`codex`, a forked `cogito-lead`) is not a default source; renaming the root
+provider itself turns the plugin off rather than letting it guess. `test_lead_defaults.mjs`
+pins the mispointed id, a derived descendant, and the unrelated sole root profile.
 
 Verified against a running 0.17.3 daemon started from the repository's own test
 harness with fake agent clients: the plugin reports `status: running` when declared

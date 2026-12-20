@@ -66,9 +66,8 @@ class PaseoCatalogTests(unittest.TestCase):
         paseo = admin_paseo()
         providers = paseo["agents"]["providers"]
         expected = {
-            f"{provider_id}/{model_id}": model
-            for provider_id, provider in opencode["providers"].items()
-            for model_id, model in provider["models"].items()
+            f"cogito/{model_id}": model
+            for model_id, model in opencode["providers"]["cogito"]["models"].items()
         }
         for provider_id in CATALOG_PROVIDERS:
             with self.subTest(provider=provider_id):
@@ -85,23 +84,24 @@ class PaseoCatalogTests(unittest.TestCase):
                         self.assertEqual([option["id"] for option in options], ids)
                         self.assertTrue(all(option["label"].strip() for option in options))
 
-    def test_qwen4_model_stays_in_the_catalog_without_a_profile(self):
+    def test_iggy_muse_model_stays_in_the_catalog_without_a_profile(self):
         paseo = admin_paseo()
         providers = paseo["agents"]["providers"]
-        model_id = "cogito/qwen4-35b-deleuze"
+        model_id = "cogito/glimmer-1.5-iggy"
         rows = []
         for provider_id in CATALOG_PROVIDERS:
             with self.subTest(provider=provider_id):
                 row = next(model for model in providers[provider_id]["models"]
                            if model["id"] == model_id)
                 self.assertEqual([option["id"] for option in row["thinkingOptions"]],
-                                 ["none", "low", "high", "xhigh"])
-                self.assertEqual(default_thinking_options(row), ["high"])
+                                 ["none", "minimal", "low", "medium", "high", "xhigh"])
+                self.assertEqual(default_thinking_options(row), ["xhigh"])
                 self.assertFalse(row["isDefault"])
                 rows.append(row)
         self.assertEqual(rows[0], rows[1])
         profiles = profile_map(paseo)
         self.assertNotIn("worker-qwen4", profiles)
+        self.assertNotIn("lead", profiles)
         self.assertEqual(profiles["worker"]["model"], "cogito/mistral-5-nano-deleuze")
 
     def test_worker_entry_is_the_one_that_drops_the_paseo_catalog(self):
@@ -138,16 +138,14 @@ class PaseoCatalogTests(unittest.TestCase):
         profiles = paseo["daemon"]["agentProfiles"]
         providers = paseo["agents"]["providers"]
         self.assertEqual([profile["id"] for profile in profiles],
-                         ["lead", "lead-neon", "worker", "inbox-evaluator"])
+                         ["lead-neon", "worker", "inbox-evaluator"])
         by_id = {profile["id"]: profile for profile in profiles}
-        self.assertIn("opencode-worker/cogito/mistral-5-nano-deleuze", by_id["lead"]["notes"])
         self.assertIn("opencode-worker/cogito/mistral-5-nano-deleuze", by_id["lead-neon"]["notes"])
         self.assertNotIn("worker-qwen4", json.dumps(profiles))
         source = json.loads((SHARED_PROFILES / "profiles.json").read_text())
-        self.assertEqual(source["removeProfiles"], ["worker-qwen4"])
+        self.assertEqual(source["removeProfiles"], ["worker-qwen4", "lead"])
         self.assertIn("agents.find_tool", by_id["worker"]["notes"])
         self.assertIn("agents.call_tool", by_id["worker"]["notes"])
-        self.assertIn("initialPrompt", by_id["lead"]["notes"])
         self.assertIn("initialPrompt", by_id["lead-neon"]["notes"])
         for profile in profiles:
             with self.subTest(profile=profile["id"]):
@@ -211,17 +209,16 @@ class LeadDefaultsTests(unittest.TestCase):
         self.assertTrue(self.paseo["pluginsEnabled"])
         self.assertEqual(self.paseo["plugins"]["lead-defaults"], LEAD_DEFAULTS_SOURCE)
 
-    def test_the_lead_profile_is_the_pinned_catalogue_default(self):
-        pinned = [model for model in self.providers["opencode"]["models"]
+    def test_the_neon_lead_profile_is_the_pinned_catalogue_default(self):
+        pinned = [model for model in self.providers["antigravity"]["models"]
                   if model.get("isDefault")]
-        lead = self.profiles["lead"]
+        lead = self.profiles["lead-neon"]
         self.assertEqual([model["id"] for model in pinned], [lead["model"]])
         self.assertEqual(default_thinking_options(pinned[0]), [lead["thinkingOptionId"]])
-        self.assertEqual(lead["modeId"], "build")
-        self.assertTrue(lead["options"]["auto_accept"])
+        self.assertEqual(lead["modeId"], "full-access")
 
     def test_the_lead_prompt_is_the_versioned_shared_file(self):
-        lead = self.profiles["lead"]
+        lead = self.profiles["lead-neon"]
         self.assertEqual(
             lead["systemPrompt"],
             (SHARED_PROFILES / "lead-system-prompt.md").read_text().rstrip("\n"))

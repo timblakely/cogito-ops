@@ -254,7 +254,7 @@
       "id": 6,
       "type": "table",
       "title": "Serving lanes: engine, node, model",
-      "description": "One row per inference service. Engine is derived from which metric family the pod emits, NOT from the runtime label: the PodMonitor's `runtime` is 'generic' for any InferenceService that overrides container args, which covers the Radiance lane on deleuze.",
+      "description": "One row per inference service. Engine is derived from which metric family the pod emits, NOT from the runtime label: the PodMonitor's `runtime` is 'generic' for any InferenceService that overrides container args, which covers the Radiance flashnext-iggy lane.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -847,7 +847,7 @@
       "id": 20,
       "type": "timeseries",
       "title": "Request rate per serving lane (LiteLLM view)",
-      "description": "Which engine lane LiteLLM actually routed to, derived from deployment api_base's service hostname - reliable where requested_model is a catalogue alias (google/gemma-4-12b-it) rather than the service name.",
+      "description": "Which engine lane LiteLLM actually routed to, derived from deployment api_base's service hostname - reliable where requested_model is a catalogue alias rather than the service name.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -989,7 +989,7 @@
       "id": 24,
       "type": "timeseries",
       "title": "KV tokens in use (Radiance)",
-      "description": "kv_cache_usage_perc x kv_cache_max_tokens gives absolute context tokens resident in the KV cache. Radiance publishes the capacity gauge directly (524316 on the deleuze Radiance lane at 262k context); vLLM carries capacity in the vllm:cache_config_info info-metric labels, which are gone when the lane is suspended, so this panel is Radiance-shaped on purpose.",
+      "description": "kv_cache_usage_perc x kv_cache_max_tokens gives absolute context tokens resident in the KV cache. Radiance publishes the capacity gauge directly (486788 on flashnext-iggy at 262k context); vLLM carries capacity in the vllm:cache_config_info info-metric labels, which are gone when the lane is suspended, so this panel is Radiance-shaped on purpose.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

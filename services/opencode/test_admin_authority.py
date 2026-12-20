@@ -91,9 +91,9 @@ class AdminAuthorityTests(unittest.TestCase):
         config = json.loads(documents(APP / "opencode-config.yaml")[0]["data"]["opencode.json"])
         self.assertEqual(config["model"], "cogito/hy4-flash-cast-deleuze")
         self.assertEqual(set(config["providers"]["cogito"]["models"]),
-                          {"glimmer-1.5-deleuze", "heretic-deleuze",
-                           "mistral-5-nano-deleuze", "gemma-4-12b", "hy4-flash-deleuze",
-                           "hy4-flash-cast-deleuze", "qwen4-35b-deleuze"})
+                          {"glimmer-1.5-iggy", "heretic-deleuze",
+                           "mistral-5-nano-deleuze", "hy4-flash-deleuze",
+                           "hy4-flash-cast-deleuze"})
         self.assertEqual(set(config["providers"]["cogito-sub"]["models"]),
                          {"gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-luna",
                           "gpt-6-sol", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra"})

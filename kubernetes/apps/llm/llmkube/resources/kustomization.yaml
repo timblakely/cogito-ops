@@ -9,7 +9,6 @@ resources:
   - ./embeddinggemma-2-floor.yaml
   - ./cache-prime-retrieval.yaml
   - ./cache-prime-embeddinggemma2.yaml
-  - ./gemma-4-12b-amnesia.yaml
   - ./radiance-api-key.yaml
   - ./radiance-deleuze.yaml
   - ./radiance-hy4flash.yaml
@@ -39,15 +38,4 @@ patches:
           - key: workload.cogito/dedicated
             operator: Equal
             value: ml
-            effect: NoSchedule
-  - target:
-      kind: InferenceService
-      name: gemma-4-12b
-    patch: |-
-      - op: add
-        path: /spec/tolerations
-        value:
-          - key: workload.cogito/dedicated
-            operator: Equal
-            value: gaming-ml
             effect: NoSchedule

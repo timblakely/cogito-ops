@@ -58,11 +58,11 @@ class FrozenLegacySeeds(unittest.TestCase):
                 self.assertNotIn("profileNotes", config)
                 self.assertNotIn("removeProfiles", config)
 
-    def test_shared_remove_profiles_retires_worker_qwen4(self):
+    def test_shared_remove_profiles_retires_retired_lead_profiles(self):
         source = json.loads((ROOT / "services/opencode/profiles/profiles.json").read_text())
-        self.assertEqual(source["removeProfiles"], ["worker-qwen4"],
+        self.assertEqual(source["removeProfiles"], ["worker-qwen4", "lead"],
                          "the shared top-level removeProfiles applies on both hosts, "
-                         "deleting an operator-saved worker-qwen4 at assembly")
+                         "deleting operator-saved retired profiles at assembly")
 
     def test_overlays_do_not_retire_the_coding_profile(self):
         for name, path in OVERLAYS.items():

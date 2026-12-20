@@ -3,27 +3,25 @@ apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMModel
 metadata:
   name: worker
-  annotations:
-    cogito.dev/context-budget: deliberate
 spec:
   modelName: worker
   proxyRef: litellm
   params:
-    model: openai/qwen4-35b-a3b
+    model: openai/mistral-5-nano
     apiBase: http://radiance.llm.svc.cluster.local:8080/v1
     apiKey: os.environ/RADIANCE_API_KEY
     additional:
-      reasoning_effort: low
-      timeout: 300
+      timeout: 1800
       allowed_openai_params:
       - reasoning_effort
   info:
+    supportsVision: true
     supportsFunctionCalling: true
-    maxInputTokens: 65536
+    maxInputTokens: 1048576
     maxOutputTokens: 16384
     extra:
       input_cost_per_token: 0
       output_cost_per_token: 0
       supports_reasoning: true
-      thinking_levels:
-      - low
+      deleuze_profile: radiance
+      thinking_levels: [low, high, max]

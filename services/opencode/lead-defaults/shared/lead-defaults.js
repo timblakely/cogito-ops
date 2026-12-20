@@ -1,4 +1,4 @@
-export const PREFERRED_PROFILE_ID = "lead";
+export const PREFERRED_PROFILE_ID = "lead-neon";
 export const CONFIG_TIMEOUT_MS = 1500;
 
 export const LEAD_TARGET_PROVIDERS = ["opencode", "antigravity"];
@@ -41,8 +41,10 @@ export function resolveLeadProfile(profiles, provider, options = {}) {
     (profile) => isRecord(profile) && profile.provider === provider,
   );
   if (matching.length === 0) return null;
-  const preferred = matching.find((profile) => profile.id === preferredId);
+  const preferred = matching.find((profile) => profile.id === preferredId)
+    ?? matching.find((profile) => profile.id === "lead");
   if (preferred) return preferred;
+  if (preferredId === "lead-neon" && provider === "opencode") return null;
   return matching.length === 1 ? matching[0] : null;
 }
 

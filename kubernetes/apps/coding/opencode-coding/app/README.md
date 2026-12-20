@@ -361,8 +361,8 @@ both hosts are verified.
 
 What the host actually runs now, and the boundary decisions behind it:
 
-  - The shared source enables TWO providers, `opencode` and `opencode-worker`, and
-    supplies the managed `lead` and `worker` launch bundles plus the Lead prompt.
+  - The shared source enables `opencode`, `opencode-worker`, and `antigravity`, and
+    supplies the managed `lead-neon` and `worker` launch bundles plus the Lead prompt.
     The worker provider exists so the Lead can launch routine work on a catalogue
     with no native Paseo tools; on this host it means native OpenCode tools
     against this pod only -- there is no gateway URL, no `agents.*` MCP route and
@@ -371,15 +371,16 @@ What the host actually runs now, and the boundary decisions behind it:
   - Model catalogues come from `services/opencode/profiles/profiles.json`.
     `models` REPLACES the advertised catalogue (`additionalModels` is the additive
     one), so listing only the cogito aliases drops OpenCode's bundled free-tier
-    ids, which exist nowhere in this repo; the list must stay equal to the union of
-    the two provider blocks in `opencode-config.yaml`, ids as
-    `<provider>/<alias>`, and thinkingOptions must mirror each model's real
-    sendable efforts (`none` where listed is a minimum effort, not a hard off).
+    ids, which exist nowhere in this repo; the list must stay equal to the local
+    `cogito` provider block in `opencode-config.yaml`, ids as `<provider>/<alias>`,
+    and thinkingOptions must mirror each model's real sendable efforts (`none` where
+    listed is a minimum effort, not a hard off). `cogito-sub` remains in OpenCode
+    only and is not a Paseo catalogue entry.
     `services/opencode/test_coding_isolation.py` asserts the projection, the
     no-drift mirror and the thinking ladders.
   - Every provider the daemon bundles is enumerated DISABLED: an unnamed provider
     comes up Enabled with its bundled catalogue (measured on the admin host:
-    claude/codex/copilot/antigravity/pi/muse all reported Enabled while listed
+    claude/codex/copilot/pi/muse all reported Enabled while listed
     nowhere).
   - `daemon.mcp` and `daemon.relay` come from the shared source and are spelled out
     there, not defaulted: relay off plus zero registered hosts is what keeps this
@@ -389,7 +390,7 @@ What the host actually runs now, and the boundary decisions behind it:
 ## `kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml`
 
 The coding host's only Paseo input of its own: `profileNotes` for the managed
-`lead` and `worker` profiles and a `removeProfiles` list. Mounted read-only into
+`lead-neon` and `worker` profiles and a `removeProfiles` list. Mounted read-only into
 `configure-paseo` at `/etc/paseo/role.json`. Notes are the whole of it -- prompts,
 catalogues, plugins and daemon settings are shared, and the fleet-gateway guidance
 that the administration overlay carries is deliberately absent here.

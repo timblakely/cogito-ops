@@ -47,7 +47,13 @@ RENDER_PATHS = [
 ]
 RAW_PATHS = [
     "kubernetes/apps/llm/open-webui/app",
+    "kubernetes/apps/llm/muse-glimmer-15-iggy/app",
 ]
+
+REQUIRED_ROLE_SCOPES = {
+    "worker": {"worker"},
+    "inbox-evaluator": {"gpt-6-astra"},
+}
 
 MODEL_ENV_KEYS = {"DEFAULT_MODELS", "MODEL", "MODELS", "TASK_MODEL",
                   "WIKI_MODEL", "RAG_EMBEDDING_MODEL", "RAG_RERANKING_MODEL"}
@@ -84,7 +90,7 @@ def parse_raw(paths):
 
 def collect(docs):
     state = {"models": {}, "keys": {}, "key_roles": {}, "backends": {},
-             "proxies": [], "routers": set(), "env_refs": []}
+             "proxies": [], "routers": set(), "services": set(), "env_refs": []}
     for d in docs:
         kind = d.get("kind")
         spec = d.get("spec", {}) or {}
@@ -111,6 +117,8 @@ def collect(docs):
             vc = spec.get("vllmConfig") or {}
             state["backends"][meta.get("name")] = (
                 vc.get("maxModelLen") or spec.get("contextSize"))
+        elif kind == "Service":
+            state["services"].add(meta.get("name"))
         elif kind == "ModelRouter":
             state["routers"].add(f"{meta.get('name')}-router-proxy")
         elif kind == "LiteLLMProxy":
@@ -162,7 +170,7 @@ def check(state):
             if t not in names:
                 errors.append(f"fallback target '{t}' (of '{primary}') is not a modelName")
 
-    known_svcs = set(state["backends"]) | state["routers"] | {"litellm"}
+    known_svcs = set(state["backends"]) | state["routers"] | state["services"] | {"litellm"}
     for name, entries in state["models"].items():
         for e in entries:
             svc = service_of(e["apiBase"])
@@ -227,11 +235,7 @@ def check(state):
             if m not in names:
                 errors.append(f"consumer env {env_key} names unknown model '{m}'")
 
-    expected_role_scopes = {
-        "coder": {"coder"},
-        "worker": {"worker"},
-        "inbox-evaluator": {"gpt-6-astra"},
-    }
+    expected_role_scopes = REQUIRED_ROLE_SCOPES
     for role, expected in expected_role_scopes.items():
         key = state["key_roles"].get(role)
         if key is None:
@@ -334,7 +338,7 @@ def main():
                 print(f"self-test: rotated role key(s) resolve ({pairs})")
 
         broken = deepcopy(state)
-        victim = next(iter(sorted(broken["key_roles"])))
+        victim = next(iter(sorted(set(broken["key_roles"]) & set(REQUIRED_ROLE_SCOPES))))
         broken["key_roles"].pop(victim)
         st_errors, _ = check(broken)
         if not any(f"required workflow role key '{victim}' is missing" in e
@@ -372,15 +376,23 @@ def main():
             else:
                 print(f"self-test: {label} correctly detected")
 
-        broken_docs = deepcopy(docs)
-        hit = 0
-        for d in broken_docs:
-            if (d.get("kind") == "ConfigMap"
-                    and (d.get("metadata") or {}).get("name") == FLEET_CONFIGMAP):
-                d["data"]["radiance.yaml"] = d["data"]["radiance.yaml"].replace(
-                    "ttl: 15m", "ttl: 20m")
-                hit += 1
-        b_err, _ = check_preflight_copies(root, broken_docs) if hit else ([], [])
+        fleet = next(d for d in docs if d.get("kind") == "ConfigMap"
+                     and (d.get("metadata") or {}).get("name") == FLEET_CONFIGMAP)
+        original = fleet["data"]["radiance.yaml"]
+        mutated = original.replace("ttl: 15m", "ttl: 20m")
+        with tempfile.TemporaryDirectory() as directory:
+            temporary_root = Path(directory)
+            preflight = temporary_root / PREFLIGHT_GLOB
+            preflight.parent.mkdir(parents=True)
+            preflight.write_text(yaml.safe_dump({
+                "apiVersion": "v1",
+                "kind": "ConfigMap",
+                "metadata": {"name": "self-test-preflight"},
+                "data": {"radiance.yaml": original},
+            }, sort_keys=False))
+            broken_fleet = deepcopy(fleet)
+            broken_fleet["data"]["radiance.yaml"] = mutated
+            b_err, _ = check_preflight_copies(temporary_root, [broken_fleet])
         if not any("is not the lane's fleet bytes" in e for e in b_err):
             print("FAIL: self-test - drifted preflight copy not detected")
             errors.append("self-test")
