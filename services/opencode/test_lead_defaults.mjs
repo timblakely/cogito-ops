@@ -164,12 +164,25 @@ test('a caller-supplied prompt is preserved byte for byte', async () => {
   assert.deepEqual(outcome.applied, ['modeId', 'thinkingOptionId', 'providerOptions']);
 });
 
-test('an explicit non-Lead model keeps its own reasoning default', async () => {
+test('an explicit non-Lead model does not inherit Lead defaults', async () => {
   const { outcome } = await apply({ model: 'cogito/flashnext-deleuze' });
   assert.equal(outcome.request.config.model, 'cogito/flashnext-deleuze');
   assert.equal('thinkingOptionId' in outcome.request.config, false,
     'a thinking option of another model was inherited');
-  assert.deepEqual(outcome.applied, ['modeId', 'providerOptions', 'systemPrompt']);
+  assert.equal('systemPrompt' in outcome.request.config, false);
+  assert.deepEqual(outcome.applied, []);
+  assert.equal(outcome.prompt, 'explicit-non-lead-model');
+});
+
+test('an explicit non-Lead model keeps GenUI-only context without a Lead prompt', async () => {
+  const { outcome } = await apply({
+    model: 'cogito/mistral-5-nano-deleuze',
+    systemPrompt: APPENDED_CONTEXT,
+  });
+  assert.equal(outcome.request.config.systemPrompt, APPENDED_CONTEXT);
+  assert.deepEqual(outcome.applied, []);
+  assert.equal(outcome.prompt, 'explicit-non-lead-model');
+  assert.ok(!outcome.request.config.systemPrompt.includes(PERSONA));
 });
 
 test('an explicit Lead model with no thinking takes the profile thinking option', async () => {
@@ -226,7 +239,8 @@ test('explicit controls win over the Lead bundle', async () => {
   assert.equal(outcome.request.config.model, 'cogito/inkling-deleuze');
   assert.equal(outcome.request.config.thinkingOptionId, 'minimal');
   assert.deepEqual(outcome.request.config.providerOptions, { sandbox_mode: 'read-only' });
-  assert.deepEqual(outcome.applied, ['modeId', 'systemPrompt']);
+  assert.equal('systemPrompt' in outcome.request.config, false);
+  assert.deepEqual(outcome.applied, []);
 });
 
 for (const provider of ['opencode-worker', 'opencode-worker-fast', 'opencode-lead-lite']) {

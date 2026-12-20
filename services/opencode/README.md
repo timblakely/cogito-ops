@@ -280,7 +280,9 @@ inside `config.json`; the plugin reads the flat keys and accepts the file layout
 well, and a test pins both. Fields are copied one at a time, and only where the
 launch left them unset -- `model`, `modeId`, `options` (written as `providerOptions`),
 `systemPrompt`, and `thinkingOptionId` only when the model that will actually run is
-the profile's own model. Thinking options belong to a model: `cogito-sub/gpt-6.1-sol`
+the profile's own model. An explicit model that differs from the candidate profile
+is left entirely untouched, including its prompt and other controls. Thinking options
+belong to a model: `cogito-sub/gpt-6.1-sol`
 offers `high` but `cogito/flashnext-deleuze` offers only `minimal`/`low`/`medium`/`xhigh`
 and `cogito/glimmer-1.5-deleuze` offers all six efforts
 (`none`/`minimal`/`low`/`medium`/`high`/`xhigh`), and the daemon's own
@@ -320,14 +322,17 @@ recognised appended-context marker (`APPEND_CONTEXT_MARKERS`, currently
 `[paseo-plugin-genui]`) is plugin context rather than a caller's words, so the profile
 prompt goes in front of it and the result is byte-identical to what the app composes when
 the profile is selected. Any other prompt belongs to the caller and is kept exactly as
-written. The marker list is the one place this plugin knows another plugin's shape, and it
-is deliberately narrow: matching happens at the start of the prompt only, and mid-text
-mentions do not count.
+written. This composition only runs when the model is unset or matches the candidate
+profile; an explicit different model returns `explicit-non-lead-model` before any prompt
+is composed. The marker list is the one place this plugin knows another plugin's shape,
+and it is deliberately narrow: matching happens at the start of the prompt only, and
+mid-text mentions do not count.
 
 Every lead launch reports its decision to the daemon log as
 `[lead-defaults] provider=… profile=… applied=… prompt=<reason> promptLength=N`, where the
-reason is one of `filled`, `already-present`, `prepended-to-appended-context` or
-`kept-explicit-prompt`. Worker launches match no profile and log nothing. The line carries
+reason is one of `filled`, `already-present`, `prepended-to-appended-context`,
+`kept-explicit-prompt` or `explicit-non-lead-model`. A model mismatch applies nothing.
+Worker launches match no profile and log nothing. The line carries
 lengths only, never prompt text, so a prompt the plugin could not classify is visible in
 `kubectl logs` instead of silently dropped.
 

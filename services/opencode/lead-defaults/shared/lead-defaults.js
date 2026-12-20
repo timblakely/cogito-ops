@@ -69,6 +69,9 @@ export function applyLeadProfile(config, profile) {
   if (!isRecord(config) || !isRecord(profile)) {
     return { config, applied: [], prompt: "no-profile" };
   }
+  if (isFilledString(config.model) && config.model !== profile.model) {
+    return { config, applied: [], prompt: "explicit-non-lead-model" };
+  }
   const applied = [];
   const next = { ...config };
 

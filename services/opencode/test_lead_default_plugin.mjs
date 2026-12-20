@@ -145,6 +145,27 @@ test('the compiled plugin leaves an explicitly selected profile alone', async ()
   assert.deepEqual(request.config, selected);
 });
 
+test('the compiled plugin leaves an explicit non-Lead model and GenUI context alone', async () => {
+  const hook = hookOf(await registerPlugin(compiled.serverBundle), 'agent.create.before');
+  const prompt = '[paseo-plugin-genui]\n\n# Inline UI reference';
+  const request = {
+    config: {
+      provider: 'opencode',
+      cwd: '/workspace/cogito',
+      model: 'cogito/mistral-5-nano-deleuze',
+      systemPrompt: prompt,
+    },
+    metadata: {},
+  };
+  const result = await hook(
+    { request: structuredClone(request) },
+    { paseo: paseoWith(PROFILES), signal: new AbortController().signal },
+  );
+  assert.equal(result, undefined);
+  assert.equal(request.config.systemPrompt, prompt);
+  assert.ok(!request.config.systemPrompt.includes(PERSONA));
+});
+
 test('the compiled plugin cannot fail a launch when the config read fails', async () => {
   const hook = hookOf(await registerPlugin(compiled.serverBundle), 'agent.create.before');
   const request = { config: { provider: 'opencode', cwd: '/workspace/cogito' }, metadata: {} };
