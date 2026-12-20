@@ -1,0 +1,171 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: muse-glimmer-15-iggy
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: muse-glimmer-15-iggy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: muse-glimmer-15-iggy
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: iggy
+      tolerations:
+        - key: workload.cogito/dedicated
+          operator: Equal
+          value: ml
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      resourceClaims:
+        - name: cuda0
+          resourceClaimName: muse-glimmer-cuda0
+        - name: cuda1
+          resourceClaimName: muse-glimmer-cuda1
+      initContainers:
+        - name: fetch-weights
+          image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+          command:
+            - /bin/sh
+            - -c
+            - |-
+              set -eu
+              dest=/model-source/llmkube/muse-glimmer-1.5-nvfp4
+              base=https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4/resolve/main
+              mkdir -p "$dest"
+              for f in config.json generation_config.json hf_quant_config.json model.safetensors.index.json processor_config.json qat_quantization_spec.json tokenizer.json tokenizer_config.json chat_template.jinja model-00001-of-00005.safetensors model-00002-of-00005.safetensors model-00003-of-00005.safetensors model-00004-of-00005.safetensors model-00005-of-00005.safetensors; do
+                if [ ! -f "$dest/$f" ]; then
+                  curl -fsSL -o "$dest/.$f.tmp" "$base/$f"
+                  mv "$dest/.$f.tmp" "$dest/$f"
+                fi
+              done
+          volumeMounts:
+            - name: model-source
+              mountPath: /model-source
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 4Gi}
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:muse-glimmer-15@sha256:fe4b7680937b391c393e30c72324cb7cf16e1c2e8955d1989d52c5aee1aaa92f
+          command: [vllm]
+          args:
+            - serve
+            - /model-source/llmkube/muse-glimmer-1.5-nvfp4
+            - --served-model-name
+            - muse-glimmer-1.5
+            - --tensor-parallel-size
+            - "2"
+            - --max-model-len
+            - "1048576"
+            - --kv-cache-dtype
+            - auto
+            - --max-num-seqs
+            - "16"
+            - --max-num-batched-tokens
+            - "8192"
+            - --limit-mm-per-prompt
+            - '{"video":0,"image":4}'
+            - --enable-auto-tool-choice
+            - --tool-call-parser
+            - muse_glimmer
+            - --reasoning-parser
+            - muse_glimmer
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: HOME
+              value: /tmp
+            - name: XDG_CACHE_HOME
+              value: /tmp/.cache
+            - name: HF_HOME
+              value: /tmp/huggingface
+            - name: VLLM_CACHE_ROOT
+              value: /tmp/vllm-cache
+            - name: HF_HUB_OFFLINE
+              value: "1"
+          volumeMounts:
+            - name: model-source
+              mountPath: /model-source
+              readOnly: true
+            - name: shm
+              mountPath: /dev/shm
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            claims:
+              - name: cuda0
+              - name: cuda1
+            requests:
+              cpu: "4"
+              memory: 8Gi
+            limits:
+              memory: 16Gi
+      volumes:
+        - name: model-source
+          persistentVolumeClaim:
+            claimName: llm-model-archive
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: muse-glimmer-15-iggy
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: muse-glimmer-15-iggy
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
