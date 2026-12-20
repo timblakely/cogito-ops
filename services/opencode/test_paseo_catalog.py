@@ -85,7 +85,7 @@ class PaseoCatalogTests(unittest.TestCase):
                         self.assertEqual([option["id"] for option in options], ids)
                         self.assertTrue(all(option["label"].strip() for option in options))
 
-    def test_qwen4_worker_model_and_profile(self):
+    def test_qwen4_model_stays_in_the_catalog_without_a_profile(self):
         paseo = admin_paseo()
         providers = paseo["agents"]["providers"]
         model_id = "cogito/qwen4-35b-deleuze"
@@ -101,15 +101,8 @@ class PaseoCatalogTests(unittest.TestCase):
                 rows.append(row)
         self.assertEqual(rows[0], rows[1])
         profiles = profile_map(paseo)
-        qwen = profiles["worker-qwen4"]
-        self.assertEqual(qwen["name"], "Worker (Qwen 4 35B)")
-        self.assertEqual(qwen["provider"], "opencode-worker")
-        self.assertEqual(qwen["model"], model_id)
-        self.assertEqual(qwen["modeId"], "build")
-        self.assertEqual(qwen["thinkingOptionId"], "high")
-        self.assertTrue(qwen["options"]["auto_accept"])
-        self.assertNotIn("systemPrompt", qwen)
-        self.assertEqual(profiles["worker"]["model"], "cogito/hy4-flash-cast-deleuze")
+        self.assertNotIn("worker-qwen4", profiles)
+        self.assertEqual(profiles["worker"]["model"], "cogito/mistral-5-nano-deleuze")
 
     def test_worker_entry_is_the_one_that_drops_the_paseo_catalog(self):
         """Only workers drop the native catalog; runtime probes verify the split.
@@ -145,12 +138,13 @@ class PaseoCatalogTests(unittest.TestCase):
         profiles = paseo["daemon"]["agentProfiles"]
         providers = paseo["agents"]["providers"]
         self.assertEqual([profile["id"] for profile in profiles],
-                         ["lead", "lead-neon", "worker", "worker-qwen4", "inbox-evaluator"])
+                         ["lead", "lead-neon", "worker", "inbox-evaluator"])
         by_id = {profile["id"]: profile for profile in profiles}
-        self.assertIn("opencode-worker/cogito/hy4-flash-cast-deleuze", by_id["lead"]["notes"])
-        self.assertIn("opencode-worker/cogito/hy4-flash-cast-deleuze", by_id["lead-neon"]["notes"])
-        self.assertIn("opencode-worker/cogito/qwen4-35b-deleuze", by_id["lead"]["notes"])
-        self.assertIn("opencode-worker/cogito/qwen4-35b-deleuze", by_id["lead-neon"]["notes"])
+        self.assertIn("opencode-worker/cogito/mistral-5-nano-deleuze", by_id["lead"]["notes"])
+        self.assertIn("opencode-worker/cogito/mistral-5-nano-deleuze", by_id["lead-neon"]["notes"])
+        self.assertNotIn("worker-qwen4", json.dumps(profiles))
+        source = json.loads((SHARED_PROFILES / "profiles.json").read_text())
+        self.assertEqual(source["removeProfiles"], ["worker-qwen4"])
         self.assertIn("agents.find_tool", by_id["worker"]["notes"])
         self.assertIn("agents.call_tool", by_id["worker"]["notes"])
         self.assertIn("initialPrompt", by_id["lead"]["notes"])

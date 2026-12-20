@@ -404,7 +404,7 @@
         {
           "id": "cogito/hy4-flash-cast-deleuze",
           "label": "hy4-flash-cast-deleuze",
-          "isDefault": true,
+          "isDefault": false,
           "thinkingOptions": [
             {
               "id": "none",
@@ -485,7 +485,7 @@
         {
           "id": "cogito/mistral-5-nano-deleuze",
           "label": "mistral-5-nano-deleuze",
-          "isDefault": false,
+          "isDefault": true,
           "thinkingOptions": [
             {
               "id": "low",
@@ -817,18 +817,7 @@
       "id": "worker",
       "name": "Worker",
       "provider": "opencode-worker",
-      "model": "cogito/hy4-flash-cast-deleuze",
-      "modeId": "build",
-      "thinkingOptionId": "high",
-      "options": {
-        "auto_accept": true
-      }
-    },
-    {
-      "id": "worker-qwen4",
-      "name": "Worker (Qwen 4 35B)",
-      "provider": "opencode-worker",
-      "model": "cogito/qwen4-35b-deleuze",
+      "model": "cogito/mistral-5-nano-deleuze",
       "modeId": "build",
       "thinkingOptionId": "high",
       "options": {
@@ -840,8 +829,9 @@
     "lead",
     "lead-neon",
     "worker",
-    "worker-qwen4",
     "inbox-evaluator"
   ],
-  "removeProfiles": []
+  "removeProfiles": [
+    "worker-qwen4"
+  ]
 }
