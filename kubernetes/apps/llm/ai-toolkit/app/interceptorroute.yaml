@@ -1,0 +1,17 @@
+apiVersion: http.keda.sh/v1beta1
+kind: InterceptorRoute
+metadata:
+  name: ai-toolkit
+spec:
+  target:
+    service: ai-toolkit
+    port: 8675
+  rules:
+    - hosts:
+        - "${APP_URL}"
+  scalingMetric:
+    concurrency:
+      targetValue: 1
+  timeouts:
+    readiness: "300s"
+    responseHeader: "300s"

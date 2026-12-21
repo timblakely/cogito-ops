@@ -17,6 +17,9 @@ patches:
       metadata:
         name: APP
       spec:
+        dependsOn:
+          - name: keda-add-ons-http
+            namespace: cluster-infra
         wait: false
     target:
       kind: Kustomization
