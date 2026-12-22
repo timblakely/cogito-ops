@@ -146,11 +146,12 @@ Aliases are globally unique in LiteLLM; reusing an existing one makes
 Tripwire, not allowance: these local aliases cost 0, so a nonzero 30-day
 budget means a runaway loop, same role as the admin key's cap.
 
-Half the admin key's ceiling. The five aliases below sit on the exclusive
-radiance fleet group; two agents driving one lane need a queue that fails
-closed per key (clean 429s) rather than one that starves the other. The
-admin agent keeps the higher 8 so administration never loses to coding
-load.
+Half the admin key's ceiling. Only the Radiance-backed aliases among the five
+below share the exclusive radiance fleet group; `glimmer-1.5-iggy` runs
+independently on `iggy`. Two agents driving one Radiance lane need a queue
+that fails closed per key (clean 429s) rather than one that starves the
+other. The admin agent keeps the higher 8 so administration never loses to
+coding load.
 
 The same admin `role-opencode` scope (see virtualkeys/opencode.yaml for the
 displaced-model caveat).
