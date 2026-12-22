@@ -244,6 +244,12 @@ spec:
               - path: /etc/gitconfig
                 subPath: github.gitconfig
                 readOnly: true
+            paseo:
+              - path: /etc/opencode/github
+                readOnly: true
+              - path: /etc/gitconfig
+                subPath: github.gitconfig
+                readOnly: true
       github-token:
         type: secret
         name: opencode-github-token
@@ -251,6 +257,9 @@ spec:
         advancedMounts:
           opencode:
             main:
+              - path: /var/run/secrets/github
+                readOnly: true
+            paseo:
               - path: /var/run/secrets/github
                 readOnly: true
       camofox-mcp:
