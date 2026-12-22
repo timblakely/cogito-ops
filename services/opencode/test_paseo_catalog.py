@@ -232,7 +232,7 @@ class LeadDefaultsTests(unittest.TestCase):
                          [worker["model"]])
         self.assertNotIn("systemPrompt", worker)
         self.assertEqual(worker["modeId"], "build")
-        self.assertEqual(worker["thinkingOptionId"], "high")
+        self.assertEqual(worker["thinkingOptionId"], "max")
         self.assertTrue(worker["options"]["auto_accept"])
         self.assertEqual(default_thinking_options(
             next(model for model in self.providers["opencode-worker"]["models"]

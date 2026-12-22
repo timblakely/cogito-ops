@@ -491,7 +491,7 @@ thinking option default. `antigravity` marks `gemini-4-neon` `isDefault` and its
 uses the same model at low effort when selected. `opencode-worker` marks
 cogito/mistral-5-nano-deleuze `isDefault` with no default thinking option, so the
 catalogue alone would launch a worker at the runtime's own effort; the managed
-Worker bundle is what pins `high`. opencode-config.yaml's own `model` is unchanged:
+Worker bundle is what pins `max`. opencode-config.yaml's own `model` is unchanged:
 it applies to direct OpenCode use, while Paseo always sends a model once one is
 resolved.
 
