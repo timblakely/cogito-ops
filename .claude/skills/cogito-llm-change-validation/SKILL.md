@@ -12,8 +12,11 @@ Gates for changes under `kubernetes/apps/llm/**` or `dreamcast/session-config`:
    (system python lacks pyyaml; the venv has it after one `pip install pyyaml`).
    Checks key scopes → modelNames, context mirror (maxInputTokens == backend
    contextSize/maxModelLen, or annotate `cogito.dev/context-budget: deliberate`).
-   Removing a model from a Kustomization REQUIRES removing it from every
-   LiteLLMVirtualKey `models:` scope in the same change.
+   Adding, renaming, or removing a model REQUIRES updating every corresponding
+   LiteLLMVirtualKey `models:` scope AND its already-issued live key in the same
+   change. Verify the live scope with `/key/info` and `/v1/models` using the
+   consumer key; follow `cogito-litellm-key-scope-edit` for the secret-safe
+   hashed-handle `/key/update` procedure.
    Retiring an alias/key TIER: grep the whole repo for each name — consumers
    live in the LiteLLMVirtualKey `models:` scopes, the OpenCode provider map
    (`opencode/app/opencode-config.yaml`) and the shared Paseo catalogue
