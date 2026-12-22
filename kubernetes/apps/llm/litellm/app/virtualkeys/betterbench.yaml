@@ -1,0 +1,38 @@
+---
+apiVersion: litellm.home-operations.com/v1alpha1
+kind: LiteLLMVirtualKey
+metadata:
+  name: betterbench
+spec:
+  proxyRef: litellm
+  keyAlias: betterbench
+  secretName: litellm-key-betterbench
+  secretKey: api-key
+  models:
+    - hy4-flash-deleuze
+    - hy4-flash-cast-deleuze
+    - glimmer-1.5-iggy
+    - heretic-deleuze
+    - mistral-5-nano-deleuze
+    - worker
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: litellm-key-betterbench
+spec:
+  refreshInterval: 1h
+  secretStoreRefs:
+    - kind: ClusterSecretStore
+      name: onepassword
+  selector:
+    secret:
+      name: litellm-key-betterbench
+  updatePolicy: Replace
+  deletionPolicy: None
+  data:
+    - match:
+        secretKey: api-key
+        remoteRef:
+          remoteKey: litellm
+          property: LITELLM_BETTERBENCH_API_KEY
