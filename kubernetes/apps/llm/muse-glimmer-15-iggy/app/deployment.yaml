@@ -51,6 +51,15 @@ spec:
                   mv "$dest/.$f.tmp" "$dest/$f"
                 fi
               done
+              dest=/model-source/llmkube/muse-glimmer-1.5-nvfp4-assistant
+              base=https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant/resolve/main
+              mkdir -p "$dest"
+              for f in config.json hf_quant_config.json model.safetensors.index.json model.safetensors; do
+                if [ ! -f "$dest/$f" ]; then
+                  curl -fsSL -o "$dest/.$f.tmp" "$base/$f"
+                  mv "$dest/.$f.tmp" "$dest/$f"
+                fi
+              done
           volumeMounts:
             - name: model-source
               mountPath: /model-source
@@ -59,8 +68,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           resources:
-            requests: {cpu: 100m, memory: 512Mi}
-            limits: {memory: 4Gi}
+            requests: {cpu: 100m, memory: 1Gi}
+            limits: {memory: 8Gi}
       containers:
         - name: vllm
           image: vllm/vllm-openai:muse-glimmer-15@sha256:fe4b7680937b391c393e30c72324cb7cf16e1c2e8955d1989d52c5aee1aaa92f
@@ -73,9 +82,17 @@ spec:
             - --tensor-parallel-size
             - "2"
             - --max-model-len
-            - "1048576"
+            - "1000000"
             - --kv-cache-dtype
             - auto
+            - --attention-config
+            - '{"backend_per_kind":{"sliding_window":"TRITON_ATTN"}}'
+            - --prefix-cache-retention-interval
+            - "4096"
+            - --speculative-config
+            - '{"method":"dflash","model":"/model-source/llmkube/muse-glimmer-1.5-nvfp4-assistant","num_speculative_tokens":15}'
+            - --gpu-memory-utilization
+            - "0.95"
             - --max-num-seqs
             - "16"
             - --max-num-batched-tokens
@@ -142,9 +159,9 @@ spec:
               - name: cuda1
             requests:
               cpu: "4"
-              memory: 8Gi
+              memory: 12Gi
             limits:
-              memory: 16Gi
+              memory: 24Gi
       volumes:
         - name: model-source
           persistentVolumeClaim:
