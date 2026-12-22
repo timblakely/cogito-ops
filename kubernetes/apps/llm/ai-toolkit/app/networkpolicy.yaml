@@ -1,0 +1,54 @@
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ai-toolkit
+  namespace: llm
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/controller: ai-toolkit
+      app.kubernetes.io/instance: ai-toolkit
+      app.kubernetes.io/name: ai-toolkit
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cluster-infra
+            app.kubernetes.io/component: interceptor
+            app.kubernetes.io/instance: keda-add-ons-http
+            app.kubernetes.io/managed-by: Helm
+            app.kubernetes.io/name: http-add-on
+            app.kubernetes.io/part-of: keda-add-ons-http
+      toPorts:
+        - ports:
+            - port: "8675"
+              protocol: TCP
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "8675"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: huggingface.co
+        - matchPattern: "*.huggingface.co"
+        - matchName: hf.co
+        - matchPattern: "*.hf.co"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
