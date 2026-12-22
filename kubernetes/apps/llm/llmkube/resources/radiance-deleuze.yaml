@@ -148,6 +148,7 @@ data:
       # 503+Retry-After window bounded by this; upstream's own tp2 fleet sets
       # 600s and distrusts the undocumented default.
       load-timeout: 600s
+      warm-up: false
     models:
       hy4-flash:
         model: /models/radiance/hy4-flash/hy4-flash-iqr-v4-u3.rad
@@ -178,6 +179,7 @@ data:
         control-vector: "off"
         control-vector-file: /models/radiance/hy4-flash/cast_8expert_dev_v3/vectors/hyv4flash-control-vector.gguf
         control-vector-variant: auto
+        park: unload
         ttl: 15m
       mistral-5-nano:
         model: /models/radiance/mistral-5-nano-iq8r-rtn.rad
@@ -191,6 +193,7 @@ data:
         embedding-placement: ram
         max-model-len: 1048576
         max-num-seqs: 8
+        prefix-cache-mib: 16384
         max-num-batched-tokens: 4096
         checkpoint-dtype: bf16
         num-speculative-tokens: 7
@@ -198,6 +201,9 @@ data:
         draft-verify: traversal
         draft-window: fixed
         draft-depth: adaptive
+        draft-depth-load: "on"
+        draft-depth-load-from: 1
+        draft-suffix: "on"
         draft-hybrid: "on"
         ttl: 15m
       flux-3-klein:
@@ -226,6 +232,7 @@ data:
         tp: 1
         max-model-len: 20480
         lora-dir: /loras
+        park: unload
         ttl: 15m
       krea-2-turbo:
         model: /models/radiance/krea-2-turbo-iq8r.rad
@@ -234,6 +241,7 @@ data:
           - krea-2
         tp: 1
         max-model-len: 20480
+        park: unload
         ttl: 15m
         lora-dir: /loras
       gemma4-heretic:
@@ -326,6 +334,7 @@ data:
         # takes 4. 4 Gi keeps this entry under the cap instead of having its
         # host copies refused under pressure.
         prefix-cache-mib: 4096
+        park: unload
         # Hand the cards back when idle: this entry is not the one an agent
         # session lives on, and a swap re-prefills whoever gets displaced.
         ttl: 15m
