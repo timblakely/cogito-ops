@@ -90,7 +90,7 @@ spec:
             - --prefix-cache-retention-interval
             - "4096"
             - --speculative-config
-            - '{"method":"dflash","model":"/model-source/llmkube/muse-glimmer-1.5-nvfp4-assistant","num_speculative_tokens":15}'
+            - '{"method":"dflash","model":"/model-source/llmkube/muse-glimmer-1.5-nvfp4-assistant","num_speculative_tokens":8}'
             - --gpu-memory-utilization
             - "0.95"
             - --max-num-seqs
@@ -121,6 +121,14 @@ spec:
             - name: VLLM_CACHE_ROOT
               value: /tmp/vllm-cache
             - name: HF_HUB_OFFLINE
+              value: "1"
+            - name: NCCL_P2P_LEVEL
+              value: "PHB"
+            - name: NCCL_DEBUG
+              value: "INFO"
+            - name: NCCL_DEBUG_SUBSYS
+              value: "INIT,P2P,NET"
+            - name: VLLM_MARLIN_USE_ATOMIC_ADD
               value: "1"
           volumeMounts:
             - name: model-source
