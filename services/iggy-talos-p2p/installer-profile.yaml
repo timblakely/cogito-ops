@@ -1,0 +1,39 @@
+arch: amd64
+platform: metal
+secureboot: false
+version: v1.14.4
+customization:
+  extraKernelArgs:
+    - -init_on_alloc
+    - -init_on_free
+    - -selinux
+    - apparmor=0
+    - init_on_alloc=0
+    - init_on_free=0
+    - amd_iommu=on
+    - iommu=pt
+    - mitigations=off
+    - security=none
+    - sysctl.kernel.kexec_load_disabled=1
+    - talos.auditd.disabled=1
+    - -module.sig_enforce
+input:
+  kernel:
+    path: /usr/install/amd64/vmlinuz
+  initramfs:
+    path: /usr/install/amd64/initramfs.xz
+  sdStub:
+    path: /usr/install/amd64/systemd-stub.efi
+  sdBoot:
+    path: /usr/install/amd64/systemd-boot.efi
+  baseInstaller:
+    imageRef: ghcr.io/siderolabs/installer-base:v1.14.4@sha256:bc4757f02b2afab8a7176b85d9aff809d189db2975bee6494e503fe50eb03dee
+  systemExtensions:
+    - imageRef: ghcr.io/siderolabs/amd-ucode:20260519@sha256:6d588986fa5f6da0d7f478980dae053b6c8c75baa6c7ded09345df046d4af0c2
+    - imageRef: registry.timblakely.com/timblakely/nvidia-open-gpu-kernel-modules-p2p:595.91.07-v1.14.4
+    - imageRef: ghcr.io/siderolabs/realtek-firmware:20260519@sha256:82307abc5e928ae1a392d24c280b120c6e4819c0fddf098dfc0d868bd48bb777
+    - imageRef: ghcr.io/siderolabs/nut-client:2.8.5@sha256:824df9e96abc717eb1ca0e5c84aefa53aada212dd9207c42fb1773cbb14819e5
+    - imageRef: ghcr.io/siderolabs/nvidia-container-toolkit-production:595.91.07-v1.19.1@sha256:fba648ea5048dd60e83830ae3a357f2f50d63a8015bc803c610629cca17d55c0
+output:
+  kind: installer
+  outFormat: raw

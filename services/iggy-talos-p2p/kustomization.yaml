@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cluster-infra
+resources:
+  - build-job.yaml
+configMapGenerator:
+  - name: iggy-talos-p2p-build
+    files:
+      - Dockerfile
+      - Dockerfile.build
+      - nvidia-595.91.07-p2p.patch
+      - manifest.yaml
+      - installer-profile.yaml
+      - build.sh
+      - buildkitd.toml

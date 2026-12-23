@@ -1,0 +1,65 @@
+# syntax=docker/dockerfile:1.26
+
+FROM ghcr.io/siderolabs/tools:v1.14.0-9-g6b71647@sha256:b27ebfa73e1c8f0f1a1aa1c9a3648a3fa0c08c2085600db08c97883a6fc224d5 AS tools
+FROM ghcr.io/siderolabs/llvm:v1.14.0-9-g6b71647@sha256:251882062d6ce367b3125bf50e64db69e42e09ddc03003d4a37b75c482f46496 AS llvm
+
+FROM tools AS driver-build
+COPY --from=llvm /usr /usr
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+ENV LLVM=1 \
+    ARCH=x86 \
+    IGNORE_CC_MISMATCH=1
+ARG KERNEL_VERSION=6.18.57
+ARG KERNEL_SHA256=5bd9acdc82ec5efc3790ae840e5aaa40dfde7efff261cf6dde902dc570acf98c
+ARG PKGS_REF=v1.14.0-44-g2ec10eb
+ARG NVIDIA_VERSION=595.91.07
+ARG NVIDIA_COMMIT=9f087a6d4e86d85acc0ce1d354d6276fe5047b29
+ARG NVIDIA_SHA256=dac226232b9651941e529da51260246f10a81ee9e29d1802f6a8ab197d677bd4
+ARG JOBS=12
+WORKDIR /src
+COPY nvidia-595.91.07-p2p.patch /tmp/nvidia-p2p.patch
+RUN mkdir -p /downloads/patches /src /nvidia && \
+    printf 'NVIDIA_SOURCE=%s %s\n' "$NVIDIA_VERSION" "$NVIDIA_COMMIT" && \
+    curl -fsSL "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-${KERNEL_VERSION}.tar.xz" -o /downloads/linux.tar.xz && \
+    echo "${KERNEL_SHA256}  /downloads/linux.tar.xz" | sha256sum -c - && \
+    tar -xJf /downloads/linux.tar.xz --strip-components=1 -C /src && \
+    curl -fsSL "https://raw.githubusercontent.com/siderolabs/pkgs/${PKGS_REF}/kernel/build/config-amd64" -o /src/.config && \
+    mkdir -p /src/certs && \
+    curl -fsSL "https://raw.githubusercontent.com/siderolabs/pkgs/${PKGS_REF}/kernel/build/certs/x509.genkey" -o /src/certs/x509.genkey && \
+    for patch_name in \
+        0001-net-macb-flush-PCIe-posted-write-after-TSTART-doorbe.patch \
+        0002-net-macb-insert-PCIe-read-barrier-before-TX-completi.patch \
+        0003-net-macb-add-TX-stall-watchdog-to-recover-from-lost-.patch \
+        0004-PCI-prevent-shrink-bridge-window.patch \
+        0008-net-cadence-macb-add-EEE-LPI-statistics-counters.patch \
+        0009-net-cadence-macb-implement-EEE-TX-LPI-support.patch \
+        0010-net-cadence-macb-add-ethtool-EEE-support.patch \
+        0011-net-cadence-macb-enable-EEE-for-Raspberry-Pi-RP1.patch \
+        0012-libceph-generalize-ceph_x_encrypt_offset-and-ceph_x_e.patch \
+        0013-libceph-introduce-ceph_crypto_key_prepare.patch \
+        0014-libceph-add-support-for-CEPH_CRYPTO_AES256KRB5.patch \
+        0015-libceph-adapt-ceph_x_challenge_blob-hashing-and-msgr1.patch \
+        0017-security-lockdown-lock-down-the-kernel-in-EFI-Secure-.patch \
+        0018-efistub-x86-Fix-the-size-type-of-the-Apple-propertie.patch; do \
+        curl -fsSL "https://raw.githubusercontent.com/siderolabs/pkgs/${PKGS_REF}/kernel/build/patches/${patch_name}" -o "/downloads/patches/${patch_name}" && \
+        patch -d /src -p1 -i "/downloads/patches/${patch_name}"; \
+    done && \
+    make -C /src olddefconfig && \
+    make -C /src -j"${JOBS}" vmlinux modules && \
+    test "$(cat /src/include/config/kernel.release)" = "${KERNEL_VERSION}-talos" && \
+    test -s /src/Module.symvers && \
+    curl -fsSL "https://github.com/NVIDIA/open-gpu-kernel-modules/archive/${NVIDIA_COMMIT}.tar.gz" -o /downloads/nvidia.tar.gz && \
+    echo "${NVIDIA_SHA256}  /downloads/nvidia.tar.gz" | sha256sum -c - && \
+    tar -xzf /downloads/nvidia.tar.gz --strip-components=1 -C /nvidia && \
+    patch -d /nvidia -p1 -i /tmp/nvidia-p2p.patch && \
+    make -C /nvidia -j"${JOBS}" modules ARCH=x86_64 SYSSRC=/src LD=ld.lld OBJDUMP=llvm-objdump && \
+    kernel_release=$(cat /src/include/config/kernel.release) && \
+    mkdir -p "/out/rootfs/usr/lib/modules/${kernel_release}/kernel/drivers/video" && \
+    for module in nvidia nvidia-uvm nvidia-modeset nvidia-drm nvidia-peermem; do \
+        test -s "/nvidia/kernel-open/${module}.ko" && \
+        cp "/nvidia/kernel-open/${module}.ko" "/out/rootfs/usr/lib/modules/${kernel_release}/kernel/drivers/video/"; \
+    done
+
+FROM scratch AS modules
+COPY --from=driver-build /out/rootfs/ /rootfs/
+COPY manifest.yaml /manifest.yaml

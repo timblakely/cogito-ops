@@ -1,0 +1,139 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: iggy-talos-p2p-build
+  namespace: cluster-infra
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 14400
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: iggy-talos-p2p-build
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      priorityClassName: llmkube-batch
+      preemptionPolicy: Never
+      nodeSelector:
+        kubernetes.io/hostname: kristeva
+        kubernetes.io/arch: amd64
+      initContainers:
+        - name: build
+          image: docker.io/moby/buildkit:v0.26.2@sha256:2be0a5be7ae3cd9268f6836782e9690cce7bc4124142f7700f1641af5ccca8de
+          imagePullPolicy: IfNotPresent
+          command: [/bin/sh, /scripts/build.sh]
+          env:
+            - name: DOCKER_CONFIG
+              value: /root/.docker
+            - name: EXTENSION_IMAGE
+              value: registry.timblakely.com/timblakely/nvidia-open-gpu-kernel-modules-p2p:595.91.07-v1.14.4
+          securityContext:
+            privileged: true
+            runAsUser: 0
+            runAsGroup: 0
+          resources:
+            requests:
+              cpu: "4"
+              memory: 8Gi
+              ephemeral-storage: 10Gi
+            limits:
+              cpu: "24"
+              memory: 24Gi
+              ephemeral-storage: 100Gi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: scratch
+              mountPath: /scratch
+            - name: registry-auth
+              mountPath: /root/.docker/config.json
+              subPath: config.json
+              readOnly: true
+        - name: assemble-installer
+          image: ghcr.io/siderolabs/imager:v1.14.4@sha256:91d453a7cf57d499fe7fe7923e1e381b6e1535136367246d190e38486c11651d
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/imager
+            - installer
+            - --arch=amd64
+            - --platform=metal
+            - --output=/scratch/out
+            - --base-installer-image=ghcr.io/siderolabs/installer-base:v1.14.4@sha256:bc4757f02b2afab8a7176b85d9aff809d189db2975bee6494e503fe50eb03dee
+            - --system-extension-image=ghcr.io/siderolabs/amd-ucode:20260519@sha256:6d588986fa5f6da0d7f478980dae053b6c8c75baa6c7ded09345df046d4af0c2
+            - --system-extension-image=registry.timblakely.com/timblakely/nvidia-open-gpu-kernel-modules-p2p:595.91.07-v1.14.4
+            - --system-extension-image=ghcr.io/siderolabs/realtek-firmware:20260519@sha256:82307abc5e928ae1a392d24c280b120c6e4819c0fddf098dfc0d868bd48bb777
+            - --system-extension-image=ghcr.io/siderolabs/nut-client:2.8.5@sha256:824df9e96abc717eb1ca0e5c84aefa53aada212dd9207c42fb1773cbb14819e5
+            - --system-extension-image=ghcr.io/siderolabs/nvidia-container-toolkit-production:595.91.07-v1.19.1@sha256:fba648ea5048dd60e83830ae3a357f2f50d63a8015bc803c610629cca17d55c0
+            - --extra-kernel-arg=-init_on_alloc
+            - --extra-kernel-arg=-init_on_free
+            - --extra-kernel-arg=-selinux
+            - --extra-kernel-arg=apparmor=0
+            - --extra-kernel-arg=init_on_alloc=0
+            - --extra-kernel-arg=init_on_free=0
+            - --extra-kernel-arg=amd_iommu=on
+            - --extra-kernel-arg=iommu=pt
+            - --extra-kernel-arg=mitigations=off
+            - --extra-kernel-arg=security=none
+            - --extra-kernel-arg=sysctl.kernel.kexec_load_disabled=1
+            - --extra-kernel-arg=talos.auditd.disabled=1
+            - --extra-kernel-arg=-module.sig_enforce
+          env:
+            - name: DOCKER_CONFIG
+              value: /registry-auth
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: scratch
+              mountPath: /scratch
+            - name: registry-auth
+              mountPath: /registry-auth
+              readOnly: true
+        - name: publish-installer
+          image: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
+          imagePullPolicy: IfNotPresent
+          command: [/ko-app/crane, push, /scratch/out/installer-amd64.tar, registry.timblakely.com/timblakely/iggy-p2p-installer:v1.14.4-595.91.07-p2p]
+          env:
+            - name: DOCKER_CONFIG
+              value: /registry-auth
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: scratch
+              mountPath: /scratch
+            - name: registry-auth
+              mountPath: /registry-auth
+              readOnly: true
+      containers:
+        - name: print-installer-digest
+          image: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
+          imagePullPolicy: IfNotPresent
+          command: [/ko-app/crane, digest, --full-ref, registry.timblakely.com/timblakely/iggy-p2p-installer:v1.14.4-595.91.07-p2p]
+          env:
+            - name: DOCKER_CONFIG
+              value: /registry-auth
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: registry-auth
+              mountPath: /registry-auth
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: iggy-talos-p2p-build
+            defaultMode: 0444
+        - name: scratch
+          emptyDir: {}
+        - name: registry-auth
+          secret:
+            secretName: registry-build-auth
+            items:
+              - key: .dockerconfigjson
+                path: config.json
+            defaultMode: 0400

@@ -24,7 +24,9 @@ machine:
   install:
     diskSelector:
       model: "Samsung SSD 970 PRO 512GB"
-    image: factory.talos.dev/metal-installer/410b6066fd82217b90a0e9623e98378865544b78030cd6a4acfdafefccd59cf4@sha256:93e6f630be612888b72b7a936cd2d9a9581fa2b7d6bb5c2106131aa09bf6e3be
+    # LINT.IfChange
+    image: registry.timblakely.com/timblakely/iggy-p2p-installer@sha256:11a481a5b9b97b56f195e2f7990ac7e9ef2d8af6404cf888cdc54e706c47c38e
+    # LINT.ThenChange(talos/AGENTS.md)
     wipe: false
   sysctls:
     net.core.bpf_jit_harden: 1
@@ -49,3 +51,9 @@ provisioning:
   diskSelector:
     match: disk.model == 'Samsung SSD 970 EVO 1TB'
   minSize: 1TB
+---
+apiVersion: v1alpha1
+kind: RegistryAuthConfig
+name: registry.timblakely.com
+username: pull
+password: op://kubernetes/registry-template/PULL_PASSWORD
