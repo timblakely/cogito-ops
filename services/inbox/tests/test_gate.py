@@ -81,9 +81,12 @@ class PolicyTests(unittest.TestCase):
 class CatalogTests(unittest.TestCase):
     def test_seed_catalog_parses(self):
         catalog = Catalog.from_path(ROOT / "services/inbox/catalog/approved-sources.json")
-        self.assertEqual({e for e in ("ripgrep", "orjson", "jq")},
+        self.assertEqual({e for e in ("ripgrep", "orjson", "jq", "rustup-init", "rust")},
                          {cid for cid in catalog._entries})
-        self.assertTrue(all(catalog.get(cid) for cid in ("ripgrep", "orjson", "jq")))
+        self.assertTrue(all(catalog.get(cid)
+                            for cid in ("ripgrep", "orjson", "jq", "rustup-init", "rust")))
+        self.assertEqual(catalog.get("rustup-init")["method"], "static-binary-fetch")
+        self.assertEqual(catalog.get("rust")["method"], "mise-install")
 
     def test_rejects_incomplete_or_unsafe_entries(self):
         bad = json.loads(CATALOG_JSON)["entries"][0]

@@ -51,7 +51,8 @@ def run_dispatcher(env=os.environ):
     from .evaluator import Evaluator
     from .leadtask import SessionLauncher
     from .paseo import PaseoClient
-    catalog = Catalog.from_path(env["INBOX_CATALOG"])
+    catalog_path = env["INBOX_CATALOG"]
+    catalog = Catalog.from_path(catalog_path)
     state = Store(env["INBOX_STATE_DB"])
     evaluator = Evaluator(env["INBOX_LITELLM_URL"], _read(env["INBOX_EVALUATOR_KEY_FILE"]))
     paseo_auth = _read(env["INBOX_PASEO_AUTH_FILE"])
@@ -63,7 +64,8 @@ def run_dispatcher(env=os.environ):
         log.warning("inbox-alert kind=%s request=%s reason=%s", kind, request_id, reason)
 
     dispatcher = Dispatcher(state, catalog, evaluator, launcher,
-                            env.get("INBOX_CLAIMANT", "inbox-0"), intake, alert)
+                            env.get("INBOX_CLAIMANT", "inbox-0"), intake, alert,
+                            catalog_path=catalog_path)
     interval = float(env.get("INBOX_DISPATCH_INTERVAL", "15"))
     while True:
         try:

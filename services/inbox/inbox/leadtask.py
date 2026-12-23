@@ -23,7 +23,8 @@ Load-bearing rules:
 
 from .paseo import PaseoError, tool_result_payload
 
-LEAD_PROVIDER_MODEL = "opencode/cogito-sub/gpt-6.1-sol"
+LEAD_PROVIDER_MODEL = "antigravity/gemini-4-neon"
+LEAD_SETTINGS = {"modeId": "full-access", "thinkingOptionId": "high"}
 LIST_ARGS = {"limit": 200, "sinceHours": 720, "includeBackground": True,
              "includeArchived": True}
 
@@ -106,6 +107,7 @@ class SessionLauncher:
         return self._client.call_tool("create_agent", {
             "title": title,
             "provider": LEAD_PROVIDER_MODEL,
+            "settings": dict(LEAD_SETTINGS),
             "initialPrompt": prompt,
             "labels": {"inbox": "tool-request", "request": str(request_id),
                        "kind": kind},

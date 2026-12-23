@@ -42,7 +42,8 @@ with a workaround.
 
 ## Paseo contract (live-verified 2026-12-03)
 
-`create_agent` (title 1..60, provider `opencode/cogito-sub/gpt-6.1-sol`,
+`create_agent` (title 1..60, provider `antigravity/gemini-4-neon`
+(`lead-neon`), settings `modeId=full-access` and `thinkingOptionId=high`,
 labels, initialPrompt), `list_agents` with widened args for reconcile,
 `get_agent_status` (`initializing|idle|running|error|closed`),
 `send_agent_prompt`, and `update_agent` labels as the structured completion
@@ -59,7 +60,23 @@ ambiguous — it never re-creates on a bounded list miss.
   reconcile-not-replay.
 - `catalog/approved-sources.json` seeds the closed catalog ConfigMap; adding
   an entry is a repo change only. Digests were fetched from upstream
-  (jqlang release sums, PyPI wheel digest, ripgrep release `.sha256`).
+  (jqlang release sums, PyPI wheel digest, ripgrep and Rust release checksums).
 
 Tests: `python3 -m unittest discover -s services/inbox/tests -p 'test_*.py'`
 — pure stdlib, no cluster, no network.
+
+## Image build
+
+`services/inbox/kustomization.yaml` is a separate manual BuildKit recipe, not a
+Flux app resource. From the repository root:
+
+```sh
+kubectl kustomize services/inbox > "$TMPDIR/inbox-build.yaml"
+kubectl apply --dry-run=server -f "$TMPDIR/inbox-build.yaml"
+kubectl apply -f "$TMPDIR/inbox-build.yaml"
+kubectl -n cluster-infra logs job/inbox-image-build
+```
+
+The job publishes `registry.timblakely.com/timblakely/inbox:homeops-<recipe>`.
+Verify the Zot digest before pinning both deployment images by tag and digest.
+The catalog is runtime-mounted, not baked into the image.

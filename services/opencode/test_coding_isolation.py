@@ -494,7 +494,7 @@ class InboxDiscoverability(unittest.TestCase):
         entry = next(g for g in kustomization["configMapGenerator"]
                      if g["name"] == "coding-inbox-client")
         self.assertEqual(sorted(f.split("=")[0] for f in entry["files"]),
-                         ["README.md", "client.py"])
+                         ["README.md", "approved-sources.json", "client.py"])
         for shipped in entry["files"]:
             self.assertTrue((CODING_APP / shipped.split("=", 1)[1]).resolve().is_file(),
                             shipped)
@@ -523,6 +523,7 @@ class InboxDiscoverability(unittest.TestCase):
                          "http://inbox.inbox.svc.cluster.local:8443",
                          "Authorization: Bearer", "/var/run/secrets/inbox/token",
                          "INBOX_URL", "INBOX_TOKEN_FILE",
+                         "/etc/opencode/inbox/approved-sources.json",
                          "approved-sources.json", "expired-hold", "dispatched",
                          "deduplicated"):
             self.assertIn(required, self.guide)

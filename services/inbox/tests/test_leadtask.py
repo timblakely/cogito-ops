@@ -5,13 +5,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "services" / "inbox"))
 
-from inbox.leadtask import (LIST_ARGS, agent_id_of, classify_state,  # noqa: E402
-                            completion_protocol, escalation_title, parse_completion,
-                            task_prompt, task_title)
+from inbox.leadtask import (  # noqa: E402
+    LIST_ARGS, SessionLauncher, agent_id_of, classify_state, completion_protocol,
+    escalation_title, parse_completion, task_prompt, task_title)
 
 ENTRY = {"id": "ripgrep", "version": "14.1.1", "method": "mise-install",
          "sha256": "4" * 64, "target": "$HOME/.local/bin/rg"}
 REQUEST = {"catalog_id": "ripgrep", "version": "14.1.1", "purpose": "p"}
+
+
+class RecordingClient:
+    def __init__(self):
+        self.calls = []
+
+    def call_tool(self, name, arguments):
+        self.calls.append((name, arguments))
+        return {}
 
 
 class LeadTaskContractTests(unittest.TestCase):
@@ -25,6 +34,17 @@ class LeadTaskContractTests(unittest.TestCase):
         self.assertTrue(LIST_ARGS["includeArchived"])
         self.assertGreaterEqual(LIST_ARGS["sinceHours"], 720)
         self.assertGreaterEqual(LIST_ARGS["limit"], 200)
+
+    def test_create_session_uses_lead_neon_provider_and_settings(self):
+        client = RecordingClient()
+        SessionLauncher(client).create_session("title", "prompt", 7, "lead-task")
+        name, arguments = client.calls[0]
+        self.assertEqual(name, "create_agent")
+        self.assertEqual(arguments["provider"], "antigravity/gemini-4-neon")
+        self.assertEqual(arguments["settings"], {
+            "modeId": "full-access",
+            "thinkingOptionId": "high",
+        })
 
     def test_classify_matches_live_lifecycle_enum(self):
         for state in ("initializing", "running"):

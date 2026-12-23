@@ -49,10 +49,11 @@ Exactly three fields, and nothing else: `catalog_id`, `version`, `purpose`.
 one line of up to 280 printable characters. Anything wider — a script, a
 callback, an approval, a requester name — is rejected with `422`.
 
-Only entries in the approved catalog can ever be released. The catalog is a
-repository file: `services/inbox/catalog/approved-sources.json`. A request for
-anything outside it is denied by policy rather than escalated, so check there
-first and cite the same `id` and `version`. `purpose` is quoted to the
+Only entries in the approved catalog can ever be released. The mounted catalog is
+`/etc/opencode/inbox/approved-sources.json` (repository source:
+`services/inbox/catalog/approved-sources.json`). Off-catalog requests are held
+for operator escalation; check the mounted catalog first and cite the same `id`
+and `version`. `purpose` is quoted to the
 evaluator and never reaches an administration session, so keep it factual.
 
 ## Reading the answer

@@ -13,7 +13,11 @@ for the operator. Sessions are reconciled by label; claims are fenced; an
 ambiguous state is held and alerted, never replayed.
 """
 
+import logging
+import os
+
 from . import policy
+from .catalog import Catalog
 from .leadtask import (agent_id_of, classify_state, completion_protocol,
                        escalation_prompt, escalation_title, parse_completion,
                        task_prompt, task_title)
@@ -23,14 +27,18 @@ from .store import (STATUS_DONE, STATUS_DISPATCHED, STATUS_ELIGIBLE,
                     STATUS_POLICY_DENY, STATUS_RELEASED, STATUS_SUBMITTED,
                     StaleFence)
 
+log = logging.getLogger("inbox")
+
 DISPLAY_STATUSES = ("submitted", "eligible", "dispatched")
 
 
 class Dispatcher:
     def __init__(self, store, catalog, evaluator, launcher, claimant, intake,
-                 alert=None):
+                 alert=None, catalog_path=None):
         self.store = store
         self.catalog = catalog
+        self.catalog_path = catalog_path
+        self._catalog_signature = None
         self.evaluator = evaluator
         self.launcher = launcher
         self.claimant = claimant
@@ -269,7 +277,25 @@ class Dispatcher:
                 continue
             self.store.mark_mirrored(row["id"], row["status"], reason)
 
+    def _reload_catalog_if_changed(self):
+        if not self.catalog_path:
+            return
+        try:
+            st = os.stat(self.catalog_path)
+            signature = (os.path.realpath(self.catalog_path), st.st_ino,
+                         st.st_mtime_ns, st.st_size)
+            if signature == self._catalog_signature:
+                return
+            catalog = Catalog.from_path(self.catalog_path)
+        except Exception as error:
+            log.error("inbox catalog reload failed path=%s error=%s",
+                      self.catalog_path, error)
+            return
+        self.catalog = catalog
+        self._catalog_signature = signature
+
     def run_once(self):
+        self._reload_catalog_if_changed()
         self.import_intake()
         self.gate()
         self.evaluate_eligible()

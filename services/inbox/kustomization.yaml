@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cluster-infra
+resources:
+  - build/cache-pvc.yaml
+  - build/job.yaml
+configMapGenerator:
+  - name: inbox-image-build
+    files:
+      - build/build.sh
+      - build/buildkitd.toml
+      - build/job.yaml
+      - Dockerfile
+      - inbox-canonical.py=inbox/canonical.py
+      - inbox-catalog.py=inbox/catalog.py
+      - inbox-schema.py=inbox/schema.py
+      - inbox-policy.py=inbox/policy.py
+      - inbox-store.py=inbox/store.py
+      - inbox-intake.py=inbox/intake.py
+      - inbox-intakeclient.py=inbox/intakeclient.py
+      - inbox-evaluator.py=inbox/evaluator.py
+      - inbox-paseo.py=inbox/paseo.py
+      - inbox-leadtask.py=inbox/leadtask.py
+      - inbox-dispatcher.py=inbox/dispatcher.py
+      - inbox-api.py=inbox/api.py
+      - inbox-main.py=inbox/main.py
+      - inbox-__init__.py=inbox/__init__.py
