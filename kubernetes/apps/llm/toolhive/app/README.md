@@ -10,7 +10,7 @@ custom resources (the MCPServer below).
 
 ## `kubernetes/apps/llm/toolhive/app/hr-operator.yaml`
 
-The chart default is the mutable `:v0.58.0` tag and the chart injects it
+The chart default is the mutable `:v0.81.0` tag and the chart injects it
 only into the pods the operator creates for VirtualMCPServers, so the
 search gateway is the first workload here that needs it pinned.
 
