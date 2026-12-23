@@ -1,6 +1,6 @@
 """Minimal MCP-over-HTTP client for the admin Paseo daemon.
 
-Live-verified (2026-12-03): streamable-HTTP at /mcp/agents, Bearer server
+Paseo 0.22.4: streamable-HTTP at /_internal/mcp/agents, Bearer server
 password, SSE `data:` bodies, NO Mcp-Session-Id header, Service-DNS Host
 header accepted (PASEO_HOSTNAMES). Tool names are unprefixed and fixed:
 create_agent, list_agents, get_agent_status, update_agent, send_agent_prompt.

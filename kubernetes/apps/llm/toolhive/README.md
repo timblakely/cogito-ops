@@ -70,7 +70,7 @@ curl -s -X POST http://localhost:8080/mcp \
 
 ## The Paseo member
 
-`paseo/mcpserverentry.yaml` registers `POST /mcp/agents` on the agent host's
+`paseo/mcpserverentry.yaml` registers `POST /_internal/mcp/agents` on the agent host's
 Paseo daemon. An `MCPServerEntry` is a registration, not a workload: the gateway
 dials the URL directly, so this adds no Deployment, no Service, and no proxy hop.
 Its 42 tools are the agent-control plane of this pod — launch and message
@@ -126,7 +126,7 @@ agents, create workspaces, read terminals, manage schedules.
 > for the gateway and answers a real tool call through it
 > (`paseo_list_hosts` → `hosts_count=0`, `self.label=opencode-…`).
 >
-> One log line you will see forever, and should not chase: the daemon logs a
+> Historical pre-0.22.4 protocol note (revalidate after upgrade): the daemon logs a
 > level-50 `Agent MCP transport error: Bad Request: Unsupported protocol
 > version: 2026-07-28` about once per ~30 s, with bursts of 3–4 on (re)connect —
 > 29 in 12 minutes measured. The cause is precise: `initialize` negotiates down
@@ -138,6 +138,8 @@ agents, create workspaces, read terminals, manage schedules.
 > `2025-11-25` → 202). The prober gives up on the newest version and the backend
 > stays `Healthy`. Annoying but harmless — except that it keeps the daemon's
 > error counter busy, so alert on `401`, not on transport errors.
+> Paseo 0.22.4 cutovers must re-check protocol negotiation on the internal
+> endpoint rather than assuming this historical behavior is unchanged.
 
 **The URL is not the Service DNS name, and that is the daemon's rule.** Paseo
 applies a Vite-style Host allowlist (its `hostnames.js`): `localhost`,
@@ -159,10 +161,13 @@ one. Measured against the Service on 6767: every cluster DNS name 403s, with or
 without the port; `paseo.timblakely.com`, `paseo.timblakely.com:6767` and
 `PASEO.TIMBLAKELY.COM` all return 200 with the 42-tool catalog. So the matcher
 compares a port-stripped, case-folded host against the list — which is what makes
-a plain hostname entry in `PASEO_HOSTNAMES` sufficient rather than hopeful.
+a plain hostname entry in `PASEO_HOSTNAMES` sufficient rather than hopeful. For the 0.22.4 cutover, repeat this check with
+`http://opencode-paseo.llm.svc.cluster.local:6767/_internal/mcp/agents`; the older
+measurement does not validate the new path.
 
-So the live `remoteUrl` is `https://paseo.timblakely.com/mcp/agents`, which the
-allowlist admits. What that costs while it stands:
+So the pre-0.22.4 live `remoteUrl` was `https://paseo.timblakely.com/mcp/agents`.
+The 0.22.4 cutover uses the internal Service URL below instead of that public
+route. What the old public route cost while it stood:
 
 - The tool path leaves the pod, hairpins through the LAN VIP and the
   envoy-internal gateway (`../opencode/app/paseo-gateway.yaml`, no OIDC there
@@ -174,7 +179,7 @@ allowlist admits. What that costs while it stands:
   mount a CA bundle rather than disabling verification.
 
 **`remoteUrl` and `PASEO_HOSTNAMES` are one switch.** The in-cluster variant is
-`http://opencode-paseo.llm.svc.cluster.local:6767/mcp/agents`, and it works only
+`http://opencode-paseo.llm.svc.cluster.local:6767/_internal/mcp/agents`, and it works only
 once `PASEO_HOSTNAMES` (`../opencode/app/helmrelease.yaml`) lists that hostname.
 The staged change names the exact hostname, which is enough: the matcher compares
 the port-stripped, case-folded host against the list (measured, above). A
@@ -267,7 +272,7 @@ docs read:
   queries written to hit exactly the withheld tools, none of them appeared (0/4).
   Inside the gateway, then, this is enforcement, not presentation. What it is
   **not** is a boundary against anything holding the daemon credential: a caller
-  that dials `/mcp/agents` directly still sees and calls all 42 tools.
+  that dials `/_internal/mcp/agents` directly still sees and calls all 42 tools.
 - MCP has no per-caller tool policy. Anyone who can reach 4483 gets whatever the
   gateway advertises, and behind that the gateway holds credentials (the Paseo
   bearer header, the UniFi read-only key) that those callers do not have
@@ -431,7 +436,7 @@ both the mounted config and the live ConfigMap, with the daemon booting without 
 config-validation trace and the gateway still discovering two backends.
 `create_agent` on the worker provider answered with the error above, verbatim.
 Do not reach for the global knobs either: `daemon.mcp.enabled: false` unmounts
-`/mcp/agents`, which is the endpoint this gateway dials.
+`/_internal/mcp/agents`, which is the endpoint this gateway dials.
 
 Both shapes were live and both failed, but that does **not** establish that derived
 providers cannot share the service. Review found a more specific cause in our own
@@ -499,7 +504,7 @@ not apply here:
 - **`filter` does gate advertising, and on this build it also blocks the
   meta-tool path** — `call_tool` answers `tool not found` for a withheld tool. But
   that is a property of the optimizer, not a security boundary: anything holding
-  the daemon credential can dial `/mcp/agents` directly and see all 42 tools,
+  the daemon credential can dial `/_internal/mcp/agents` directly and see all 42 tools,
   filtered or not.
 - **`PASEO_PASSWORD` is already in every agent terminal environment in this
   pod.** It is set on the `paseo` container (`helmrelease.yaml:182`) and Paseo
@@ -507,7 +512,8 @@ not apply here:
   has no such variable, so it arrives through the agent path, not through the
   container's own environment. Measured: a shell in this pod can call
   `/mcp/agents` with that bearer token and get the full 42-tool catalog today,
-  with no gateway and no filter involved.
+  with no gateway and no filter involved. For 0.22.4, use `/_internal/mcp/agents`
+  and revalidate the credential and path behavior.
 - **The gateway is anonymous**, so it cannot tell a request from that agent from
   a request from anything else in the namespace.
 

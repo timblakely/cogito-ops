@@ -32,8 +32,9 @@ class LeadTaskContractTests(unittest.TestCase):
     def test_reconcile_list_args_override_narrow_daemon_defaults(self):
         self.assertTrue(LIST_ARGS["includeBackground"])
         self.assertTrue(LIST_ARGS["includeArchived"])
-        self.assertGreaterEqual(LIST_ARGS["sinceHours"], 720)
-        self.assertGreaterEqual(LIST_ARGS["limit"], 200)
+        self.assertEqual(LIST_ARGS["limit"], 100)
+        self.assertLessEqual(LIST_ARGS["limit"], 100)
+        self.assertNotIn("sinceHours", LIST_ARGS)
 
     def test_create_session_uses_lead_neon_provider_and_settings(self):
         client = RecordingClient()

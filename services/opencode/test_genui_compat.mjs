@@ -75,30 +75,34 @@ test('provider ancestry is followed without assuming an ID prefix', async () => 
   assert.match(result.appendSystemPrompt.join('\n'), /\/genui-storage\/agent-a/);
 });
 
-test('worker hook passes the installed Paseo shared-server isolation gates', {
+test('worker hook passes the installed Paseo runtime isolation APIs', {
   skip: !process.env.PASEO_AGENT_ROOT && 'Set PASEO_AGENT_ROOT to the installed server agent directory',
 }, async () => {
   const load = (relative) => import(pathToFileURL(path.join(process.env.PASEO_AGENT_ROOT, relative)).href);
-  const { requiresDedicatedV2Server } = await load('providers/opencode/v2/configuration.js');
+  const { processEnvironmentOverrides } = await load('providers/opencode/v2/service-selection.js');
   const { V2Runtime } = await load('providers/opencode/v2/runtime.js');
-  const { withRuntimePaseoMcpServer } = await load('runtime-mcp-config.js');
-  const providers = { 'opencode-worker': { extends: 'opencode' } };
-  const { result } = await open('opencode-worker', 'agent-a', true, providers);
-  const config = withRuntimePaseoMcpServer({
-    config: { provider: 'opencode-worker' }, agentId: 'agent-a', mcpBaseUrl: null,
-  });
-  assert.deepEqual(Object.keys(config.mcpServers ?? {}), []);
-  assert.equal(requiresDedicatedV2Server(config, result), false);
-  const runtime = Object.create(V2Runtime.prototype);
-  runtime.options = { settings: { env: { PASEO_OPENCODE_SERVER_URL: 'http://127.0.0.1:4096' } } };
-  assert.doesNotThrow(() => runtime.assertSharedConfiguration({}, { kind: 'external' }));
+  const { hasInternalPaseoMcpServer, stripInternalPaseoMcpServer, withRuntimePaseoMcpServer } = await load('runtime-mcp-config.js');
+  const connectionEnv = {
+    PASEO_OPENCODE_SERVER_URL: 'http://127.0.0.1:4096',
+    PASEO_OPENCODE_SERVER_PASSWORD: 'secret',
+  };
+  assert.deepEqual(processEnvironmentOverrides(connectionEnv), []);
+  assert.deepEqual(processEnvironmentOverrides({ ...connectionEnv, BB_THREAD_STORAGE: '/chat/a' }), ['BB_THREAD_STORAGE']);
 
-  const oldLaunch = { env: { ...result.env, BB_THREAD_STORAGE: '/chat/a', PASEO_THREAD_STORAGE: '/chat/a' } };
-  assert.equal(requiresDedicatedV2Server(config, oldLaunch), true);
-  assert.throws(() => runtime.assertSharedConfiguration({ env: oldLaunch.env, dedicated: true }, { kind: 'external' }),
-    /require an isolated server and cannot be used with a shared OpenCode service/);
-  assert.equal(requiresDedicatedV2Server(config, { env: { CUSTOM_ENV: 'still forbidden' } }), true);
-  assert.equal(requiresDedicatedV2Server({ mcpServers: { custom: {} } }, result), true);
+  const runtime = Object.create(V2Runtime.prototype);
+  runtime.options = { settings: { env: connectionEnv } };
+  assert.doesNotThrow(() => runtime.assertExplicitConfiguration());
+  runtime.options = { settings: { env: { ...connectionEnv, BB_THREAD_STORAGE: '/chat/a', PASEO_THREAD_STORAGE: '/chat/a' } } };
+  assert.throws(() => runtime.assertExplicitConfiguration(), /OpenCode provider environment configures the server process/);
+
+  const internal = { type: 'http', url: 'http://127.0.0.1:6767/_internal/mcp/agents' };
+  assert.equal(hasInternalPaseoMcpServer({ mcpServers: { paseo: internal } }), true);
+  assert.deepEqual(stripInternalPaseoMcpServer({ mcpServers: { paseo: internal } }), {});
+  const withServer = withRuntimePaseoMcpServer({
+    config: {}, agentId: 'agent-a', mcpBaseUrl: internal.url, mcpAuthToken: 'token',
+  });
+  assert.equal(withServer.mcpServers.paseo.url, internal.url);
+  assert.equal(withServer.mcpServers.paseo.headers.Authorization, 'Bearer token');
 });
 
 test('unknown, cyclic and non-OpenCode providers keep upstream storage behavior', async () => {

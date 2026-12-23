@@ -72,7 +72,7 @@ RUN curl --fail --silent --show-error --location \
     && install -m 0755 /tmp/antigravity /usr/local/bin/agy \
     && rm -f /tmp/antigravity /tmp/agy.tar.gz
 
-RUN npm install --global --omit=dev @getpaseo/cli@0.17.3 \
+RUN npm install --global --omit=dev @getpaseo/cli@0.22.4 \
     && npm cache clean --force
 
 COPY genui-package.json /opt/paseo-genui/package.json

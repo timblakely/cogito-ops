@@ -140,7 +140,7 @@ map (it is taken from Request.Host, which no CRD field sets).
 
 THIS URL AND PASEO_HOSTNAMES ARE ONE SWITCH, NOT TWO. The cluster-internal
 alternative is
-  remoteUrl: http://opencode-paseo.llm.svc.cluster.local:6767/mcp/agents
+  remoteUrl: http://opencode-paseo.llm.svc.cluster.local:6767/_internal/mcp/agents
 and it works only together with PASEO_HOSTNAMES gaining `.cluster.local`
 (hostnames.js treats a leading-dot pattern as a suffix match). Flipping one
 without the other is a 403 and an empty backend. Both halves move together in
@@ -166,6 +166,11 @@ starts accepting it. best_effort absorbs it and discovery recovers.
 
 Streamable HTTP, and stateless in practice: the daemon issues no
 Mcp-Session-Id, so a gateway that reconnects per call still works.
+
+Paseo 0.22.4 uses `/_internal/mcp/agents` for the internal MCP cutover. Older
+`/mcp/agents` examples below are historical measurements or pre-0.22.4
+rollback guidance, not the current `remoteUrl`. Revalidate MCP protocol negotiation
+after rollout as well.
 
 Needed for either value: RFC 1918 addresses and *.cluster.local hostnames are
 blocked without it. Loopback and kubernetes.default stay blocked regardless.

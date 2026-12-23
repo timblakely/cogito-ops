@@ -35,7 +35,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: intake
-          image: registry.timblakely.com/timblakely/inbox:homeops-86139a6375ef9ea1@sha256:a3c26cc66f91cc1bd0373eb7d28248cd3de286f708864cef679130b950b084eb
+          image: registry.timblakely.com/timblakely/inbox:homeops-031654cecf71e949@sha256:04d03d38508fcab9fba8500e5f50af427e4b25253da97f756f75a48c6d7a435c
           imagePullPolicy: IfNotPresent
           ports:
             - name: api
@@ -125,7 +125,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: dispatcher
-          image: registry.timblakely.com/timblakely/inbox:homeops-86139a6375ef9ea1@sha256:a3c26cc66f91cc1bd0373eb7d28248cd3de286f708864cef679130b950b084eb
+          image: registry.timblakely.com/timblakely/inbox:homeops-031654cecf71e949@sha256:04d03d38508fcab9fba8500e5f50af427e4b25253da97f756f75a48c6d7a435c
           imagePullPolicy: IfNotPresent
           env:
             - name: INBOX_ROLE
@@ -143,7 +143,7 @@ spec:
             - name: INBOX_LITELLM_URL
               value: http://litellm.llm.svc.cluster.local:4000
             - name: INBOX_PASEO_URL
-              value: http://opencode-paseo.llm.svc.cluster.local:6767/mcp/agents
+              value: http://opencode-paseo.llm.svc.cluster.local:6767/_internal/mcp/agents
             - name: INBOX_PASEO_AUTH_FILE
               value: /etc/inbox/paseo/authorization
             - name: INBOX_CLAIMANT

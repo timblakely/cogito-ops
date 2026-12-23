@@ -25,8 +25,7 @@ from .paseo import PaseoError, tool_result_payload
 
 LEAD_PROVIDER_MODEL = "antigravity/gemini-4-neon"
 LEAD_SETTINGS = {"modeId": "full-access", "thinkingOptionId": "high"}
-LIST_ARGS = {"limit": 200, "sinceHours": 720, "includeBackground": True,
-             "includeArchived": True}
+LIST_ARGS = {"limit": 100, "includeBackground": True, "includeArchived": True}
 
 _TASK_TEMPLATE = """Inbox task {request_id}: install catalog entry `{catalog_id}` \
 version `{version}` into the coding sandbox.
