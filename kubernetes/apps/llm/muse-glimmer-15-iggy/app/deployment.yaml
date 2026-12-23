@@ -60,15 +60,6 @@ spec:
                   mv "$dest/.$f.tmp" "$dest/$f"
                 fi
               done
-              dest=/model-source/llmkube/muse-glimmer-1.5-int8-w8a8
-              base=https://huggingface.co/orchestrel-ai/Muse-Glimmer-1.5-30B-INT8-W8A8/resolve/main
-              mkdir -p "$dest"
-              for f in .gitattributes README.md chat_template.jinja config.json generation_config.json model-00001-of-00002.safetensors model-00002-of-00002.safetensors model.safetensors.index.json processor_config.json recipe.yaml tokenizer.json tokenizer_config.json; do
-                if [ ! -f "$dest/$f" ]; then
-                  curl -fsSL -o "$dest/.$f.tmp" "$base/$f"
-                  mv "$dest/.$f.tmp" "$dest/$f"
-                fi
-              done
           volumeMounts:
             - name: model-source
               mountPath: /model-source
@@ -85,16 +76,15 @@ spec:
           command: [vllm]
           args:
             - serve
-            - /model-source/llmkube/muse-glimmer-1.5-int8-w8a8
+            - /model-source/llmkube/muse-glimmer-1.5-nvfp4
             - --served-model-name
             - muse-glimmer-1.5
             - --tensor-parallel-size
             - "2"
             - --max-model-len
-            - "262144"
+            - "1000000"
             - --kv-cache-dtype
             - auto
-            - --disable-extensible-kv-cache
             - --attention-config
             - '{"backend_per_kind":{"sliding_window":"TRITON_ATTN"}}'
             - --prefix-cache-retention-interval
@@ -102,9 +92,9 @@ spec:
             - --speculative-config
             - '{"method":"dflash","model":"/model-source/llmkube/muse-glimmer-1.5-nvfp4-assistant","num_speculative_tokens":8}'
             - --gpu-memory-utilization
-            - "1.0"
+            - "0.95"
             - --max-num-seqs
-            - "8"
+            - "16"
             - --max-num-batched-tokens
             - "8192"
             - --limit-mm-per-prompt
