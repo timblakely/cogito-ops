@@ -61,7 +61,10 @@ config = json.dumps(cfg)
 open("config.json", "w").write(config + "\n")
 with open("secret.yaml", "w") as f:
     f.write("apiVersion: v1\nkind: Secret\nmetadata:\n"
-            f"  name: {secret}\n  namespace: {ns}\ntype: Opaque\nstringData:\n  config: |\n")
+            f"  name: {secret}\n  namespace: {ns}\n"
+            '  annotations:\n'
+            '    reloader.stakater.com/ignore: "true"\n'
+            "type: Opaque\nstringData:\n  config: |\n")
     pretty = json.dumps(cfg, indent=2)
     f.write("\n".join("    " + line for line in pretty.split("\n")) + "\n")
 PY

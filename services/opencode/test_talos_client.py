@@ -10,6 +10,9 @@ get/list ClusterRole; the emitted talosconfig is the minimal JSON schema
 """
 from pathlib import Path
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import yaml
@@ -97,6 +100,23 @@ class TalosClientContractTests(unittest.TestCase):
         for key in ('"context"', '"contexts"', '"endpoints"', '"nodes"',
                     '"ca"', '"crt"', '"key"'):
             self.assertIn(key, self.script)
+
+    def test_generated_secret_ignores_reloader(self):
+        python = self.script.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            for name in ("ca.crt", "ca.key", "admin.crt", "admin.key"):
+                (work / name).write_bytes(name.encode())
+            result = subprocess.run(
+                [sys.executable, "-", "cogito", "127.0.0.1",
+                 "opencode-talos-admin", "llm"],
+                input=python, text=True, cwd=work, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            secret = yaml.safe_load((work / "secret.yaml").read_text())
+        self.assertEqual(secret["metadata"]["annotations"], {
+            "reloader.stakater.com/ignore": "true",
+        })
 
     def test_cert_role_asserted_via_openssl_subject_not_key_bytes(self):
         self.assertIn("openssl x509 -noout -subject", self.script)

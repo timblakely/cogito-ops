@@ -661,7 +661,9 @@ subject=O=os:admin), emits the minimal talosconfig JSON (context +
 contexts.<context> with bare-IP endpoints/nodes and base64 ca/crt/key,
 validated against talosctl v1.14.4 `config info`), and server-side
 applies it to Secret opencode-talos-admin key `config`, which the
-coordinator mounts at ~/.talos. Initial population after deployment:
+coordinator mounts at ~/.talos. The generated Secret carries
+`reloader.stakater.com/ignore: "true"` so routine renewal does not roll the
+coordinator pod. Initial population after deployment:
   kubectl -n llm create job talos-client-init --from=cronjob/talos-client
 (coordinator one-liner; CronJob-first, no standing Job object).
 
