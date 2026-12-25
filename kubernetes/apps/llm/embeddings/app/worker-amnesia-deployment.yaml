@@ -1,0 +1,100 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embeddings-worker-cuda
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: embeddings-worker-cuda
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: embeddings-worker-cuda
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: amnesia
+      runtimeClassName: nvidia
+      tolerations:
+        - key: workload.cogito/dedicated
+          operator: Equal
+          value: gaming-ml
+          effect: NoSchedule
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: registry-pull-auth
+      terminationGracePeriodSeconds: 60
+      initContainers:
+        - name: seed-code
+          image: registry.timblakely.com/timblakely/coding/embeddings-worker-cuda@sha256:6022275f67633661c17e15a57a8326bf787e85af589f1b29091da989e3d0dfdb
+          command: ["sh", "-c", "if [ ! -d /code/krea2_worker ]; then cp -a /app/krea2_worker /app/shared /code/; fi"]
+          volumeMounts:
+            - name: code
+              mountPath: /code
+      containers:
+        - name: worker
+          image: registry.timblakely.com/timblakely/coding/embeddings-worker-cuda@sha256:6022275f67633661c17e15a57a8326bf787e85af589f1b29091da989e3d0dfdb
+          workingDir: /code
+          command: ["python3", "-m", "uvicorn", "krea2_worker.server:app", "--host", "0.0.0.0", "--port", "9000", "--reload", "--reload-dir", "/code/krea2_worker", "--reload-dir", "/code/shared"]
+          ports:
+            - name: http
+              containerPort: 9000
+          env:
+            - name: KREA2_ENGINE
+              value: real
+            - name: KREA2_DEVICE_PROFILE
+              value: amnesia-cuda-16g
+            - name: KREA2_QUANT_MODE
+              value: fp8_offload
+            - name: MODEL_PATH
+              value: /models/krea/Krea-2-Raw
+            - name: HF_HOME
+              value: /models/huggingface
+            - name: WORKER_ID
+              value: amnesia-cuda
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: compute,utility
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: shm
+              mountPath: /dev/shm
+            - name: code
+              mountPath: /code
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: "4"
+              memory: 16Gi
+            limits:
+              nvidia.com/gpu: "2"
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: llm-model-archive
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
+        - name: code
+          persistentVolumeClaim:
+            claimName: embeddings-code-rwx

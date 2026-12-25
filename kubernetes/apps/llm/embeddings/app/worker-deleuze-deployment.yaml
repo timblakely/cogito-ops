@@ -1,0 +1,92 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embeddings-worker-rocm
+spec:
+  replicas: 0
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: embeddings-worker-rocm
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: embeddings-worker-rocm
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: deleuze
+        amd.com/gpu.present: 'true'
+      tolerations:
+        - key: workload.cogito/dedicated
+          operator: Equal
+          value: ml
+          effect: NoSchedule
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: registry-pull-auth
+      terminationGracePeriodSeconds: 60
+      initContainers:
+        - name: seed-code
+          image: registry.timblakely.com/timblakely/coding/embeddings-worker-rocm@sha256:aac5e90ecbdce0472e0f9cea299ce0ac326734e8e45f528189f5b41ea39cf4b0
+          command: ["sh", "-c", "if [ ! -d /code/krea2_worker ]; then cp -a /app/krea2_worker /app/shared /code/; fi"]
+          volumeMounts:
+            - name: code
+              mountPath: /code
+      containers:
+        - name: worker
+          image: registry.timblakely.com/timblakely/coding/embeddings-worker-rocm@sha256:aac5e90ecbdce0472e0f9cea299ce0ac326734e8e45f528189f5b41ea39cf4b0
+          workingDir: /code
+          command: ["python3", "-m", "uvicorn", "krea2_worker.server:app", "--host", "0.0.0.0", "--port", "9000", "--reload", "--reload-dir", "/code/krea2_worker", "--reload-dir", "/code/shared"]
+          ports:
+            - name: http
+              containerPort: 9000
+          env:
+            - name: KREA2_ENGINE
+              value: real
+            - name: KREA2_DEVICE_PROFILE
+              value: deleuze-rocm-64g
+            - name: KREA2_QUANT_MODE
+              value: bf16
+            - name: MODEL_PATH
+              value: /models/krea/Krea-2-Raw
+            - name: HF_HOME
+              value: /models/huggingface
+            - name: WORKER_ID
+              value: deleuze-rocm
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: code
+              mountPath: /code
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: "8"
+              memory: 64Gi
+            limits:
+              amd.com/gpu: "2"
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: llm-model-archive
+        - name: code
+          persistentVolumeClaim:
+            claimName: embeddings-code-rwx

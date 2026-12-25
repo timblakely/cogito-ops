@@ -1,0 +1,13 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: embeddings-worker-amnesia
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: embeddings-worker-cuda
+  ports:
+    - name: http
+      port: 9000
+      targetPort: http
