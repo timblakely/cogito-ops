@@ -47,7 +47,7 @@ rollout, not for source compilation.
 | GitHub | GitHub App token, `contents: write` + `workflows: write` | **read-only**: same App/key source, ESO `GithubAccessToken` generator scoped to `contents: read`; private key Secret is generator-side only, never mounted; repository-scoped helper copied from the admin pattern |
 | Image builds | trusted manual builder | dedicated rootless BuildKit over mTLS:1234; scoped coding Zot push identity, no `ci` credential |
 | Rollout | trusted jj publication and Flux administration | authenticated receipt/status API only; separate trusted dispatcher and admin validate the policy-bound image edit |
-| Network egress | unrestricted | CoreDNS + selected LiteLLM:4000, BuildKit:1234, handoff broker:8080 and Zot:8080 pods + **public web 80/443**, excluding private/management ranges |
+| Network egress | unrestricted | CoreDNS + selected LiteLLM:4000, BuildKit:1234, handoff broker:8080, embeddings-server:8080 and Zot:8080 pods + **public web 80/443**, excluding private/management ranges |
 | Network ingress | unrestricted | envoy-internal data-plane pods only, 4096/6767 |
 | UI auth | Pocket ID client `opencode` | Pocket ID client `opencode-coding`, own minted Secret |
 | Paseo catalog | lead-neon + worker profiles | the same Neon Lead + worker bundles, generated from the same shared source; role notes carry no gateway URLs |
@@ -124,8 +124,8 @@ archives, GitHub — so the rule is *subtraction*, not denial:
   podSelector, not the llm namespace — the admin agent's 4096/6767, the
   anonymous ToolHive fleet gateway, the flux-ops proxy, camofox are all
   outside it); dedicated `coding-buildkit` pods on 1234; only
-  `llm/opencode-handoff` pods on 8080; only `cluster-infra/registry` pods on
-  8080; TCP 80/443 to `0.0.0.0/0` minus the except list. These are separate
+  `llm/opencode-handoff` and `llm/embeddings-server` pods on 8080; only
+  `cluster-infra/registry` pods on 8080; TCP 80/443 to `0.0.0.0/0` minus the except list. These are separate
   namespace/pod-selector exceptions, not general access to those namespaces.
 - **Excepted from the internet rule** (verified against live topology
   2026-11-29): `${CLUSTER_CIDR}` (10.42/16 pods), `10.43.0.0/16` Service

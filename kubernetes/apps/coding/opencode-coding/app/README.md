@@ -205,7 +205,7 @@ HTTPS — a blanket deny would defeat the autonomy this track is for. The
 boundary is therefore expressed as subtraction: the internet, minus every
 private, cluster, and management path.
 
-Six rule groups (NetworkPolicy ORs them):
+Seven rule groups (NetworkPolicy ORs them):
 
   1. DNS — CoreDNS only (kube-system, k8s-app=kube-dns, 53). Labels verified
      against live pods; upstream resolution leaves from the CoreDNS pod, not
@@ -221,10 +221,12 @@ Six rule groups (NetworkPolicy ORs them):
    4. Only llm/opencode-handoff broker pods on 8080, authenticated with the
       coding submit/status token. No route to the privileged dispatcher or
       admin OpenCode API is granted.
-   5. Only cluster-infra/registry pods on 8080 for direct Zot HTTP uploads. A
+   5. Only llm/embeddings-server pods on 8080 for the embeddings health/API
+      endpoint.
+   6. Only cluster-infra/registry pods on 8080 for direct Zot HTTP uploads. A
       broad internal Envoy:443 exception would expose unrelated admin routes;
       the Service exception deliberately trusts cluster transport instead.
-   6. Public web — TCP 80/443 to 0.0.0.0/0 EXCEPT (in priority-free summary,
+   7. Public web — TCP 80/443 to 0.0.0.0/0 EXCEPT (in priority-free summary,
      the exclusion list below):
        ${CLUSTER_CIDR}   10.42.0.0/16  pod IPs       (talos podSubnets)
        10.43.0.0/16                    Service ClusterIPs (talos
