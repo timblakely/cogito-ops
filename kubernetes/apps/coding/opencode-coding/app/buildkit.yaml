@@ -61,7 +61,7 @@ spec:
   storageClassName: ceph-block
   resources:
     requests:
-      storage: 25Gi
+      storage: 80Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -99,7 +99,6 @@ spec:
             - --tlskey=/tls/tls.key
             - --oci-worker-no-process-sandbox
             - --oci-worker-snapshotter=overlayfs
-            - --oci-worker-gc-keepstorage=16000
           ports:
             - containerPort: 1234
           readinessProbe:
@@ -202,5 +201,10 @@ metadata:
   name: coding-buildkit-config
 data:
   buildkitd.toml: |
+    [worker.oci]
+      gc = true
+      reservedSpace = "16GB"
+      maxUsedSpace = "55GB"
+      minFreeSpace = "20GB"
     [registry."registry.cluster-infra.svc.cluster.local:8080"]
       http = true
