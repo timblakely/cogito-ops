@@ -61,6 +61,12 @@ spec:
               value: "1"
             - name: WATCHFILES_FORCE_POLLING
               value: "true"
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: radiance-hf-gated
+                  key: HF_TOKEN
+                  optional: true
           volumeMounts:
             - name: models
               mountPath: /models
