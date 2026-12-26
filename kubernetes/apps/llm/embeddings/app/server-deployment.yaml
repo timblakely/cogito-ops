@@ -24,9 +24,31 @@ spec:
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch
       terminationGracePeriodSeconds: 30
+      initContainers:
+        - name: seed-server
+          image: registry.timblakely.com/timblakely/coding/embeddings-server@sha256:d07c5af044505dc8be348535bda551fff30d1f7bb036688577baa105c35c2c45
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              mkdir -p /code/bin /code/web
+              if [ ! -x /code/bin/embeddings-server ]; then
+                cp -a /app/embeddings-server /code/bin/embeddings-server
+              fi
+              if [ ! -f /code/web/index.html ]; then
+                cp -a /app/web/. /code/web/
+              fi
+          volumeMounts:
+            - name: code
+              mountPath: /code
       containers:
         - name: server
           image: registry.timblakely.com/timblakely/coding/embeddings-server@sha256:d07c5af044505dc8be348535bda551fff30d1f7bb036688577baa105c35c2c45
+          command: ["/code/bin/embeddings-server"]
           ports:
             - name: http
               containerPort: 8080
@@ -38,7 +60,7 @@ spec:
             - name: DELEUZE_WORKER_URL
               value: http://embeddings-worker-deleuze:9000
             - name: STATIC_DIR
-              value: /app/web
+              value: /code/web
             - name: DATA_DIR
               value: /data
             - name: RUST_LOG
@@ -46,6 +68,8 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            - name: code
+              mountPath: /code
           startupProbe:
             httpGet:
               path: /healthz
@@ -79,3 +103,6 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: embeddings-data
+        - name: code
+          persistentVolumeClaim:
+            claimName: embeddings-code-rwx
