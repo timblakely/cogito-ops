@@ -48,7 +48,45 @@ spec:
       containers:
         - name: server
           image: registry.timblakely.com/timblakely/coding/embeddings-server@sha256:d07c5af044505dc8be348535bda551fff30d1f7bb036688577baa105c35c2c45
-          command: ["/code/bin/embeddings-server"]
+          command:
+            - sh
+            - -c
+            - |
+              pid=
+              on_signal() {
+                if [ -n "$pid" ]; then
+                  kill -TERM "$pid" 2>/dev/null || true
+                  wait "$pid" 2>/dev/null || true
+                fi
+                exit 0
+              }
+              trap on_signal TERM INT
+              while :; do
+                mtime=$(stat -c %Y /code/bin/embeddings-server) || exit 1
+                cp -f /code/bin/embeddings-server /tmp/embeddings-server || exit 1
+                chmod +x /tmp/embeddings-server || exit 1
+                /tmp/embeddings-server &
+                pid=$!
+                restarted=0
+                while kill -0 "$pid" 2>/dev/null; do
+                  sleep 2
+                  if [ "$(stat -c %Y /code/bin/embeddings-server 2>/dev/null)" != "$mtime" ]; then
+                    kill -TERM "$pid" 2>/dev/null || true
+                    wait "$pid" 2>/dev/null || true
+                    pid=
+                    restarted=1
+                    break
+                  fi
+                done
+                if [ "$restarted" = 1 ]; then
+                  continue
+                fi
+                if [ -n "$pid" ]; then
+                  wait "$pid"
+                  status=$?
+                  exit "$status"
+                fi
+              done
           ports:
             - name: http
               containerPort: 8080

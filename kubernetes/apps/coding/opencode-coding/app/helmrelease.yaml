@@ -314,6 +314,14 @@ spec:
           opencode-coding:
             main:
               - {path: /etc/opencode/opencode.json, subPath: opencode.json, readOnly: true}
+      embeddings-code:
+        existingClaim: embeddings-code-rwx
+        advancedMounts:
+          opencode-coding:
+            main:
+              - path: /mnt/embeddings-code
+            paseo:
+              - path: /mnt/embeddings-code
       home:
         existingClaim: opencode-coding-home
         advancedMounts:

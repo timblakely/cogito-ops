@@ -22,3 +22,43 @@ spec:
   resources:
     requests:
       storage: 50Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: coding-embeddings-code-rwx
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes:
+    - ReadWriteMany
+  volumeMode: Filesystem
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: coding
+    name: embeddings-code-rwx
+  csi:
+    driver: rook-ceph.cephfs.csi.ceph.com
+    volumeHandle: coding-embeddings-code-rwx
+    nodeStageSecretRef:
+      name: rook-csi-cephfs-node
+      namespace: rook-ceph
+    volumeAttributes:
+      clusterID: rook-ceph
+      fsName: ceph-filesystem
+      staticVolume: "true"
+      rootPath: /volumes/csi/csi-vol-56ec660b-8a71-4d95-a17c-ec645ccbc3c2/eaede3e0-c5ff-4ca9-8dbd-b715fb542a16
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: embeddings-code-rwx
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: coding-embeddings-code-rwx
+  resources:
+    requests:
+      storage: 2Gi
