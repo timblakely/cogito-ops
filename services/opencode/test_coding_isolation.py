@@ -256,7 +256,7 @@ class ModelCatalogue(unittest.TestCase):
         self.assertEqual(self.profiles["lead-neon"]["provider"], "antigravity")
         self.assertEqual(self.profiles["lead-neon"]["model"], "gemini-4-neon")
         self.assertEqual(self.profiles["lead-neon"]["modeId"], "full-access")
-        self.assertEqual(self.profiles["lead-neon"]["thinkingOptionId"], "high")
+        self.assertEqual(self.profiles["lead-neon"]["thinkingOptionId"], "medium")
         self.assertIn("create_agent", self.profiles["lead-neon"]["systemPrompt"])
         worker = providers["opencode-worker"]
         self.assertEqual(worker["extends"], "opencode")
@@ -291,7 +291,7 @@ class ModelCatalogue(unittest.TestCase):
                     self.assertEqual(profile["modeId"], "build")
                     self.assertTrue(profile["options"]["auto_accept"])
         self.assertNotIn("systemPrompt", self.profiles["worker"])
-        self.assertEqual(self.profiles["worker"]["thinkingOptionId"], "max")
+        self.assertEqual(self.profiles["worker"]["thinkingOptionId"], "high")
 
     def test_worker_notes_stay_on_native_tools(self):
         for blob in (self.profiles["worker"]["notes"], self.profiles["lead-neon"]["notes"]):
