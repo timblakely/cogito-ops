@@ -31,7 +31,7 @@ class MistralKVConfigTests(unittest.TestCase):
         self.assertEqual(self.entry["tp"], 2)
         self.assertEqual(self.entry["tp-wire"], "exact")
         self.assertEqual(self.entry["kv-cache-dtype"], "fp8")
-        self.assertEqual(self.entry["num-speculative-tokens"], 7)
+        self.assertEqual(self.entry["num-speculative-tokens"], 3)
         self.assertEqual(self.entry["max-num-seqs"], 8)
         self.assertEqual(self.entry["max-model-len"], 1048576)
 

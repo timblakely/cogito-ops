@@ -47,7 +47,7 @@ class GlmRetirementGuards(unittest.TestCase):
     def test_mistral_entry_is_registered(self):
         fleet, _, _ = documented_fleet()
         self.assertEqual(fleet["models"]["mistral-5-nano"]["model"],
-                         "/models/radiance/mistral-5-nano-iq8r-rtn.rad")
+                         "/models/radiance/nemochonk-nano-95b-a7b-preview-uncensored-ktq-v1-m382.rad")
 
     def test_capacity_allocation(self):
         _, lane, pvc = documented_fleet()

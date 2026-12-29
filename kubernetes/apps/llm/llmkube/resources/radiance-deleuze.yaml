@@ -31,9 +31,9 @@ kind: Model
 metadata:
   name: mistral-5-nano-deleuze-radiance
 spec:
-  source: pvc://radiance-deleuze/radiance/mistral-5-nano-iq8r-rtn.rad
+  source: pvc://radiance-deleuze/radiance/nemochonk-nano-95b-a7b-preview-uncensored-ktq-v1-m382.rad
   format: custom
-  quantization: IQ8R-RTN
+  quantization: KTQ-v1-m382
   hardware:
     accelerator: rocm
     gpu:
@@ -49,7 +49,7 @@ metadata:
 spec:
   modelRef: mistral-5-nano-deleuze-radiance
   runtime: generic
-  image: docker.io/stilldeadcode/radiance:2.13.0@sha256:0e00ca2f8243da7e35f79df0eb0a57f76e0d1370034456f96bfada9d5ca0c328
+  image: docker.io/stilldeadcode/radiance:2.14.0@sha256:4ffffc0fc6415aedb17a276ee1eb28c2e49bb73b7756714040c02ae59ef571b2
   replicas: 1
   suspend: false
   skipModelInit: true
@@ -69,6 +69,8 @@ spec:
         key: api-key
   - name: RADIANCE_HY4_ENGRAM_EPS
     value: f32
+  - name: RADIANCE_HOME
+    value: /models/radiance/plugins/ktq-2.14.0-r0.7.17:/opt/radiance/share/radiance
   extraVolumes:
   - name: weights
     persistentVolumeClaim:
@@ -186,29 +188,44 @@ data:
         park: unload
         ttl: 15m
       mistral-5-nano:
-        model: /models/radiance/mistral-5-nano-iq8r-rtn.rad
+        model: /models/radiance/nemochonk-nano-95b-a7b-preview-uncensored-ktq-v1-m382.rad
         aliases: [mistral-nano]
         tp: 2
+        p2p: on
         tp-wire: exact
-        placement: expert_tiered
-        host-pool-mib: 6144
+        placement: all_vram
+        host-pool-mib: 0
         kv-cache-dtype: fp8
-        vision-tower-placement: ram
+        state-cache-dtype: f32
         embedding-placement: ram
-        max-model-len: 1048576
-        max-num-seqs: 8
-        prefix-cache-mib: 73728
-        max-num-batched-tokens: 4096
-        checkpoint-dtype: bf16
-        num-speculative-tokens: 7
+        vision-tower-placement: ram
+        draft-expert-placement: auto
+        num-speculative-tokens: 3
         draft-coupling: "on"
         draft-verify: traversal
         draft-window: fixed
         draft-depth: adaptive
+        draft-depth-max: 4
+        draft-depth-min: 1
+        draft-depth-stop: 0.30
         draft-depth-load: "on"
-        draft-depth-load-from: 1
         draft-suffix: "on"
-        draft-hybrid: "on"
+        draft-suffix-max: 5
+        draft-hybrid: "off"
+        prefill-span: 2
+        prefill-span-pass: step
+        prefill-span-first: on
+        prefill-tail-snapshot: off
+        checkpoint-slots: 32
+        max-model-len: 1048576
+        max-num-seqs: 8
+        prefix-cache-mib: 73728
+        max-num-batched-tokens: 4096
+        plugin-options:
+          nemochonk_ktq:
+            mtp-kv-fp8: true
+          ktqi:
+            moe-h-a8: on
         ttl: 15m
       flux-3-klein:
         # FLUX.3 [klein] IQ8R (9.35 GiB container, staged by
