@@ -265,6 +265,22 @@ data:
         park: unload
         ttl: 15m
         lora-dir: /loras
+      dat-x4:
+        model: /models/radiance/dat-x4.rad
+        aliases:
+          - dat
+          - upscale-faithful
+        tp: 1
+        park: unload
+        ttl: 15m
+      kandinsky-imagesr-flash:
+        model: /models/radiance/kandinsky-imagesr-flash.rad
+        aliases:
+          - kandinsky-sr-flash
+          - upscale-generative
+        tp: 1
+        park: unload
+        ttl: 15m
       gemma4-heretic:
         # Gemma 4 31B-it heretic-ara (refusals removed) at int8: keptn's i8a8
         # container - every trunk linear int8 with a bf16 scale per 128 weights,
@@ -364,4 +380,4 @@ data:
       # actually exposes (device-reported beats the 32 GB label), so nothing
       # co-resides with it. Muse alone wants ~25 GiB a card (17.8 GiB weights
       one-at-a-time:
-        exclusive: [hy4-flash, mistral-5-nano, flux-3-klein, gemma4-heretic]
+        exclusive: [hy4-flash, mistral-5-nano, flux-3-klein, gemma4-heretic, dat-x4, kandinsky-imagesr-flash]
