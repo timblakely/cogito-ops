@@ -265,6 +265,15 @@ data:
         park: unload
         ttl: 15m
         lora-dir: /loras
+      krea-2-edit:
+        model: /models/radiance/krea-2-raw-edit-iq8r.rad
+        tp: 2
+        image-gen-max-refs: 2
+        max-num-seqs: 2
+        max-model-len: 20480
+        lora-dir: /loras
+        park: unload
+        ttl: 15m
       dat-x4:
         model: /models/radiance/dat-x4.rad
         aliases:
@@ -380,4 +389,4 @@ data:
       # actually exposes (device-reported beats the 32 GB label), so nothing
       # co-resides with it. Muse alone wants ~25 GiB a card (17.8 GiB weights
       one-at-a-time:
-        exclusive: [hy4-flash, mistral-5-nano, flux-3-klein, gemma4-heretic, dat-x4, kandinsky-imagesr-flash]
+        exclusive: [hy4-flash, mistral-5-nano, flux-3-klein, gemma4-heretic, dat-x4, kandinsky-imagesr-flash, krea-2-edit]
