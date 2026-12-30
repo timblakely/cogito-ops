@@ -3,16 +3,12 @@
 set -euo pipefail
 
 context=/scratch/context
-image=registry.timblakely.com/timblakely/merlin-engine:merlin-v3.0.3.2
-cache=registry.timblakely.com/timblakely/merlin-engine-cache:merlin-v3.0.3.2
-wheel='https://github.com/halt95/merlin-engine/releases/download/merlin-v3.0.3.2/vllm-0.35.0+merlin3.0.3.2.89ebf9e7a9-cp313-cp313-linux_x86_64.whl'
+image=registry.timblakely.com/timblakely/tundra:0.2.2
+cache=registry.timblakely.com/timblakely/tundra-cache:0.2.2
 
 rm -rf "$context" /scratch/buildkit
 mkdir -p "$context" /scratch/buildkit
-git clone --depth 1 --branch merlin-v3.0.3.2 https://github.com/halt95/merlin-engine.git "$context"
-source_commit=$(git -C "$context" rev-parse HEAD)
-printf 'SOURCE_COMMIT=%s\n' "$source_commit"
-rm -rf "$context/.git"
+cp /scripts/Dockerfile "$context/Dockerfile"
 
 container_cgroup=
 while IFS=: read -r hierarchy _ location; do
@@ -65,12 +61,8 @@ status=0
 buildctl --addr="$addr" build \
     --frontend dockerfile.v0 \
     --local context="$context" \
-    --local dockerfile="$context/container" \
-    --opt filename=Dockerfile \
+    --local dockerfile="$context" \
     --opt platform=linux/amd64 \
-    --opt build-arg:SOURCE_REF=merlin-v3.0.3.2 \
-    --opt "build-arg:MERLIN_WHEEL_URL=$wheel" \
-    --opt 'build-arg:TORCH_CUDA_ARCH_LIST=8.0;8.6;8.9' \
     --import-cache "type=registry,ref=$cache" \
     --export-cache "type=registry,ref=$cache,mode=max" \
     --output "type=image,name=$image,push=true" \

@@ -286,9 +286,11 @@ Where the numbers came from:
     `max_tokens` comes back `content: ""` with the entire budget spent in
     `reasoning_content`.
 
-`glimmer-1.5-iggy` uses the raw vLLM Service on Iggy rather than the Radiance
+# LINT.IfChange
+`glimmer-1.5-iggy` uses the Tundra Service on Iggy rather than the Radiance
 fleet. Changing anything in this ConfigMap restarts the pod (Reloader) and
 drops in-flight agent sessions.
+# LINT.ThenChange(kubernetes/apps/llm/muse-glimmer-15-iggy/app/deployment.yaml)
 
 `agents` in mcp.servers is the ToolHive search gateway (VirtualMCPServer
 `agents`, kubernetes/apps/llm/toolhive/vmcp/): it answers with exactly two

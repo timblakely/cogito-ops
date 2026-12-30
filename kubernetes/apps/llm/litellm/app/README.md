@@ -195,9 +195,11 @@ live 2026-11-20): reasoning true with reasoning_efforts null, so the ladder is
 empty and thinking is mandatory. A one-word answer put 35 of 37 completion
 tokens into reasoning_content.
 
-glimmer-1.5-iggy (Muse Glimmer 1.5 30B NVFP4, raw vLLM Deployment/Service on Iggy):
-the LiteLLM route mirrors the deployment's 1048576-token context, vision/tool support,
+# LINT.IfChange
+glimmer-1.5-iggy (Muse Glimmer 1.5 30B, Tundra Deployment/Service on Iggy):
+the LiteLLM route mirrors the deployment's 262144-token context, vision/tool support,
 and six reasoning levels.
+# LINT.ThenChange(kubernetes/apps/llm/muse-glimmer-15-iggy/app/deployment.yaml)
 
 Inkling 2 Mini (radiance 2.3.0): upstream chat_template.jinja maps none=0,
 minimal=0.1, low=0.2, medium=0.7, high=0.9 (default), xhigh/max=0.99.

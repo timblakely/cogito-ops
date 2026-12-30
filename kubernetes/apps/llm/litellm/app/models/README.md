@@ -209,12 +209,14 @@ RADIANCE_API_KEY through the radiance-api-key Secret - see
 PROXY_MASTER_KEY, so no key literal sits in git on either side of this hop.
 
 
+# LINT.IfChange
 ## `kubernetes/apps/llm/litellm/app/models/glimmer-1.5-iggy.yaml`
 
-Muse Glimmer 1.5 30B NVFP4 on Iggy's raw vLLM Deployment/Service. The route uses
+Tundra on Iggy serves uncensored Muse Glimmer 1.5 through the same Deployment/Service and backend model ID. The route uses
 `openai/muse-glimmer-1.5` at `http://muse-glimmer-15-iggy.llm.svc.cluster.local:8080/v1`,
-with a 1048576-token input mirror, 16384 output tokens, vision/tool calling, and the
+with a 262144-token input mirror, 16384 output tokens, vision/tool calling, and the
 six reasoning levels published by the deployment.
+# LINT.ThenChange(kubernetes/apps/llm/muse-glimmer-15-iggy/app/deployment.yaml)
 
 ## `kubernetes/apps/llm/litellm/app/models/heretic-deleuze.yaml`
 
