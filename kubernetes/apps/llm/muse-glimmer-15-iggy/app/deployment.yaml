@@ -82,7 +82,7 @@ spec:
             limits: {memory: 8Gi}
       containers:
         - name: vllm
-          image: registry.timblakely.com/timblakely/tundra:0.2.2@sha256:a3fa8a8e9f04ac67872a38ed1af11ae26334ce6a273d0e6ef273969c3e3185ce
+          image: registry.timblakely.com/timblakely/tundra:0.2.2@sha256:f2c7aafdb980da48ea580d35c1c8bd7ece40ae7d257419e3eb01638a12b9c21f
           command:
             - /opt/venv/bin/python
             - /opt/tundra/glimmer_serve.py
@@ -122,6 +122,8 @@ spec:
           env:
             - name: HOME
               value: /tmp
+            - name: USER
+              value: app
             - name: XDG_CACHE_HOME
               value: /tmp/.cache
             - name: HF_HOME

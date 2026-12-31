@@ -14,7 +14,8 @@ RUN curl -fsSL https://github.com/alesha-pro/Tundra/releases/download/v0.2.2/tun
 
 RUN sed -i 's/MODEL = "muse-glimmer"/MODEL = "muse-glimmer-1.5"/' /opt/tundra/glimmer_serve.py \
     && sed -i 's/EFFORTS = ("low", "medium", "high", "xhigh")/EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")/' /opt/tundra/glimmer_serve.py \
-    && sed -i '/        text = self.template.render(/i\        if effort in ("none", "minimal"):\n            effort = "low"' /opt/tundra/glimmer_serve.py
+    && sed -i '/        text = self.template.render(/i\        if effort in ("none", "minimal"):\n            effort = "low"' /opt/tundra/glimmer_serve.py \
+    && sed -i 's/tv.InterpolationMode.LANCZOS/tv.InterpolationMode.BICUBIC/' /opt/tundra/glimmer_vision.py
 
 RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir -r /opt/tundra/requirements.txt tokenizers==0.22.2 safetensors huggingface_hub \
