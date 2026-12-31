@@ -36,6 +36,58 @@ spec:
           volumeMounts:
             - name: code
               mountPath: /code
+        - name: fetch-abliterated-weights
+          image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+          command:
+            - /bin/sh
+            - -c
+            - |-
+              set -eu
+              dest=/models/llmkube/krea-2-raw-abliterated
+              base=https://huggingface.co/Buattensorart2/krea2-raw-stripped1.3-qwen3vl-abliterated/resolve/main
+              mkdir -p "$dest/transformer" "$dest/text_encoder"
+              for f in \
+                model_index.json \
+                raw.safetensors \
+                scheduler/scheduler_config.json \
+                text_encoder/config.json \
+                text_encoder/model.safetensors \
+                tokenizer/chat_template.jinja \
+                tokenizer/tokenizer.json \
+                tokenizer/tokenizer_config.json \
+                vae/config.json \
+                vae/diffusion_pytorch_model.safetensors; do
+                if [ ! -f "$dest/$f" ]; then
+                  mkdir -p "$dest/$(dirname "$f")"
+                  curl -fsSL --retry 3 --continue-at - \
+                    -H "Authorization: Bearer $HF_TOKEN" \
+                    -o "$dest/.$(basename "$f").tmp" "$base/$f"
+                  mv "$dest/.$(basename "$f").tmp" "$dest/$f"
+                fi
+              done
+              if [ ! -f "$dest/transformer/config.json" ]; then
+                curl -fsSL --retry 3 \
+                  -H "Authorization: Bearer $HF_TOKEN" \
+                  -o "$dest/transformer/config.json" \
+                  "https://huggingface.co/ethanfel/Krea-2-Base-Diffusers/resolve/main/transformer/config.json"
+              fi
+          env:
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: radiance-hf-gated
+                  key: HF_TOKEN
+                  optional: true
+          volumeMounts:
+            - name: models
+              mountPath: /models
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 1Gi}
+            limits: {memory: 8Gi}
       containers:
         - name: worker
           image: registry.timblakely.com/timblakely/coding/embeddings-worker-cuda@sha256:6022275f67633661c17e15a57a8326bf787e85af589f1b29091da989e3d0dfdb
@@ -51,8 +103,9 @@ spec:
               value: amnesia-cuda-16g
             - name: KREA2_QUANT_MODE
               value: fp8_offload
+            # Krea2Pipeline has no safety checker; abliterated weights provide nudity.
             - name: MODEL_PATH
-              value: /models/krea/Krea-2-Raw
+              value: /models/llmkube/krea-2-raw-abliterated
             - name: HF_HOME
               value: /models/huggingface
             - name: WORKER_ID
