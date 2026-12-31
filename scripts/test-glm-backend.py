@@ -29,7 +29,7 @@ class GlmRetirementGuards(unittest.TestCase):
         fleet, _, _ = documented_fleet()
         self.assertEqual(list(fleet["models"]), [
             "hy4-flash", "mistral-5-nano", "flux-3-klein",
-            "krea-2-turbo", "gemma4-heretic",
+            "krea-2-turbo", "dat-x4", "kandinsky-imagesr-flash", "gemma4-heretic",
         ])
         self.assertNotIn("qwen4-35b-a3b", fleet["models"])
         self.assertNotIn("muse-glimmer-1.5", fleet["models"])
