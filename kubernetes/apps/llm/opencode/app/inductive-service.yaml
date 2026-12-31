@@ -1,0 +1,16 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opencode-inductive
+  namespace: llm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/controller: opencode
+    app.kubernetes.io/instance: opencode
+    app.kubernetes.io/name: opencode
+  ports:
+    - name: http
+      port: 5173
+      targetPort: 5173
