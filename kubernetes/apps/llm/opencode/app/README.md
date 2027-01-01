@@ -337,20 +337,18 @@ exists only in the live file (`appendSystemPrompt`, a relay host, a log level) i
 reset at every restart, so anything durable belongs in the shared source.
 `removeProfiles` exists twice with different scope: the overlay's list removes
 that namespace's operator profiles, and the shared source's top-level list removes
-the same profiles on both hosts. Editing the
+the same profiles on the host. Editing the
 overlay or the shared source restarts the pod through the Reloader and takes every
 Paseo session with it; the mounted source directory is a projected volume that
 kubelet updates in place under a running pod, but nothing re-reads it before that
 restart, so the assembled config only changes when the pod starts (the overlay
 mounts via `subPath` and is static for the lifetime of the pod).
 `services/opencode/README.md`
-covers the assembler and `kubernetes/apps/coding/opencode-coding/README.md` the
-coding-side half of the same split.
+covers the assembler.
 
 `paseo-config.yaml` in the same directory is the frozen legacy seed: the full
 managed template that images predating the shared source seeded from, DO-NOT-EDIT,
-kept generated in both namespaces byte-for-byte (pinned by sha256 in
-`services/opencode/test_paseo_seed_pins.py`) so rollback re-mounts exactly what the
+kept generated in the namespace byte-for-byte so rollback re-mounts exactly what the
 adoption replaced. A migrated host does not mount it; the overlay is a separate
 object precisely so that no ConfigMap any pod is reading changes meaning
 underneath it during the migration. Once both hosts are verified

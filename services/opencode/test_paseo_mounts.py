@@ -1,8 +1,8 @@
-"""Paseo startup wiring for both OpenCode hosts, checked against the manifests.
+"""Paseo startup wiring for the OpenCode host, checked against the manifests.
 
 The assembler only produces the managed config when the pod that runs it mounts
 the shared source and its own role overlay at the paths its arguments name. This
-pins that pairing for both namespaces, so a migration cannot land as arguments
+pins that pairing, so a migration cannot land as arguments
 without mounts, mounts without objects, or a legacy template left mounted.
 """
 
@@ -20,11 +20,6 @@ HOSTS = {
     "administration": {
         "app": ROOT / "kubernetes/apps/llm/opencode/app",
         "release": "opencode",
-        "destination": "/home/opencode/.paseo/config.json",
-    },
-    "coding": {
-        "app": ROOT / "kubernetes/apps/coding/opencode-coding/app",
-        "release": "opencode-coding",
         "destination": "/home/opencode/.paseo/config.json",
     },
 }
@@ -103,7 +98,7 @@ class HostManifests(unittest.TestCase):
                                  if entry["name"] == "opencode-profiles")
                 self.assertEqual({entry.split("=", 1)[0] for entry in generator["files"]},
                                  {"profiles.json", "lead-system-prompt.md",
-                                  "inbox-evaluator-prompt.md", "configure-paseo.py"})
+                                  "configure-paseo.py"})
                 self.assertTrue(generator["options"]["disableNameSuffixHash"])
                 self.assertEqual(
                     generator["options"]["annotations"]["kustomize.toolkit.fluxcd.io/substitute"],
@@ -134,8 +129,7 @@ class HostManifests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 profiles = json.loads(destination.read_text())["daemon"]["agentProfiles"]
                 self.assertEqual({profile["id"] for profile in profiles},
-                                 {"lead-neon", "worker"} |
-                                 ({"inbox-evaluator"} if name == "administration" else set()))
+                                 {"lead-neon", "worker"})
                 for profile in profiles:
                     if profile["id"] != "worker":
                         self.assertTrue(profile["systemPrompt"].strip())
@@ -146,10 +140,9 @@ class HostManifests(unittest.TestCase):
                 overlay = json.loads(load(spec["app"] / "paseo-role-config.yaml")
                                      ["data"]["config.json"])
                 self.assertEqual(set(overlay), {"host", "profileNotes", "removeProfiles"})
-                self.assertIn(overlay["host"], {"administration", "coding"})
+                self.assertEqual(overlay["host"], "administration")
                 self.assertEqual(set(overlay["profileNotes"]),
-                                 {"lead-neon", "worker"} |
-                                 ({"inbox-evaluator"} if overlay["host"] == "administration" else set()))
+                                 {"lead-neon", "worker"})
                 legacy = json.loads(load(spec["app"] / "paseo-config.yaml")
                                     ["data"]["config.json"])
                 self.assertEqual(legacy["version"], 1)
@@ -158,17 +151,13 @@ class HostManifests(unittest.TestCase):
                 self.assertTrue(legacy["daemon"]["agentProfiles"])
                 self.assertTrue(legacy["agents"]["providers"]["opencode"]["models"])
 
-    def test_admin_overlay_keeps_fleet_gateway_guidance_out_of_the_coding_host(self):
-        coder = json.loads(load(HOSTS["coding"]["app"] / "paseo-role-config.yaml")
-                           ["data"]["config.json"])
+    def test_admin_overlay_carries_fleet_gateway_guidance(self):
         admin = json.loads(load(HOSTS["administration"]["app"] / "paseo-role-config.yaml")
                            ["data"]["config.json"])
         self.assertTrue(any("agents.find_tool" in note for note in admin["profileNotes"].values()))
-        for profile_id, note in coder["profileNotes"].items():
-            with self.subTest(profile=profile_id):
-                for forbidden in ("agents.find_tool", "agents.call_tool", "vmcp", "4483",
-                                  "camofox", "kubeconfig", "toolhive", "cluster.local"):
-                    self.assertNotIn(forbidden, note)
+        self.assertTrue(any("agents.call_tool" in note for note in admin["profileNotes"].values()))
+        self.assertTrue(any("vmcp" in note for note in admin["profileNotes"].values()))
+
 
 
 if __name__ == "__main__":

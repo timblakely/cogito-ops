@@ -5,9 +5,8 @@ pod (projected at /var/run/secrets/opencode-1password/token). The operator
 provisioned a DEDICATED administration service account for the OpenCode admin
 host, and `onepassword-identity-externalsecret.yaml` is its only declarative
 source. These static checks pin the exact vault reference, the Secret key the
-mount projects, the Reloader opt-out that keeps rotation from killing live
-agent turns, and the fact that the coding deployment holds no part of this
-identity. Same style as test_talos_client.py: parse the checked-in files, no
+mount projects and the Reloader opt-out that keeps rotation from killing live
+agent turns. Same style as test_talos_client.py: parse the checked-in files, no
 cluster access, no credentials. Nothing here proves the live ExternalSecret is
 Ready or that `op-headless whoami` authenticates — those are live checks.
 """
@@ -22,7 +21,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 ADMIN_APP = ROOT / "kubernetes/apps/llm/opencode/app"
 STORES = ROOT / "kubernetes/apps/cluster-infra/external-secrets/stores"
-CODING = ROOT / "kubernetes/apps/coding"
 ES = ADMIN_APP / "onepassword-identity-externalsecret.yaml"
 HELPER = ROOT / "services/opencode/recovery/op-headless"
 VAULT_REFERENCE = "op://kubernetes/opencode/COGITO-OPENCODE-ADMIN"
@@ -151,7 +149,7 @@ class NoCommittedCredentialTests(unittest.TestCase):
                          and MOUNT_PATH in p.read_text())
         self.assertEqual(readers, ["op-headless", "recovery-checkpoint.sh"])
 
-class CodingIsolationTests(unittest.TestCase):
+class IdentityIsolationTests(unittest.TestCase):
     def assert_no_admin_identity(self, root):
         generator_inputs = set()
         for path in root.rglob("kustomization.y*ml"):
@@ -177,14 +175,11 @@ class CodingIsolationTests(unittest.TestCase):
                 self.assertNotIn(banned, text, f"{path} references the admin vault identity")
             self.assertIsNone(TOKEN_SHAPE.search(text), f"{path} contains service-account token bytes")
 
-    def test_coding_holds_no_part_of_the_admin_identity(self):
-        self.assert_no_admin_identity(CODING)
-
     def test_narrative_helper_documentation_is_not_a_deployed_identity(self):
         with tempfile.TemporaryDirectory(dir="/tmp/opencode") as scratch:
             root = Path(scratch)
             (root / "README.md").write_text("The build recipe copies recovery/op-headless; it does not provision credentials.\n")
-            (root / "app.yaml").write_text("# Never mount opencode-1password here.\nkind: ConfigMap\ndata:\n  mode: coding\n")
+            (root / "app.yaml").write_text("# Never mount opencode-1password here.\nkind: ConfigMap\ndata:\n  mode: admin\n")
             self.assert_no_admin_identity(root)
 
     def test_deployed_admin_references_mounts_and_token_environment_still_fail(self):
@@ -225,24 +220,6 @@ class CodingIsolationTests(unittest.TestCase):
                 "configMapGenerator": [{"name": "mounted-config", "files": ["config=README.md"]}]}))
             with self.assertRaises(AssertionError):
                 self.assert_no_admin_identity(root)
-
-    def test_coding_declares_no_vault_identity_of_its_own(self):
-        for path in sorted(CODING.glob("**/*.yaml")):
-            for doc in documents(path):
-                if doc["kind"] != "ExternalSecret":
-                    continue
-                target = doc["spec"]["target"]["name"]
-                self.assertIn("coding", target, f"{path}: {target} is not coding-scoped")
-                self.assertNotEqual(target, "opencode-1password", path)
-                for item in doc["spec"].get("data", []):
-                    self.assertNotEqual(item["remoteRef"].get("property"),
-                                        "COGITO-OPENCODE-ADMIN", path)
-
-    def test_coding_pod_mounts_no_service_account_file(self):
-        values = documents(CODING / "opencode-coding/app/helmrelease.yaml")[0]["spec"]["values"]
-        for volume in values["persistence"].values():
-            self.assertNotIn("opencode-1password", json.dumps(volume))
-        self.assertNotIn(MOUNT_PATH, json.dumps(values))
 
 if __name__ == "__main__":
     unittest.main()

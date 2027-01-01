@@ -25,17 +25,7 @@ configMapGenerator:
     files:
       - profiles.json=../../../../../services/opencode/profiles/profiles.json
       - lead-system-prompt.md=../../../../../services/opencode/profiles/lead-system-prompt.md
-      - inbox-evaluator-prompt.md=../../../../../services/opencode/profiles/inbox-evaluator-prompt.md
       - configure-paseo.py=../../../../../services/opencode/configure-paseo.py
-    options:
-      disableNameSuffixHash: true
-      annotations:
-        kustomize.toolkit.fluxcd.io/substitute: disabled
-  - name: opencode-handoff-admin
-    files:
-      - admin.py=../../../../../services/opencode/handoff/admin.py
-      - broker.py=../../../../../services/opencode/handoff/broker.py
-      - policy.json=../../../../../services/opencode/handoff/policy.json
     options:
       disableNameSuffixHash: true
       annotations:

@@ -98,13 +98,11 @@ field names or defaults.
 
 # Execution environments
 
-The existing cluster OpenCode host is the trusted admin environment; the coding
-host has separate state and no cluster credentials. In the admin container use
+The existing cluster OpenCode host is the trusted admin environment. In the admin container use
 the mounted `/etc/opencode/kube/config` or standard `~/.kube/config`, not an
 assumed git-ignored repository-local kubeconfig. Project tool-manager defaults
 can override `KUBECONFIG`; correct that in the agent process rather than asking
-the operator to run the command on a laptop. Missing admin credentials on the
-coding host are an intentional trust boundary, not a reason to copy privileged
+the operator to run the command on a laptop. Missing admin credentials are an intentional trust boundary, not a reason to copy privileged
 credentials into it. Laptop recovery is initiated independently by the operator.
 
 # 1Password authentication for every agent session
@@ -122,8 +120,7 @@ service account, `op://kubernetes/opencode/COGITO-OPENCODE-ADMIN`, delivered by
 `kubernetes/apps/llm/opencode/app/onepassword-identity-externalsecret.yaml` and
 refreshed hourly; the vault value and the service account's own access remain
 the operator's provisioning, and an unauthenticated helper still means the
-credential is not available here. It is an administration credential: the
-coding host has no vault identity, no such mount, and must never gain either.
+credential is not available here. It is an administration credential: the host has no vault identity, no such mount, and must never gain either.
 It fails closed when none is available; installing
 the helper does not provision a credential. On the workstation, load
 `OP_SERVICE_ACCOUNT_TOKEN` from Secret Service using

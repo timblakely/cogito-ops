@@ -16,11 +16,8 @@
   model is added, renamed, or removed in LiteLLM, OpenCode, or Paseo, update
   every corresponding `LiteLLMVirtualKey.spec.models` **and** its already-issued
   live key; editing the CR alone is not enough. OpenCode/Paseo `opencode` and
-  `opencode-worker` share `litellm-key-opencode` (`role-opencode`); the coding
-  host uses `litellm-key-opencode-coding` (`role-opencode-coding`). Subscription
-  routes use `litellm-key-opencode-subscription` (`role-opencode-subscription`)
-  and `litellm-key-opencode-coding-subscription`
-  (`role-opencode-coding-subscription`).
+  `opencode-worker` share `litellm-key-opencode` (`role-opencode`). Subscription
+  routes use `litellm-key-opencode-subscription` (`role-opencode-subscription`).
   - For an issued key, use `PROXY_MASTER_KEY` from `litellm-secrets` and the key
     Secret's `api-key` without printing them: `GET /key/list?page=1&size=100`,
     find the alias via `GET /key/info?key=<handle>`, then `POST /key/update`

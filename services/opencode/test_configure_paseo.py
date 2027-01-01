@@ -395,8 +395,6 @@ class SharedSourceFiles(unittest.TestCase):
         from paseo_effective import effective_paseo
         expected = {
             "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml":
-                ["lead-neon", "worker", "inbox-evaluator"],
-            "kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml":
                 ["lead-neon", "worker"],
         }
         for app, ids in expected.items():
@@ -409,29 +407,16 @@ class SharedSourceFiles(unittest.TestCase):
                 by_id = {profile["id"]: profile for profile in managed}
                 self.assertIn("create_agent", by_id["lead-neon"]["systemPrompt"])
                 self.assertNotIn("systemPrompt", by_id["worker"])
-                if "inbox-evaluator" in by_id:
-                    self.assertTrue(by_id["inbox-evaluator"]["systemPrompt"].strip())
 
-    def test_inbox_evaluator_profile_is_admin_only(self):
+    def test_managed_pair_is_admin_only(self):
         from paseo_effective import effective_paseo
         admin = effective_paseo(ROOT / "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml")
-        coder = effective_paseo(
-            ROOT / "kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml")
         admin_ids = [profile["id"] for profile in admin["daemon"]["agentProfiles"]]
-        coder_ids = [profile["id"] for profile in coder["daemon"]["agentProfiles"]]
-        self.assertIn("inbox-evaluator", admin_ids)
-        self.assertNotIn("inbox-evaluator", coder_ids)
-        evaluator = next(profile for profile in admin["daemon"]["agentProfiles"]
-                         if profile["id"] == "inbox-evaluator")
-        self.assertEqual(evaluator["provider"], "antigravity")
-        self.assertEqual(evaluator["model"], "gemini-4-neon")
-        self.assertEqual(evaluator["modeId"], "full-access")
-        self.assertEqual(evaluator["thinkingOptionId"], "low")
-        self.assertNotIn("hosts", evaluator)
-        from paseo_effective import role_overlay
-        self.assertIn("never an isolation boundary",
-                      role_overlay(ROOT / "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml")
-                      ["profileNotes"]["inbox-evaluator"])
+        self.assertEqual(admin_ids, ["lead-neon", "worker"])
+        self.assertTrue(all(profile["notes"].strip() for profile in admin["daemon"]["agentProfiles"]))
+        self.assertTrue(all(profile["systemPrompt"].strip()
+                            for profile in admin["daemon"]["agentProfiles"]
+                            if profile["id"] != "worker"))
 
     def test_host_scoped_profile_is_hidden_without_matching_host(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -489,21 +474,14 @@ class SharedSourceFiles(unittest.TestCase):
                 "managedProfiles": ["p"],
             }
             (shared_dir / "profiles.json").write_text(json.dumps(shared))
-            overlay = {"host": "coding", "profileNotes": {"p": "n"}, "removeProfiles": []}
+            overlay = {"host": "administration", "profileNotes": {"p": "n"}, "removeProfiles": []}
             with self.assertRaises(configure_paseo.ConfigError):
                 configure_paseo.build_managed(shared, overlay, shared_dir)
 
-    def test_fleet_gateway_guidance_is_admin_only(self):
+    def test_fleet_gateway_guidance_is_in_admin_notes(self):
         from paseo_effective import role_overlay
         admin = role_overlay(ROOT / "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml")
-        coder = role_overlay(ROOT / "kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml")
         self.assertTrue(any("agents.find_tool" in note for note in admin["profileNotes"].values()))
-        for profile_id, note in coder["profileNotes"].items():
-            with self.subTest(profile=profile_id):
-                for forbidden in ("agents.find_tool", "agents.call_tool", "vmcp", "4483",
-                                  "camofox", "kubeconfig", "toolhive"):
-                    self.assertNotIn(forbidden, note)
+        self.assertTrue(any("agents.call_tool" in note for note in admin["profileNotes"].values()))
+        self.assertTrue(any("vmcp" in note for note in admin["profileNotes"].values()))
 
-
-if __name__ == "__main__":
-    unittest.main()

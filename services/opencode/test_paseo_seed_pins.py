@@ -1,4 +1,4 @@
-"""Byte-pins for the frozen legacy Paseo seeds in both namespaces.
+"""Byte-pins for the frozen legacy Paseo seed in the administration namespace.
 
 After adoption the `paseo-config.yaml` ConfigMaps are generated but never
 mounted: they exist only so reverting an adoption change re-mounts the previous
@@ -17,16 +17,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 SEEDS = {
     "administration": ROOT / "kubernetes/apps/llm/opencode/app/paseo-config.yaml",
-    "coding": ROOT / "kubernetes/apps/coding/opencode-coding/app/paseo-config.yaml",
 }
 SEED_SHA256 = {
     "administration": "8e565c59b8bd63289a89a06701dc85ef5e4dcfa0b94e1afcfa55d4e687ebfa97",
-    "coding": "e54c3dd9de64eb084becee7d825f7d305e6bbc716d62256d73cd7939bcc89c38",
 }
-SEED_PROFILES = {"administration": ["lead", "worker"], "coding": ["coding"]}
+SEED_PROFILES = {"administration": ["lead", "worker"]}
 OVERLAYS = {
     "administration": ROOT / "kubernetes/apps/llm/opencode/app/paseo-role-config.yaml",
-    "coding": ROOT / "kubernetes/apps/coding/opencode-coding/app/paseo-role-config.yaml",
 }
 
 
@@ -61,10 +58,10 @@ class FrozenLegacySeeds(unittest.TestCase):
     def test_shared_remove_profiles_retires_retired_lead_profiles(self):
         source = json.loads((ROOT / "services/opencode/profiles/profiles.json").read_text())
         self.assertEqual(source["removeProfiles"], ["worker-qwen4", "lead"],
-                         "the shared top-level removeProfiles applies on both hosts, "
+                         "the shared top-level removeProfiles applies to the administration host, "
                          "deleting operator-saved retired profiles at assembly")
 
-    def test_overlays_do_not_retire_the_coding_profile(self):
+    def test_overlays_do_not_retire_saved_profiles(self):
         for name, path in OVERLAYS.items():
             with self.subTest(host=name):
                 overlay = json.loads(yaml.safe_load(path.read_text())["data"]["config.json"])

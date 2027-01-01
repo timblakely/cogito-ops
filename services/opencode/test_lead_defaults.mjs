@@ -524,10 +524,9 @@ test('a fresh session on the antigravity provider resolves the selectable Neon L
     systemPrompt: PERSONA,
   };
   const providers = { ...PROVIDERS, antigravity: { enabled: true } };
-  const inboxProfile = { ...neonProfile, id: 'inbox-evaluator', thinkingOptionId: 'low', systemPrompt: 'Evaluator.' };
   const { outcome } = await apply(
     {},
-    paseoWith([LEAD_PROFILE, neonProfile, inboxProfile, WORKER_PROFILE], providers),
+    paseoWith([LEAD_PROFILE, neonProfile, WORKER_PROFILE], providers),
     {},
     'antigravity',
   );

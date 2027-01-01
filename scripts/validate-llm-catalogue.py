@@ -52,7 +52,6 @@ RAW_PATHS = [
 
 REQUIRED_ROLE_SCOPES = {
     "worker": {"worker"},
-    "inbox-evaluator": {"gpt-6-astra"},
 }
 
 MODEL_ENV_KEYS = {"DEFAULT_MODELS", "MODEL", "MODELS", "TASK_MODEL",

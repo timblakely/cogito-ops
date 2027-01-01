@@ -138,7 +138,7 @@ class PaseoCatalogTests(unittest.TestCase):
         profiles = paseo["daemon"]["agentProfiles"]
         providers = paseo["agents"]["providers"]
         self.assertEqual([profile["id"] for profile in profiles],
-                         ["lead-neon", "worker", "inbox-evaluator"])
+                         ["lead-neon", "worker"])
         by_id = {profile["id"]: profile for profile in profiles}
         self.assertIn("opencode-worker/cogito/mistral-5-nano-deleuze", by_id["lead-neon"]["notes"])
         self.assertNotIn("worker-qwen4", json.dumps(profiles))

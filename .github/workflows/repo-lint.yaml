@@ -44,5 +44,3 @@ jobs:
           if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ]; then
             git diff -U0 "$BASE" HEAD | python3 scripts/check-ifchange.py --diff-stdin
           fi
-      - name: Run inbox service unit tests
-        run: python3 -m unittest discover -s services/inbox/tests -p 'test_*.py' -v

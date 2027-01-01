@@ -6,7 +6,7 @@
   `patches/`, or inside `kubernetes/apps/`.
 - **Build strategy (40 Mbit WAN constraint):** Do not reach for BuildKit by
   default. Prefer upstream images, GitHub Actions runners (no workstation WAN
-  upload), or native builds in the coding sandbox. Use in-cluster BuildKit →
+  upload), or native builds in the sandbox. Use in-cluster BuildKit →
   LAN Zot (`registry.${DOMAIN_NAME}/timblakely/<image>`) only under specific
   circumstances where a large custom image genuinely requires local building.
   Never push custom images from a workstation over WAN and never deploy `:latest`.

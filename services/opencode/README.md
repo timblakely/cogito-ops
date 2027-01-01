@@ -112,25 +112,23 @@ the patch rather than editing the installed package.
 ## Shared Lead and Worker profile source
 
 `profiles/profiles.json` is the one versioned source for the managed Paseo
-settings both hosts run: the plugin entries, the daemon MCP and relay settings,
+settings the host runs: the plugin entries, the daemon MCP and relay settings,
 the `opencode` and `opencode-worker` provider catalogues, and the Lead and Worker
 launch bundles. `profiles/lead-system-prompt.md` is the Lead's orchestration
 mandate as plain text; the profile names it through `systemPromptFile` instead of
-inlining a JSON-escaped copy. Kustomize generates the same `opencode-profiles`
-ConfigMap in `llm` and `coding`, including every referenced prompt file and
+inlining a JSON-escaped copy. Kustomize generates the `opencode-profiles`
+ConfigMap in `llm`, including every referenced prompt file and
 `configure-paseo.py`. The initContainer mounts that script read-only over the
 image's `/opt/paseo-compat/configure-paseo.py`, so the assembler and its inputs
-deploy together without requiring an image rebuild. Neither running daemon
-mounts this script. The administration-only Inbox Evaluator profile uses
-`profiles/inbox-evaluator-prompt.md`; the coding role does not expose it.
+deploy together without requiring an image rebuild. The running daemon
+does not mount this script.
 
 The December 2026 startup outage came from deploying the `host` role selector
-against older image-baked assemblers that rejected it. The evaluator prompt
-was also absent from the generated ConfigMaps. `test_paseo_mounts.py` now
-executes the mounted assembler using only each ConfigMap's shipped files and
-its actual role overlay, checking both successful startup and role visibility.
+against older image-baked assemblers that rejected it. `test_paseo_mounts.py` now
+executes the mounted assembler using only the ConfigMap's shipped files and
+its role overlay, checking successful startup and role visibility.
 
-Each host contributes only its own role overlay, in a separate object:
+The host contributes only its own role overlay, in a separate object:
 `paseo-role-config.yaml` in the app ConfigMap directory, carrying `profileNotes`
 for each visible managed profile, a `host` role selector, and an optional
 `removeProfiles` list. It is deliberately
@@ -138,15 +136,15 @@ not the older `paseo-config.yaml`, which still holds the full managed template t
 images predating the shared source seed from. A migrated host mounts
 `opencode-profiles` at `/etc/opencode/profiles` and `paseo-role-config` at
 `/etc/paseo/role.json` and stops mounting `paseo-config.yaml`; that older object
-stays in Git, generated but unmounted, until both hosts are verified, so reverting
+stays in Git, generated but unmounted, so reverting
 the migration change restores the previous seed and arguments with no data
 migration and no ConfigMap whose meaning changed underneath a running pod.
 
 Everything the profiles share is shared, and everything role-specific stays in
-the namespace that owns it: the administration host's overlay carries the fleet
-gateway guidance in its Worker notes, the coding overlay carries none. The shared
+the namespace that owns it: the host's overlay carries the fleet
+gateway guidance in its Worker notes. The shared
 source carries no gateway endpoints, no cluster access and no credentials, and
-`test_coding_isolation.py` and `test_configure_paseo.py` hold that line.
+`test_configure_paseo.py` holds that line.
 
 ## Assembling managed settings at startup
 
@@ -385,145 +383,10 @@ catalogue default, the untouched worker default, and where the Lead's versioned
 `systemPrompt` is merged into the saved profile -- are documented in
 `kubernetes/apps/llm/opencode/app/README.md`.
 
-## Coding source builds, optional images, and bounded rollout handoff
-
-### Ordinary native builds start here
-
-Coding's purpose is to run ordinary tools directly inside its own sandbox:
-compilers, build systems and test runners operating on project source in the
-persistent `/workspace`. The coder owns the source checkout, user-local or
-project dependencies, build directories, logs, and starting/stopping processes.
-No image build, remote executor, receipt, registry push, handoff request or
-admin action is part of an ordinary source build.
-
-System packages provisioned by the admin image recipe
-(`services/opencode/Dockerfile` and `packages.txt`) include GCC/G++ through
-`build-base`, CMake/CTest `4.2.3-r0`, Ninja `1.13.2-r1`, Python 3 and make. The
-running coding container is nonroot with a read-only root filesystem; install
-compatible dependencies into writable persistent `/workspace` (user-local or
-project-local), not into system directories. Do not assume Clang/LLVM, Bazel or
-any other unlisted tool is installed, and do not install tools merely to make
-an example work. Mise is present but its presence is not a guarantee of musl
-compatibility. A missing exact system tool or version is a bounded admin
-provisioning request; the closed inbox catalogue cannot express arbitrary
-dependencies, and this does not create a gateway or new API.
-
-A generic CMake/Ninja/CTest project looks like this; replace the placeholder
-with your prepared project path. It is an example, not a command that was run
-for this change:
-
-```sh
-cd '/workspace/worktrees/your-project' &&
-mkdir -p build &&
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release &&
-cmake --build build --parallel 2 &&
-ctest --test-dir build --output-on-failure
-```
-
-Output stays live in the foreground, and the `&&` chain stops at the first
-failure so a failed configure or build prevents later commands. Cancellation
-is the normal interrupt of the running process; the coder removes or keeps its
-own build directory and can redirect logs separately if needed. The
-main coding container requests 8 CPU/16Gi, has no CPU limit and a 64Gi memory
-limit. Remote executor budgets belong only to the optional image section below.
-
-A source-level incompatibility such as a missing `execinfo.h` is one specific
-compatibility gap to investigate with the project's supported options first.
-It is not permission to change the image base, add a nested environment, or
-assume an unconditional glibc requirement. The retired
-`services/cpu-glibc-build` and `services/gfx1201-build` recipes are admin-only
-historical diagnostics, not default enablement and not autostarted; their
-files, logs and cache remain preserved.
-
-To read a published doc from the coding checkout without touching its working
-copy, `jj git fetch --remote origin` updates remote refs only, then
-`jj file show -r main@origin services/opencode/README.md` prints that file.
-Do not rebase, edit or reset unrelated coder work to obtain it. Ordinary native
-builds do not require a Cogito clone at all.
-
-### Optional image builds and rollout
-
-This subsection covers a user-requested **image** build or an image rollout,
-not ordinary source compilation. The rest of this guide is unchanged. The
-shared host image does not collapse the coding/admin trust boundary.
-Coding's [build and handoff guide](handoff/README.md) covers a separate rootless
-BuildKit pod over mTLS and the mounted client at
-`/etc/opencode/coding/client.py`. `buildctl` comes from a digest-pinned init
-image. Coding publishes candidate images only under `timblakely/coding/**`,
-using a dedicated Zot identity rather than the trusted builder's `ci` identity;
-GitHub credentials remain read-only and no Kubernetes/vault identity or general
-admin gateway is granted.
-
-The dedicated daemon uses its own rootless user namespace, not
-`hostUsers: false` (nested mapping failed preflight). It is not privileged, but
-uses no-process-sandbox mode and Unconfined seccomp/AppArmor as explicit
-isolation tradeoffs. It mounts no agent workspace or administration secrets and
-has 4 CPU/8Gi limits and a 25Gi cache. Upload is direct cluster HTTP to exact
-Zot pods on 8080, not a broad internal Envoy:443 exception; confidentiality and
-integrity of the scoped credential/layers rely on cluster transport. Registry
-writes are prefix-scoped with no delete; current default authenticated reads
-also cover `timblakely/**`. Receipt hashes are assertions, not independent
-attestation.
-
-A SQLite broker accepts authenticated typed rollout requests and exposes
-status, without the admin API password. A separate trusted dispatcher sends
-fixed commands to dedicated admin sessions. Trusted ConfigMap-mounted admin code
-validates its own policy, registry digest and exact desired/live current image,
-runs full Flate validation and publishes exactly that validated tree from a
-request-private `jj git clone --colocate` repository/store under
-`/workspace/worktrees/rollout-<request-id>`. It never moves a shared main bookmark
-or validates a different overlay clone. It publishes only the authorized image
-edit to main and verifies Flux revision, running pod digest and HTTP smoke using
-trusted admin `urllib` through `kubectl port-forward`, not candidate utilities.
-Failed or ambiguous writes require inspection, not blind automatic retry.
-Invalid queued grants fail; revoked/expired grants already dispatching or
-dispatched become sticky `needs-inspection`, without blocking unrelated queued
-targets. Only an explicit broker admin resolution with nonblank
-`result.inspection_evidence` can mark that state failed or succeeded.
-
-The policy extension authorizes the actual `opencode-coding` HelmRelease image
-rollout (`opencode-coding-iteration`, repository
-`registry.timblakely.com/timblakely/coding/opencode-cogito`) and retains
-`coding-preview`; both are standing narrow grants with no scheduled expiry.
-Revoke target authority through trusted policy changes or revoke submitter
-access through handoff credential rotation; inspect any already active requests.
-Temporary grants may set an optional expiry, enforced fail-closed when present.
-Coding's shared
-image anchor updates `configure-paseo`, `main` and `paseo` together, without
-changing `install-buildctl` or non-image settings. The admin checks exact live
-HelmRelease/Deployment preconditions, current-generation HelmRelease Ready,
-all selected init/runtime digests and authenticated `/api/info` on 4096 through
-port-forward. It holds the exact coding server Secret only in memory and never
-logs it. Admin OpenCode and arbitrary production rollouts are not granted.
-
-Build the actual image using the mounted client with context `services/opencode`
-and `--recipe opencode --repository opencode-cogito`, a full source SHA and a
-persistent receipt. The recipe adapter copies `recovery/op-headless` to root
-`op-headless` inside the frozen snapshot before hashing, matching the existing
-manual builder's flattening for the unchanged Dockerfile. It refuses missing,
-symlinked or escaping helpers and a preexisting root helper; the checkout is
-not modified. Keep lead-defaults and the other recipe inputs in the ordinary
-context. Generic builds without `--recipe` are unchanged; `.dockerignore`, when
-supplied, is honored by the frontend. Submit with
-`--target opencode-coding --authorization opencode-coding-iteration` and the
-exact current full raw `--expected-image`, including any `tag@digest`. The
-canonical receipt's `repository@digest` omits the tag; the executor's generated
-candidate tag need not match the build tag, but the digest must match.
-
-Checkpoint the receipt, full request payload and deterministic ID before
-submission, since the coding OpenCode/Paseo pod will restart. Track durable
-broker status from a new coding session or admin; final verification runs
-independently of the restarting coding pod. The preview remains nonroot/read-only
-with no mounted secrets/API token and default-deny networking. Its success is
-not proof of an actual OpenCode rollout. See the guide for commands, checkpoints,
-provisioning and remaining acceptance checks. Neither the policy extension nor
-documentation/static validation establishes a live successful build or rollout.
-
 ## Trusted host image builds
 
 The trusted OpenCode host image lives only at
-`registry.timblakely.com/timblakely/opencode-cogito`; coding candidates use the
-separate prefix described above.
+`registry.timblakely.com/timblakely/opencode-cogito`.
 The manual builder (`kustomization.yaml` plus `build/`) is outside the Flux app tree:
 publishing this recipe does not start a build. It runs on kristeva, requests no
 GPU, mounts no user/model workspace, and pushes directly to Zot over the LAN.
@@ -567,8 +430,7 @@ A fresh uid-1000 Pod should pull that digest with `opencode-registry-pull`, a
 read-only root filesystem and writable HOME/tmp/workspace, then run
 `opencode-image-check`. The pull Secret is supplied by External Secrets from
 `registry-template/PULL_PASSWORD`; the trusted builder's `ci` credential is never
-mounted into OpenCode. Coding's separate scoped registry identity is described
-in the handoff section. The HelmRelease pins the startup helper independently
+mounted into OpenCode. The HelmRelease pins the startup helper independently
 from the shared OpenCode/Paseo image anchor, so startup data-preservation fixes can ship without
 upgrading either running application. Check both pins when updating the image.
 Validate its change with `flux build kustomization opencode -n llm --path
@@ -655,8 +517,8 @@ The trusted administration pod uses the historically named
 Its mounted kubeconfig references the projected service-account `tokenFile`, so
 client-go rereads rotating credentials. CLI operations include direct writes,
 Secret access and exec; the retained investigator role is not a security ceiling
-on that identity. This authority is deliberate and never belongs in coding.
-The trusted handoff helper uses `/etc/opencode/kube/config`, including for its
+on that identity. This authority is deliberate.
+The trusted helper uses `/etc/opencode/kube/config`, including for its
 server dry-run, Flux reconciliation and port-forwarded HTTP smoke check.
 
 Managed OpenCode MCP server `flux` connects to ToolHive's internal
@@ -765,8 +627,7 @@ otherwise the model is visible with no thinking selector. OpenCode v2 generates
 those variants from `capabilities.reasoning.effort`, not `reasoning.toggle`.
 Do not invent Off/none variants or the non-wire Ultra product tier. Models with
 no named variants retain an empty list. `test_paseo_catalog.py` checks membership
-and effort parity for each provider entry, and `test_coding_isolation.py` checks
-the same generated source against the coding host's OpenCode catalogue.
+and effort parity for each provider entry.
 
 For a non-disruptive catalogue probe, back up the runtime
 `/home/opencode/.paseo/config.json`, update only the OpenCode model metadata,
@@ -793,7 +654,7 @@ Agent permission rules are approval policy, not an OS security boundary.
 
 ## `services/opencode/Dockerfile`
 
-Cogito child image for the OpenCode coding agent.
+Cogito child image for the OpenCode agent.
 
 The upstream image (ghcr.io/anomalyco/opencode) is Alpine + the single
 `opencode` binary + ripgrep, and runs as root. Two gaps make it unusable as a
@@ -911,27 +772,6 @@ cluster-admin is the trust boundary; the container must not run as
 a bare `mcp` action matches nothing and must not be relied on.
 
 The permission edit must not disturb the provider/model catalogue.
-
-
-## `services/opencode/test_coding_isolation.py`
-
-Independent deployments may roll in stages, but never on mutable tags.
-
-only. The App private key Secret is ESO-side and must never appear
-
-Without this the agent cannot clone dependencies or build/test:
-separation must not defeat autonomy.
-
-and 6443 must never ride the internet rule even as a port entry.
-
-GitHub's public range must stay OUTSIDE the except set, or the
-
-Inbound never widens with the internet rule: no ipBlock on ingress.
-
-boundary; values must not reference the key).
-
-Both namespaces generate one `opencode-profiles` ConfigMap from the same files;
-only the role overlay differs, and it mounts read-only into `configure-paseo`.
 
 
 ## `services/opencode/test_configure_paseo.py`
