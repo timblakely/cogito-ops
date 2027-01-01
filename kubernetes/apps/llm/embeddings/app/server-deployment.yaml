@@ -36,12 +36,9 @@ spec:
             - |
               set -e
               mkdir -p /code/bin /code/web
-              if [ ! -x /code/bin/embeddings-server ]; then
-                cp -a /app/embeddings-server /code/bin/embeddings-server
-              fi
-              if [ ! -f /code/web/index.html ]; then
-                cp -a /app/web/. /code/web/
-              fi
+              cp -af /app/embeddings-server /code/bin/embeddings-server
+              rm -rf /code/web/*
+              cp -a /app/web/. /code/web/
           volumeMounts:
             - name: code
               mountPath: /code
