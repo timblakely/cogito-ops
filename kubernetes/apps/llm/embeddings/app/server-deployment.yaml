@@ -26,7 +26,7 @@ spec:
       terminationGracePeriodSeconds: 30
       initContainers:
         - name: seed-server
-          image: registry.timblakely.com/timblakely/coding/embeddings-server@sha256:d07c5af044505dc8be348535bda551fff30d1f7bb036688577baa105c35c2c45
+          image: registry.timblakely.com/timblakely/coding/embeddings-server@sha256:87d3c782057f2172a5dc67444e672e0b02e225acf45d8f4ef947f4b073b59b79
           securityContext:
             runAsUser: 0
             allowPrivilegeEscalation: false
@@ -47,7 +47,7 @@ spec:
               mountPath: /code
       containers:
         - name: server
-          image: registry.timblakely.com/timblakely/coding/embeddings-server@sha256:d07c5af044505dc8be348535bda551fff30d1f7bb036688577baa105c35c2c45
+          image: registry.timblakely.com/timblakely/coding/embeddings-server@sha256:87d3c782057f2172a5dc67444e672e0b02e225acf45d8f4ef947f4b073b59b79
           command:
             - sh
             - -c
